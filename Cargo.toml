@@ -12,6 +12,9 @@ thiserror = "2.0.21"
 # Rust utilities
 generativity = "1.2.1"
 derive_more = "2.1.1"
+delegate-match = "0.2.0"
+# Traits
+num-traits = "0.2.19"
 
 [workspace.lints.clippy]
 nursery = { level = "warn", priority = -1 }

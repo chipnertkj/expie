@@ -21,6 +21,13 @@ pub enum Constraint<K, V> {
     Max(Max<K>),
 }
 
+#[derive(derive_more::From)]
+pub(crate) enum ForwardConstraint<K, V> {
+    AbsDiff(AbsDiff<K, V>),
+    Min(Min<K>),
+    Max(Max<K>),
+}
+
 /// A [`Constraint`] that assigns a fixed `value` to the `target` variable.
 ///
 /// Applying such a constraint "seeds" the system with input data.
@@ -56,6 +63,12 @@ pub struct LinearEq<K, V> {
     pub var_terms: Vec<LinearEqTerm<K, V>>,
     /// A known value the terms must sum up to.
     pub const_term: V,
+}
+
+impl<K, V> LinearEq<K, V> {
+    pub fn terms(&self) -> impl Iterator<Item = &LinearEqTerm<K, V>> {
+        self.var_terms.iter()
+    }
 }
 
 /// A [`Constraint`] that assigns the absolute difference between two

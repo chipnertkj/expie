@@ -3,7 +3,7 @@
 use crate::Constraint;
 
 /// Newtype wrapper around a key used as a [`System`] variable.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, derive_more::Display, derive_more::From)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, derive_more::Display, derive_more::From)]
 #[display("var:{_0}")]
 pub struct Var<K>(pub K);
 
@@ -30,11 +30,11 @@ impl<K> Var<K> {
 /// of *variables* are related to each other via algebraic constraints.
 ///
 /// Variables are labels `K` derived from constraints, that uniquely
-/// identify an algebraic term which must resolve to some value `V`.
+/// identify an algebraic term – each must resolve to some value `V`.
 /// Constraints model the relationships between these terms.
 #[derive(Debug, Clone)]
 pub struct System<K, V> {
-    /// Variable relationships modeling the problem.
+    /// Variable relationships modeling the algebraic problem.
     constraints: Vec<Constraint<K, V>>,
 }
 
@@ -64,6 +64,11 @@ impl<K, V> System<K, V> {
         I: IntoIterator<Item = Constraint<K, V>>,
     {
         self.constraints.extend(constraints);
+    }
+
+    /// Iterate over the [`Constraint`]s pushed to the [`System`].
+    pub fn constraints(&self) -> impl Iterator<Item = &Constraint<K, V>> {
+        self.constraints.iter()
     }
 }
 
