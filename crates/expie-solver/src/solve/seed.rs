@@ -66,6 +66,9 @@ pub(in crate::solve) struct SeededSystem<K, V> {
     pub(in crate::solve) forward_eqs: Vec<SeededForwardEq<K, V>>,
 }
 
+// PERF: Wake-time `reduce` rebuilds coefficients each pass. If this shows
+// up in profiling, consider keeping residual and unknowns here and update on
+// bind instead.
 pub(in crate::solve) struct SeededLinearEq<K, V> {
     pub(in crate::solve) linear_eq: LinearEq<K, V>,
     pub(in crate::solve) eq_index: usize,

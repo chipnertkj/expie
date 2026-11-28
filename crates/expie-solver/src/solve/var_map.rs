@@ -12,6 +12,8 @@ pub struct AlreadyBoundError<K, V> {
 
 #[derive(Debug, Clone)]
 pub(in crate::solve) struct VarMap<K, V> {
+    // PERF: Hashmap is fine for expected use cases. If key hashing dominates in perf
+    // analysis, consider using dense IDs over K.
     inner: HashMap<K, V>,
 }
 
