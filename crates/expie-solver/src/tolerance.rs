@@ -73,6 +73,12 @@ macro_rules! impl_tolerance {
                 }
             }
         }
+
+        impl Default for Tolerance<$ty> {
+            fn default() -> Self {
+                Self::recommended()
+            }
+        }
     };
 }
 
