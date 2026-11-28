@@ -3,9 +3,32 @@
 use crate::Constraint;
 
 /// Newtype wrapper around a key used as a [`System`] variable.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, derive_more::Display, derive_more::From)]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    PartialOrd,
+    Ord,
+    derive_more::Display,
+    derive_more::From,
+)]
 #[display("var:{_0}")]
 pub struct Var<K>(pub K);
+
+impl<K> AsRef<K> for Var<K> {
+    fn as_ref(&self) -> &K {
+        self.key()
+    }
+}
+
+impl<K> AsRef<Self> for Var<K> {
+    fn as_ref(&self) -> &Self {
+        self
+    }
+}
 
 impl<K> Var<K> {
     /// Borrow the inner key.
@@ -15,8 +38,15 @@ impl<K> Var<K> {
         key
     }
 
+    /// Consume `Self` and return the inner key.
+    #[must_use = "moves the original value"]
+    pub fn into_key(self) -> K {
+        let Self(key) = self;
+        key
+    }
+
     /// Map a function over the inner key.
-    #[must_use = "mapping moves the original value"]
+    #[must_use = "moves the original value"]
     pub fn map<O>(self, f: impl FnOnce(K) -> O) -> Var<O> {
         let Self(key) = self;
         Var(f(key))
@@ -36,6 +66,16 @@ impl<K> Var<K> {
 pub struct System<K, V> {
     /// Variable relationships modeling the algebraic problem.
     constraints: Vec<Constraint<K, V>>,
+}
+
+impl<T, K, V> From<T> for System<K, V>
+where
+    T: Into<Vec<Constraint<K, V>>>,
+{
+    fn from(constraints: T) -> Self {
+        let constraints = constraints.into();
+        Self { constraints }
+    }
 }
 
 impl<K, V> Default for System<K, V> {
