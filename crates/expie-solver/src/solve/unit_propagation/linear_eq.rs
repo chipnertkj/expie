@@ -122,7 +122,9 @@ impl<'s, K, V> LinearEq<K, V> {
         V: Real + SubAssign + AddAssign,
     {
         let mut residual = self.const_term;
-        // TODO: probably dont rebuild this every reduce... analyze perf
+        // Layout eqs almost never have like terms, so seed-precombine as an
+        // optimization pays cost for nothing (measured perf regression).
+        // This is fine.
         let mut coefficients = HashMap::new();
         // Fold known terms into the residual.
         self.terms().for_each(|t| match var_map.get(&t.target) {
