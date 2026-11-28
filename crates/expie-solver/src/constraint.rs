@@ -7,7 +7,7 @@ use super::system::Var;
 /// An algebraic relationship expressed between variables in a [`System`].
 ///
 /// [`System`]: crate::System
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, derive_more::From)]
 pub enum Constraint<K, V> {
     /// Feed known values for specified variables.
     Seed(Seed<K, V>),
@@ -22,7 +22,7 @@ pub enum Constraint<K, V> {
 }
 
 #[derive(derive_more::From)]
-pub(crate) enum ForwardConstraint<K, V> {
+pub(crate) enum ForwardEq<K, V> {
     AbsDiff(AbsDiff<K, V>),
     Min(Min<K>),
     Max(Max<K>),

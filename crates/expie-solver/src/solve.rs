@@ -1,49 +1,64 @@
 use std::{
-    collections::hash_map::RandomState,
-    hash::{BuildHasher, Hash},
+    hash::Hash,
+    ops::{AddAssign, SubAssign},
 };
 
-mod seed;
-mod var_map;
+use num_traits::real::Real;
 
-pub use self::{seed::SeedError, var_map::AlreadyBoundError};
-use self::{seed::SeededSystem, var_map::VarMap};
+use self::var_map::{TrackedVarMap, VarMap};
 use crate::{System, Tolerance, Var};
 
-#[derive(thiserror::Error, Debug, Clone, Copy, PartialEq, Eq)]
+mod leftovers;
+mod seed;
+mod unit_propagation;
+mod var_map;
+
+pub use self::{
+    leftovers::{ClassifyError, UndeterminedError},
+    seed::SeedError,
+    unit_propagation::{ForwardEqPropagationError, LinearEqPropagationError, PropagateError},
+    var_map::AlreadyBoundError,
+};
+
+#[derive(thiserror::Error, Debug, Clone, PartialEq, Eq)]
 #[error("unable to solve system")]
 pub enum SolveError<K, V> {
     #[error("during seeding phase")]
-    SeedError(#[from] SeedError<K, V>),
+    Seed(#[from] SeedError<K, V>),
+    #[error("during unit propagation phase")]
+    Propagate(#[from] PropagateError<K, V>),
+    #[error("during classification phase")]
+    Classify(#[from] ClassifyError<K>),
 }
 
-pub type SolverOutput<K, V, S = RandomState> = Result<Solution<K, V, S>, SolveError<K, V>>;
+pub type SolverOutput<K, V> = Result<Solution<K, V>, SolveError<K, V>>;
 
-pub struct Solution<K, V, S = RandomState> {
-    var_map: VarMap<K, V, S>,
+#[derive(Debug, Clone)]
+pub struct Solution<K, V> {
+    var_map: VarMap<K, V>,
 }
 
-impl<K, V, S> Solution<K, V, S> {
-    pub fn get<'a>(&'a self, var: &'a Var<K>) -> Option<&'a V>
+impl<K, V> Solution<K, V> {
+    pub fn get(&self, var: impl AsRef<Var<K>>) -> Option<&V>
     where
         K: Eq + Hash,
-        S: BuildHasher,
     {
-        self.var_map.get(var)
+        self.var_map.get(var.as_ref())
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (&K, &V)> {
-        self.var_map.iter().map(|(var, value)| (var.key(), value))
+        self.var_map.iter()
     }
 }
 
 impl<K, V> System<K, V> {
-    pub fn solve(&self, tolerance: Tolerance<V>) -> SolverOutput<K, V, RandomState>
+    pub fn solve(&self, tolerance: Tolerance<V>) -> SolverOutput<K, V>
     where
-        K: Eq + Hash + Clone,
-        V: Clone,
+        K: Eq + Hash + Clone + Ord,
+        V: Real + SubAssign + AddAssign,
     {
         let mut seeded = self.seed()?;
-        Ok(todo!())
+        seeded.propagate(tolerance)?.classify(tolerance)?;
+        Ok(seeded.finish())
     }
 }
