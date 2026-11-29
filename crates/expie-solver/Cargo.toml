@@ -4,6 +4,7 @@ version = "0.0.0"
 description = ""
 edition.workspace = true
 license.workspace = true
+autobenches = false
 
 [dependencies]
 delegate-match = { workspace = true }
@@ -13,6 +14,13 @@ thiserror = { workspace = true }
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+criterion = { version = "0.8.2", features = ["html_reports"] }
+
+[[bench]]
+name = "propagate"
+harness = false
 
 [package.metadata.docs.rs]
 rustdoc-args = ["--document-private-items"]

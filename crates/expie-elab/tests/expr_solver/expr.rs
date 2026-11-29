@@ -72,8 +72,8 @@ impl<'id, D: EffectDialect, E> Expr<'id, D, E> {
         self.ensure_solved();
         self.hierarchy
             .main_root()
-            .map(|node| self.values[node.erased().raw_value()].expect("root not solved"))
-            .unwrap_or_default() // no root => 0.
+            // no root => 0.
+            .map_or_default(|node| self.values[node.erased().raw_value()].expect("root not solved"))
     }
 
     /// Get the computed value of a specific node in the hierarchy.
