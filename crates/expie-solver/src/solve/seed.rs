@@ -107,14 +107,14 @@ pub(in crate::solve) struct SeededSystem<K, V> {
 // bind instead.
 pub(in crate::solve) struct SeededLinearEq<K, V> {
     /// The [`LinearEq`] that has been seeded.
-    pub(in crate::solve) linear_eq: LinearEq<K, V>,
+    pub(in crate::solve) inner: LinearEq<K, V>,
     /// The index of the [`LinearEq`] in the source [`System`].
     pub(in crate::solve) eq_index: usize,
 }
 
 impl<K, V> AsRef<LinearEq<K, V>> for SeededLinearEq<K, V> {
     fn as_ref(&self) -> &LinearEq<K, V> {
-        &self.linear_eq
+        &self.inner
     }
 }
 
@@ -124,14 +124,14 @@ impl<K, V> AsRef<LinearEq<K, V>> for SeededLinearEq<K, V> {
 /// [seeded]: self
 pub(in crate::solve) struct SeededForwardEq<K, V> {
     /// The [`ForwardEq`] that has been seeded.
-    pub(in crate::solve) forward_eq: ForwardEq<K, V>,
+    pub(in crate::solve) inner: ForwardEq<K, V>,
     /// The index of the [`ForwardEq`] in the source [`System`].
     pub(in crate::solve) eq_index: usize,
 }
 
 impl<K, V> AsRef<ForwardEq<K, V>> for SeededForwardEq<K, V> {
     fn as_ref(&self) -> &ForwardEq<K, V> {
-        &self.forward_eq
+        &self.inner
     }
 }
 
@@ -218,7 +218,7 @@ impl<K, V> SeededSystem<K, V> {
     {
         let linear_eq = linear_eq.clone();
         self.linear_eqs.push(SeededLinearEq {
-            linear_eq,
+            inner: linear_eq,
             eq_index,
         });
         self
@@ -236,7 +236,7 @@ impl<K, V> SeededSystem<K, V> {
     {
         let forward_eq = forward_eq.clone().into();
         self.forward_eqs.push(SeededForwardEq {
-            forward_eq,
+            inner: forward_eq,
             eq_index,
         });
         self

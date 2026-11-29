@@ -69,7 +69,7 @@ impl<K> WatchMap<K> {
     where
         K: Eq + Hash,
     {
-        self.inner.get(var).map(Vec::as_slice).unwrap_or_default()
+        self.inner.get(var).map_or_default(Vec::as_slice)
     }
 
     /// Returns all variables that are associated with any of the recorded

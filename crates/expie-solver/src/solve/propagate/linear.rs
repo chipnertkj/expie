@@ -1,3 +1,5 @@
+//! Constraint propagation for linear equations.
+
 use std::{collections::HashMap, hash::Hash};
 
 use num_traits::real::Real;
@@ -11,38 +13,47 @@ use crate::{
     },
 };
 
+/// Error types that may occur during linear equation propagation.
 #[derive(thiserror::Error, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LinearPropagateError<K, V> {
-    #[error("constraint `{eq_index}` provides conflicting information")]
+    /// A term target variable is already bound to a different value.
+    #[error("linear eq `{eq_index}` provides conflicting information")]
     AlreadyBound {
+        /// Exact bind error that caused the conflict.
         source: BindError<K, V>,
+        /// The index of the equation in the [`System`].
+        ///
+        /// [`System`]: crate::System
         eq_index: usize,
     },
-    #[error("constraint `{eq_index}` is unsatisfied")]
+    /// The linear equation is unsatisfied.
+    #[error("linear eq `{eq_index}` is unsatisfied")]
     Unsatisfied {
+        /// The index of the equation in the [`System`].
+        ///
+        /// [`System`]: crate::System
         eq_index: usize,
-        // expected to be 0
+        /// The residual of the equation.
+        ///
+        /// Expected to be 0 if the equation is satisfied.
         residual: V,
     },
 }
 
 impl<'s, K, V> Propagation<'s, K, V> {
+    /// Reduce a linear equation and bind its unique unknown when possible.
     pub(in crate::solve::propagate) fn propagate_linear_eq(
         &mut self,
-        linear_eq: &'s SeededLinearEq<K, V>,
+        seeded: &'s SeededLinearEq<K, V>,
     ) -> Result<(), LinearPropagateError<K, V>>
     where
         K: Eq + Hash + Clone,
         V: Real,
     {
-        let SeededLinearEq {
-            linear_eq,
-            eq_index,
-        } = linear_eq;
-        let eq_index = *eq_index;
-
         // Reduce known terms into the residual.
-        let reduced = linear_eq.reduce(self.tracked_map.as_ref(), self.tolerance);
+        let reduced = seeded
+            .inner
+            .reduce(self.tracked_map.as_ref(), self.tolerance);
 
         // Propagate based on unknowns left.
         let mut unknowns = reduced.unknowns.iter();
@@ -63,6 +74,7 @@ impl<'s, K, V> Propagation<'s, K, V> {
                     // its value, i.e. a one-unknown equation can be solved by
                     // directly binding that unknown.
                     let value = reduced.residual / term.coeff;
+                    let eq_index = seeded.eq_index;
                     self.tracked_map
                         .bind(term.target.clone(), value)
                         .map_err(|source| LinearPropagateError::AlreadyBound {
@@ -77,6 +89,8 @@ impl<'s, K, V> Propagation<'s, K, V> {
 }
 
 impl<K, V> SeededSystem<K, V> {
+    /// After fixpoint, ensure every fully-known linear has residual close to 0
+    /// (within [`Tolerance`]).
     pub(in crate::solve::propagate) fn verify_linears(
         &self,
         tolerance: Tolerance<V>,
@@ -85,33 +99,42 @@ impl<K, V> SeededSystem<K, V> {
         K: Eq + Hash + Clone,
         V: Real,
     {
-        for SeededLinearEq {
-            linear_eq,
-            eq_index,
-        } in &self.linear_eqs
-        {
-            let reduced = linear_eq.reduce(self.var_map.as_ref(), tolerance);
-            if !reduced.unknowns.is_empty() {
+        for linear_eq in &self.linear_eqs {
+            // Fold known terms into the residual.
+            let reduced = linear_eq.inner.reduce(self.var_map.as_ref(), tolerance);
+            let unknowns = reduced.unknowns;
+            // The equation still has unknowns, so we can't know if it's
+            // satisfied.
+            if !unknowns.is_empty() {
                 continue;
             }
-
-            if !tolerance.check_residual_eq(V::zero(), reduced.residual) {
-                return Err(LinearPropagateError::Unsatisfied {
-                    eq_index: *eq_index,
-                    residual: reduced.residual,
-                });
+            // The equation is satisfied if the residual is close to 0.
+            let residual = reduced.residual;
+            let eq_index = linear_eq.eq_index;
+            if tolerance.is_residual_relevant(residual) {
+                return Err(LinearPropagateError::Unsatisfied { eq_index, residual });
             }
         }
         Ok(())
     }
 }
 
+/// A [`LinearEq`] that has been reduced to a residual and a list of unknowns.
+/// All known terms have been folded into the residual.
+///
+/// If no changes have been made to the propagation state since the last
+/// reduction, this equation is ensured to have no known terms (except for the
+/// residual).
 struct ReducedLinearEq<K, V> {
+    /// The residual of the equation.
     residual: V,
+    /// The remaining unknowns of the equation.
     unknowns: Vec<LinearEqTerm<K, V>>,
 }
 
 impl<'s, K, V> LinearEq<K, V> {
+    /// Fold the linear equation into the residual, returning a new equation
+    /// which includes only the remaining unknowns.
     fn reduce(&self, var_map: &'s VarMap<K, V>, tolerance: Tolerance<V>) -> ReducedLinearEq<K, V>
     where
         K: Eq + Hash + Clone,

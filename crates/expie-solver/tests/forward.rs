@@ -4,7 +4,7 @@ use std::assert_matches;
 
 use expie_solver::{
     LinearEq, LinearEqTerm, Seed, System, Tolerance, Var, assert_solution,
-    error::{ForwardPropagateError, PropagateError, SolveError},
+    error::{BindError, ForwardPropagateError, PropagateError, SolveError},
     vars,
 };
 
@@ -73,9 +73,11 @@ fn forward_inconsistent_with_seeded_target() {
         Err(SolveError::Propagate(PropagateError::Forward(
             ForwardPropagateError::Inconsistent {
                 eq_index: 3,
-                target: Var("out"),
-                has: 0.,
-                expected: 30.,
+                source: BindError {
+                    target: Var("out"),
+                    has: 0.,
+                    tried: 30.,
+                },
             }
         )))
     );
