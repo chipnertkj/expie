@@ -1,3 +1,5 @@
+//! Solver constraint propagation.
+
 use std::{collections::HashSet, hash::Hash};
 
 use num_traits::real::Real;
@@ -22,7 +24,7 @@ pub enum PropagateError<K, V> {
     Forward(#[from] ForwardPropagateError<K, V>),
 }
 
-pub(in crate::solve) struct UnitPropagation<'s, K, V> {
+pub(in crate::solve) struct Propagation<'s, K, V> {
     tracked_map: TrackedVarMap<&'s mut VarMap<K, V>, K, V>,
     watching: &'s WatchMap<K>,
     tolerance: Tolerance<V>,
@@ -38,19 +40,12 @@ impl<K, V> SeededSystem<K, V> {
         K: Eq + Hash + Clone,
         V: Real,
     {
-        let Self {
-            var_map,
-            watching,
-            linear_eqs,
-            forward_eqs,
-        } = self;
-        let tracked_map = var_map.track();
-        UnitPropagation {
-            tracked_map,
-            watching,
+        Propagation {
+            tracked_map: self.var_map.track(),
+            watching: &self.watching,
             tolerance,
         }
-        .run_to_fixpoint(linear_eqs, forward_eqs)?;
+        .run_to_fixpoint(&self.linear_eqs, &self.forward_eqs)?;
         self.verify_linears(tolerance)?;
         Ok(())
     }
@@ -69,7 +64,7 @@ impl<K, V> SeededSystem<K, V> {
     }
 }
 
-impl<'s, K, V> UnitPropagation<'s, K, V> {
+impl<'s, K, V> Propagation<'s, K, V> {
     fn run_to_fixpoint(
         mut self,
         linear_eqs: &'s [SeededLinearEq<K, V>],

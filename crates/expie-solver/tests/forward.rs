@@ -87,7 +87,7 @@ fn wake_linear_then_forward() {
     // a = 2
     let seed_a = Seed::authorative(a, 2.);
     // 5 = a + b => 3 = b
-    let linear_eq = LinearEq::new(5., [LinearEqTerm::bare(a), LinearEqTerm::bare(b)]);
+    let linear_eq = LinearEq::new(5., [LinearEqTerm::new(a), LinearEqTerm::new(b)]);
     // out = |(a - b) * 1| => out = |2 - 3| = 1
     let abs_diff = out.abs_of(a - b);
     // verify

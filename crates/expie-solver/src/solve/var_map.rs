@@ -1,17 +1,27 @@
+//! Variable-to-value mapping.
+
 use std::{collections::HashMap, hash::Hash, marker::PhantomData};
 
 use crate::Var;
 
+/// An error indicating that a variable is already bound to a different value.
 #[derive(thiserror::Error, Debug, Clone, Copy, PartialEq, Eq)]
 #[error("variable `{target:?}` is already bound to `{has}`, tried binding to `{tried}`")]
 pub struct BindError<K, V> {
+    /// The variable that is already bound.
     pub target: Var<K>,
+    /// The value currently assigned to the variable.
     pub has: V,
+    /// The value used in the attempted re-bind.
     pub tried: V,
 }
 
+/// A structure mapping variables in a [`System`] to values.
+///
+/// [`System`]: crate::System
 #[derive(Debug, Clone)]
 pub(in crate::solve) struct VarMap<K, V> {
+    /// The underlying hashmap.
     // PERF: Hashmap is fine for expected use cases. If key hashing dominates in perf
     // analysis, consider using dense IDs over K.
     inner: HashMap<K, V>,
@@ -30,6 +40,8 @@ impl<K, V> AsRef<Self> for VarMap<K, V> {
 }
 
 impl<K, V> VarMap<K, V> {
+    /// Creates a new, empty [`VarMap`].
+    #[must_use = "constructor"]
     pub(in crate::solve) fn new() -> Self {
         Self {
             inner: HashMap::new(),
@@ -44,6 +56,9 @@ impl<K, V> Default for VarMap<K, V> {
 }
 
 impl<K, V> VarMap<K, V> {
+    /// Wraps `Self` in a [`TrackedVarMap`] that tracks variables assigned by
+    /// [`Self::bind`] calls.
+    #[must_use = "constructor"]
     pub const fn track(&mut self) -> TrackedVarMap<&mut Self, K, V> {
         TrackedVarMap {
             inner: self,
@@ -52,6 +67,8 @@ impl<K, V> VarMap<K, V> {
         }
     }
 
+    /// Returns the value assigned to a given variable.
+    #[must_use = "getter"]
     pub fn get<'a>(&'a self, var: &'_ Var<K>) -> Option<&'a V>
     where
         K: Eq + Hash,
@@ -59,17 +76,27 @@ impl<K, V> VarMap<K, V> {
         self.inner.get(var.key())
     }
 
-    pub(crate) fn get_raw<'a>(&'a self, key: &'a K) -> Option<&'a V>
+    /// Returns the value assigned to a given key.
+    #[must_use = "getter"]
+    pub(crate) fn get_by_key<'a>(&'a self, key: &'a K) -> Option<&'a V>
     where
         K: Eq + Hash,
     {
         self.inner.get(key)
     }
 
+    /// Returns an iterator over the variable-value tuple pairs in the
+    /// [`VarMap`].
     pub fn iter(&self) -> impl Iterator<Item = (&K, &V)> {
         self.inner.iter()
     }
 
+    /// Binds a value to a variable.
+    ///
+    /// # Errors
+    ///
+    /// If the variable is already bound to a different value, an error is
+    /// returned.
     pub fn bind(&mut self, var: Var<K>, value: V) -> Result<(), BindError<K, V>>
     where
         K: Eq + Hash,
@@ -97,10 +124,16 @@ impl<K, V> IntoIterator for VarMap<K, V> {
     }
 }
 
+/// A wrapper type that tracks changes to a [`VarMap`].
+///
+/// [`VarMap`]: crate::solve::VarMap
 pub(in crate::solve) struct TrackedVarMap<M, K, V> {
+    /// The underlying [`VarMap`].
     inner: M,
+    /// A list of variables that have been bound since the last consumption.
     delta: Vec<K>,
-    _marker: PhantomData<(K, V)>,
+    /// Needed for [`AsMut<VarMap<K, V>>`] impl.
+    _marker: PhantomData<V>,
 }
 
 impl<M, K, V> AsRef<VarMap<K, V>> for TrackedVarMap<M, K, V>
@@ -113,6 +146,8 @@ where
 }
 
 impl<K, V> TrackedVarMap<VarMap<K, V>, K, V> {
+    /// Creates a new [`TrackedVarMap`] from an empty [`VarMap`].
+    #[must_use = "constructor"]
     pub(in crate::solve) fn new() -> Self {
         Self {
             inner: VarMap::new(),
@@ -139,6 +174,8 @@ impl<M: AsMut<VarMap<K, V>>, K, V> From<M> for TrackedVarMap<M, K, V> {
 }
 
 impl<M, K, V> TrackedVarMap<M, K, V> {
+    /// Returns the value assigned to a given variable.
+    #[must_use = "getter"]
     pub fn get<'a>(&'a self, var: &'_ Var<K>) -> Option<&'a V>
     where
         M: AsRef<VarMap<K, V>>,
@@ -147,13 +184,15 @@ impl<M, K, V> TrackedVarMap<M, K, V> {
         self.inner.as_ref().get(var)
     }
 
-    pub fn iter(&self) -> impl Iterator<Item = (&K, &V)>
-    where
-        M: AsRef<VarMap<K, V>>,
-    {
-        self.inner.as_ref().iter()
-    }
-
+    /// Binds a value to a variable.
+    ///
+    /// This is equivalent to [`VarMap::bind`], but additionally adds the
+    /// variable to [`Self::delta`].
+    ///
+    /// # Errors
+    ///
+    /// If the variable is already bound to a different value, an error is
+    /// returned.
     pub fn bind(&mut self, var: Var<K>, value: V) -> Result<(), BindError<K, V>>
     where
         M: AsMut<VarMap<K, V>>,
@@ -165,6 +204,9 @@ impl<M, K, V> TrackedVarMap<M, K, V> {
         Ok(())
     }
 
+    /// Consumes the list of variables that have been bound using
+    /// [`Self::bind`].
+    #[must_use = "returns delta since last call to this method"]
     pub fn consume_delta(&mut self) -> Vec<K> {
         std::mem::take(&mut self.delta)
     }

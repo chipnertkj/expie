@@ -6,7 +6,7 @@ use std::ops::Sub;
 
 use num_traits::{One, Zero};
 
-use super::system::Var;
+use crate::Var;
 
 /// An algebraic relationship expressed between variables in a [`System`].
 ///
@@ -31,16 +31,53 @@ impl<K, V> AsRef<Self> for Constraint<K, V> {
     }
 }
 
+/// A [`Constraint`] that is used to calculate the value of a target variable
+/// purely from its input variables.
+///
+/// A forward constraint is one-directional – knowing the target value and other
+/// input values does not allow for inference of a remaining unknown input
+/// value.
 #[derive(derive_more::From)]
 pub(crate) enum ForwardEq<K, V> {
+    /// Compute the absolute difference between two variables, scaled by a
+    /// coefficient.
     AbsDiff(AbsDiff<K, V>),
+    /// Choose the minimum of two variables.
     Min(Min<K>),
+    /// Choose the maximum of two variables.
     Max(Max<K>),
 }
 
+/// Seed provenance refers to the source of information when seeding information
+/// into the system.
+///
+/// A source of information can either be authorative or computed.
+///
+/// Authorative sources are ones we know are absolutely correct, down to
+/// floating-point error. Computed sources are assumed to be correct within a
+/// given [`Tolerance`].
+///
+/// [`Tolerance`]: crate::Tolerance
+///
+/// More specifically, all binds made to a variable using a computed source go
+/// through a tolerance check against [`Tolerance::residual`]. A bind that
+/// passes this check is ignored. Otherwise, seeding a [`Seed`] constraint
+/// returns an error.
+///
+/// In the case of authorative sources, the value check is a direct equality
+/// check (it is strict).
+///
+/// [`Tolerance::residual`]: crate::Tolerance::residual
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SeedProvenance {
+    /// A source of information that is known to be absolutely correct, down to
+    /// floating-point error.
     Authorative,
+    /// A source of information that is assumed to be correct within a given
+    /// [`Tolerance`]. This should be used for values computed through
+    /// floating-point arithmetic.
+    ///
+    /// [`Tolerance`]: crate::Tolerance
     Computed,
 }
 
@@ -53,29 +90,33 @@ pub struct Seed<K, V> {
     pub target: Var<K>,
     /// A known value.
     pub value: V,
+    /// The provenance of the seed.
     pub provenance: SeedProvenance,
 }
 
 impl<K, V> Seed<K, V> {
+    /// Creates a new [`Seed`] constraint with authorative [`SeedProvenance`].
+    #[must_use = "constructor"]
     pub const fn authorative(target: Var<K>, value: V) -> Self {
-        let provenance = SeedProvenance::Authorative;
         Self {
             target,
             value,
-            provenance,
+            provenance: SeedProvenance::Authorative,
         }
     }
 
+    /// Creates a new [`Seed`] constraint with computed [`SeedProvenance`].
+    #[must_use = "constructor"]
     pub const fn computed(target: Var<K>, value: V) -> Self {
-        let provenance = SeedProvenance::Computed;
         Self {
             target,
             value,
-            provenance,
+            provenance: SeedProvenance::Computed,
         }
     }
 
     /// Wrap `Self` into a [`Constraint`].
+    #[must_use = "constructor"]
     pub fn constraint(self) -> Constraint<K, V> {
         self.into()
     }
@@ -94,7 +135,9 @@ pub struct LinearEqTerm<K, V> {
 }
 
 impl<K, V> LinearEqTerm<K, V> {
-    pub fn bare(target: impl Into<Var<K>>) -> Self
+    /// Creates a new [`LinearEqTerm`] with a coefficient of 1.
+    #[must_use = "constructor"]
+    pub fn new(target: impl Into<Var<K>>) -> Self
     where
         V: One,
     {
@@ -103,9 +146,16 @@ impl<K, V> LinearEqTerm<K, V> {
         Self { target, coeff }
     }
 
+    /// Creates a new [`LinearEqTerm`] with a specified coefficient.
+    #[must_use = "constructor"]
     pub fn scaled(target: impl Into<Var<K>>, coeff: V) -> Self {
         let target = target.into();
         Self { target, coeff }
+    }
+
+    /// Returns the target variable of this term.
+    pub const fn target(&self) -> &Var<K> {
+        &self.target
     }
 }
 
@@ -124,15 +174,22 @@ pub struct LinearEq<K, V> {
 }
 
 impl<K, V> LinearEq<K, V> {
+    /// Returns an iterator over the terms in the equation.
     pub fn terms(&self) -> impl Iterator<Item = &LinearEqTerm<K, V>> {
         self.terms.iter()
     }
 
+    /// Creates a new [`LinearEq`] constraint with a specified constant term and
+    /// [`LinearEqTerm`]s.
+    #[must_use = "constructor"]
     pub fn new(const_term: V, terms: impl IntoIterator<Item = LinearEqTerm<K, V>>) -> Self {
         let terms = terms.into_iter().collect();
         Self { terms, const_term }
     }
 
+    /// Creates a new [`LinearEq`] constraint with a constant term of 0 and a
+    /// specified [`LinearEqTerm`]s.
+    #[must_use = "constructor"]
     pub fn zero_with(terms: impl IntoIterator<Item = LinearEqTerm<K, V>>) -> Self
     where
         V: Zero,
@@ -141,8 +198,26 @@ impl<K, V> LinearEq<K, V> {
     }
 
     /// Wrap `Self` into a [`Constraint`].
+    #[must_use = "constructor"]
     pub fn constraint(self) -> Constraint<K, V> {
         self.into()
+    }
+
+    /// Returns an iterator over the input variables that this constraint
+    /// depends on.
+    pub fn wake_on(&self) -> impl IntoIterator<Item = &Var<K>>
+    where
+        K: Clone,
+    {
+        self.vars()
+    }
+
+    /// Returns an iterator over all variables referenced by this constraint.
+    pub fn vars(&self) -> impl IntoIterator<Item = &Var<K>>
+    where
+        K: Clone,
+    {
+        self.terms.iter().map(LinearEqTerm::target)
     }
 }
 
@@ -170,8 +245,20 @@ pub struct AbsDiff<K, V> {
 
 impl<K, V> AbsDiff<K, V> {
     /// Wrap `Self` into a [`Constraint`].
+    #[must_use = "constructor"]
     pub fn constraint(self) -> Constraint<K, V> {
         self.into()
+    }
+
+    /// Returns an iterator over the input variables that this constraint
+    /// depends on.
+    pub fn wake_on(&self) -> impl IntoIterator<Item = &Var<K>> {
+        [&self.lhs, &self.rhs]
+    }
+
+    /// Returns an iterator over all variables referenced by this constraint.
+    pub fn vars(&self) -> impl IntoIterator<Item = &Var<K>> {
+        [&self.target, &self.lhs, &self.rhs]
     }
 }
 
@@ -179,7 +266,7 @@ impl<K, V> AbsDiff<K, V> {
 ///
 /// Has an implementation of [`Sub`] for following syntax:
 /// ```
-/// # use expie_solver::Var;
+/// # use expie_solver::{Var, VarDiff};
 /// # use std::assert_matches;
 /// let a = Var(0);
 /// let b = Var(1);
@@ -187,10 +274,10 @@ impl<K, V> AbsDiff<K, V> {
 /// assert_matches!(c, VarDiff(0, 1));
 /// ```
 #[derive(Debug, Clone)]
-pub struct VarDiff<K>(pub Var<K>, pub Var<K>);
+pub struct VarDiff<K>(pub K, pub K);
 
 impl<K> From<(Var<K>, Var<K>)> for VarDiff<K> {
-    fn from((lhs, rhs): (Var<K>, Var<K>)) -> Self {
+    fn from((Var(lhs), Var(rhs)): (Var<K>, Var<K>)) -> Self {
         Self(lhs, rhs)
     }
 }
@@ -198,32 +285,68 @@ impl<K> From<(Var<K>, Var<K>)> for VarDiff<K> {
 impl<K> Sub<Self> for Var<K> {
     type Output = VarDiff<K>;
     fn sub(self, rhs: Self) -> Self::Output {
-        VarDiff(self, rhs)
+        VarDiff(self.into_key(), rhs.into_key())
     }
 }
 
 impl<K> Sub<K> for Var<K> {
     type Output = VarDiff<K>;
     fn sub(self, rhs: K) -> Self::Output {
-        VarDiff(self, Self(rhs))
+        VarDiff(self.into_key(), rhs)
     }
 }
 
 impl<K> Var<K> {
+    /// Creates a new [`AbsDiff`] constraint with a coefficient of 1, pointing
+    /// at the target variable `self`.
+    ///
+    /// # Syntax
+    /// [`VarDiff`] may be constructed using the [`Sub`] operator.
+    ///
+    /// ```
+    /// # use expie_solver::{vars, Var, VarDiff, AbsDiff};
+    /// # use std::assert_matches;
+    /// vars! { target: 1, lhs: 2, rhs: 3 };
+    /// let abs_diff = target.abs_of(lhs - rhs);
+    /// assert_matches!(abs_diff, AbsDiff {
+    ///     target: Var(target),
+    ///     lhs: Var(lhs),
+    ///     rhs: Var(rhs),
+    ///     coeff: 1.,
+    /// });
+    /// ```
     pub fn abs_of<V: One>(self, VarDiff(lhs, rhs): VarDiff<K>) -> AbsDiff<K, V> {
         AbsDiff {
             target: self,
-            lhs,
-            rhs,
+            lhs: Self(lhs),
+            rhs: Self(rhs),
             coeff: V::one(),
         }
     }
 
-    pub fn abs_scaled<V>(self, VarDiff(lhs, rhs): VarDiff<K>, coeff: V) -> AbsDiff<K, V> {
+    /// Creates a new [`AbsDiff`] constraint with a specified coefficient,
+    /// pointing at the target variable `self`.
+    ///
+    /// # Syntax
+    /// [`VarDiff`] may be constructed using the [`Sub`] operator.
+    ///
+    /// ```
+    /// # use expie_solver::{vars, Var, VarDiff, AbsDiff};
+    /// # use std::assert_matches;
+    /// vars! { target: 1, lhs: 2, rhs: 3 };
+    /// let abs_diff = target.abs_scaled(2., lhs - rhs);
+    /// assert_matches!(abs_diff, AbsDiff {
+    ///     target: Var(target),
+    ///     lhs: Var(lhs),
+    ///     rhs: Var(rhs),
+    ///     coeff: 2.,
+    /// });
+    /// ```
+    pub fn abs_scaled<V>(self, coeff: V, VarDiff(lhs, rhs): VarDiff<K>) -> AbsDiff<K, V> {
         AbsDiff {
             target: self,
-            lhs,
-            rhs,
+            lhs: Self(lhs),
+            rhs: Self(rhs),
             coeff,
         }
     }
@@ -246,6 +369,17 @@ impl<K> Min<K> {
     pub fn constraint<V>(self) -> Constraint<K, V> {
         self.into()
     }
+
+    /// Returns an iterator over the input variables that this constraint
+    /// depends on.
+    pub fn wake_on(&self) -> impl IntoIterator<Item = &Var<K>> {
+        [&self.lhs, &self.rhs]
+    }
+
+    /// Returns an iterator over all variables referenced by this constraint.
+    pub fn vars(&self) -> impl IntoIterator<Item = &Var<K>> {
+        [&self.target, &self.lhs, &self.rhs]
+    }
 }
 
 /// A [`Constraint`] that assigns the maximum of two variables (`lhs` and
@@ -265,17 +399,32 @@ impl<K> Max<K> {
     pub fn constraint<V>(self) -> Constraint<K, V> {
         self.into()
     }
+
+    /// Returns an iterator over the input variables that this constraint
+    /// depends on.
+    pub fn wake_on(&self) -> impl IntoIterator<Item = &Var<K>> {
+        [&self.lhs, &self.rhs]
+    }
+
+    /// Returns an iterator over all variables referenced by this constraint.
+    pub fn vars(&self) -> impl IntoIterator<Item = &Var<K>> {
+        [&self.target, &self.lhs, &self.rhs]
+    }
 }
 
 impl<K> Var<K> {
-    pub fn min_of(self, lhs: impl Into<Var<K>>, rhs: impl Into<Var<K>>) -> Min<K> {
+    /// Creates a new [`Min`] constraint, pointing at the target variable
+    /// `self`.
+    pub fn min_of(self, lhs: impl Into<Self>, rhs: impl Into<Self>) -> Min<K> {
         let lhs = lhs.into();
         let rhs = rhs.into();
         let target = self;
         Min { target, lhs, rhs }
     }
 
-    pub fn max_of(self, lhs: impl Into<Var<K>>, rhs: impl Into<Var<K>>) -> Max<K> {
+    /// Creates a new [`Max`] constraint, pointing at the target variable
+    /// `self`.
+    pub fn max_of(self, lhs: impl Into<Self>, rhs: impl Into<Self>) -> Max<K> {
         let lhs = lhs.into();
         let rhs = rhs.into();
         let target = self;

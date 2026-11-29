@@ -14,7 +14,7 @@ fn smoke_linear_eq() {
     // x = 1
     let seed_x = Seed::authorative(x, 1.);
     // 3 = x + y => y = 2
-    let linear_eq = LinearEq::new(3., [LinearEqTerm::bare(x), LinearEqTerm::bare(y)]);
+    let linear_eq = LinearEq::new(3., [LinearEqTerm::new(x), LinearEqTerm::new(y)]);
     // verify
     let solution = [seed_x.constraint(), linear_eq.constraint()].solve(Tolerance::default());
     assert_solution!(solution, [x, y], [Some(1.), Some(2.)]);
@@ -26,7 +26,7 @@ fn unsatisfied_linear_basic() {
     // x = 1
     let seed_x = Seed::authorative(x, 1.);
     // 0 = x != x
-    let linear_eq = LinearEq::new(0., [LinearEqTerm::bare(x)]);
+    let linear_eq = LinearEq::new(0., [LinearEqTerm::new(x)]);
     // verify
     let solution = [seed_x.constraint(), linear_eq.constraint()].solve(Tolerance::default());
     assert_matches!(

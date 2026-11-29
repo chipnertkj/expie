@@ -4,7 +4,7 @@ use num_traits::real::Real;
 
 use crate::{
     AbsDiff, ForwardEq, Max, Min, Var,
-    solve::{BindError, seed::SeededForwardEq, unit_propagation::UnitPropagation},
+    solve::{BindError, propagate::Propagation, seed::SeededForwardEq},
 };
 
 #[derive(thiserror::Error, Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,8 +21,8 @@ pub enum ForwardPropagateError<K, V> {
     },
 }
 
-impl<'s, K, V> UnitPropagation<'s, K, V> {
-    pub(in crate::solve::unit_propagation) fn propagate_forward_eq(
+impl<'s, K, V> Propagation<'s, K, V> {
+    pub(in crate::solve::propagate) fn propagate_forward_eq(
         &mut self,
         forward_eq: &'s SeededForwardEq<K, V>,
     ) -> Result<(), ForwardPropagateError<K, V>>

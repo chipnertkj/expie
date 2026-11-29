@@ -1,8 +1,24 @@
+//! Floating-point error tolerance configuration.
+
 use num_traits::{Zero, real::Real};
 
+/// Tolerance configuration used when solving a [`System`].
+///
+/// Tolerance checks are necessary for ensuring that it is possible to find a
+/// solution while managing floating-point arithmetic error accumulation.
+///
+/// Recommended tolerance values are provided for [`f32`] and [`f64`].
+/// See [`Tolerance::recommended`].
+///
+/// For real number types that do not suffer from floating-point error, see
+/// [`Tolerance::zero`].
+///
+/// [`System`]: crate::System
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Tolerance<V> {
+    /// Residuals below this value are treated as zero.
     pub residual: V,
+    /// Coefficients below this value are treated as zero.
     pub coeff: V,
 }
 

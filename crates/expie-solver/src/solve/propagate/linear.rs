@@ -6,8 +6,8 @@ use crate::{
     LinearEq, LinearEqTerm, Tolerance,
     solve::{
         BindError, VarMap,
+        propagate::Propagation,
         seed::{SeededLinearEq, SeededSystem},
-        unit_propagation::UnitPropagation,
     },
 };
 
@@ -26,8 +26,8 @@ pub enum LinearPropagateError<K, V> {
     },
 }
 
-impl<'s, K, V> UnitPropagation<'s, K, V> {
-    pub(in crate::solve::unit_propagation) fn propagate_linear_eq(
+impl<'s, K, V> Propagation<'s, K, V> {
+    pub(in crate::solve::propagate) fn propagate_linear_eq(
         &mut self,
         linear_eq: &'s SeededLinearEq<K, V>,
     ) -> Result<(), LinearPropagateError<K, V>>
@@ -77,7 +77,7 @@ impl<'s, K, V> UnitPropagation<'s, K, V> {
 }
 
 impl<K, V> SeededSystem<K, V> {
-    pub(in crate::solve::unit_propagation) fn verify_linears(
+    pub(in crate::solve::propagate) fn verify_linears(
         &self,
         tolerance: Tolerance<V>,
     ) -> Result<(), LinearPropagateError<K, V>>

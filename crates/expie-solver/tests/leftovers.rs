@@ -26,7 +26,7 @@ fn undetermined_linear() {
     // c = 1 => self-sufficient
     let seed_c = Seed::authorative(c, 1.);
     // a + b = 5 => both unknown
-    let linear_eq = LinearEq::new(5., [LinearEqTerm::bare(a), LinearEqTerm::bare(b)]);
+    let linear_eq = LinearEq::new(5., [LinearEqTerm::new(a), LinearEqTerm::new(b)]);
     // verify
     let solution = [seed_c.constraint(), linear_eq.constraint()].solve(Tolerance::default());
     assert_stalled!(solution,
