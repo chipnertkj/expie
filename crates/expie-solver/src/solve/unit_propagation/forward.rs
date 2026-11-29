@@ -4,13 +4,13 @@ use num_traits::real::Real;
 
 use crate::{
     AbsDiff, ForwardEq, Max, Min, Var,
-    solve::{AlreadyBoundError, seed::SeededForwardEq, unit_propagation::UnitPropagation},
+    solve::{BindError, seed::SeededForwardEq, unit_propagation::UnitPropagation},
 };
 
 #[derive(thiserror::Error, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ForwardPropagateError<K, V> {
     AlreadyBound {
-        source: AlreadyBoundError<K, V>,
+        source: BindError<K, V>,
         eq_index: usize,
     },
     Inconsistent {

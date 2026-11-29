@@ -18,8 +18,12 @@ fn abs_diff_binds() {
     // out = |(a - b)| => out = 30
     let abs_diff = out.abs_of(a - b);
     // verify
-    let system = System::from([seed_a.into(), seed_b.into(), abs_diff.into()]);
-    let solution = system.solve(Tolerance::default());
+    let solution = [
+        seed_a.constraint(),
+        seed_b.constraint(),
+        abs_diff.constraint(),
+    ]
+    .solve(Tolerance::default());
     assert_solution!(solution, [out], [Some(30.)]);
 }
 
@@ -35,8 +39,13 @@ fn min_max_bind() {
     // mx = max(a, b) => mx = 40
     let max = mx.max_of(a, b);
     // verify
-    let system = System::from([seed_a.into(), seed_b.into(), min.into(), max.into()]);
-    let solution = system.solve(Tolerance::default());
+    let solution = [
+        seed_a.constraint(),
+        seed_b.constraint(),
+        min.constraint(),
+        max.constraint(),
+    ]
+    .solve(Tolerance::default());
     assert_solution!(solution, [mn, mx], [Some(10.), Some(40.)]);
 }
 
@@ -49,16 +58,16 @@ fn forward_inconsistent_with_seeded_target() {
     let seed_b = Seed::authorative(b, 40.);
     // out = 0
     let seed_out = Seed::authorative(out, 0.);
-    // out = |(a - b) * 1| => out = 30 != out
+    // out = |(a - b) * 1| => out = |10 - 40| = 30 != out
     let abs_diff = out.abs_of(a - b);
     // verify
-    let system = System::from([
-        seed_a.into(),
-        seed_b.into(),
-        seed_out.into(),
-        abs_diff.into(),
-    ]);
-    let solution = system.solve(Tolerance::default());
+    let solution = [
+        seed_a.constraint(),
+        seed_b.constraint(),
+        seed_out.constraint(),
+        abs_diff.constraint(),
+    ]
+    .solve(Tolerance::default());
     assert_matches!(
         solution,
         Err(SolveError::Propagate(PropagateError::Forward(
@@ -79,10 +88,14 @@ fn wake_linear_then_forward() {
     let seed_a = Seed::authorative(a, 2.);
     // 5 = a + b => 3 = b
     let linear_eq = LinearEq::new(5., [LinearEqTerm::bare(a), LinearEqTerm::bare(b)]);
-    // out = |(a - b) * 1| => |2 - 3| = 1
+    // out = |(a - b) * 1| => out = |2 - 3| = 1
     let abs_diff = out.abs_of(a - b);
     // verify
-    let system = System::from([seed_a.into(), linear_eq.into(), abs_diff.into()]);
-    let solution = system.solve(Tolerance::default());
+    let solution = [
+        seed_a.constraint(),
+        linear_eq.constraint(),
+        abs_diff.constraint(),
+    ]
+    .solve(Tolerance::default());
     assert_solution!(solution, [a, b, out], [Some(2.), Some(3.), Some(1.)]);
 }

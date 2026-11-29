@@ -28,8 +28,7 @@ fn undetermined_linear() {
     // a + b = 5 => both unknown
     let linear_eq = LinearEq::new(5., [LinearEqTerm::bare(a), LinearEqTerm::bare(b)]);
     // verify
-    let system = System::from([seed_c.into(), linear_eq.into()]);
-    let solution = system.solve(Tolerance::default());
+    let solution = [seed_c.constraint(), linear_eq.constraint()].solve(Tolerance::default());
     assert_stalled!(solution,
         a => [1],
         b => [1],
@@ -42,8 +41,7 @@ fn undetermined_forward() {
     // out = |(a - b) * 1| => none known
     let abs_diff = out.abs_of(a - b);
     // verify
-    let system = System::from([abs_diff.into()]);
-    let solution = system.solve(Tolerance::<f64>::default());
+    let solution = [abs_diff.constraint()].solve(Tolerance::<f64>::default());
     assert_stalled!(solution,
         a => [0],
         b => [0],

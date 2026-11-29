@@ -4,7 +4,7 @@ use crate::Var;
 
 #[derive(thiserror::Error, Debug, Clone, Copy, PartialEq, Eq)]
 #[error("variable `{target:?}` is already bound to `{has}`, tried binding to `{tried}`")]
-pub struct AlreadyBoundError<K, V> {
+pub struct BindError<K, V> {
     pub target: Var<K>,
     pub has: V,
     pub tried: V,
@@ -70,13 +70,13 @@ impl<K, V> VarMap<K, V> {
         self.inner.iter()
     }
 
-    pub fn bind(&mut self, var: Var<K>, value: V) -> Result<(), AlreadyBoundError<K, V>>
+    pub fn bind(&mut self, var: Var<K>, value: V) -> Result<(), BindError<K, V>>
     where
         K: Eq + Hash,
         V: Clone,
     {
         if let Some(existing) = self.get(&var) {
-            Err(AlreadyBoundError {
+            Err(BindError {
                 target: var,
                 has: existing.clone(),
                 tried: value,
@@ -154,7 +154,7 @@ impl<M, K, V> TrackedVarMap<M, K, V> {
         self.inner.as_ref().iter()
     }
 
-    pub fn bind(&mut self, var: Var<K>, value: V) -> Result<(), AlreadyBoundError<K, V>>
+    pub fn bind(&mut self, var: Var<K>, value: V) -> Result<(), BindError<K, V>>
     where
         M: AsMut<VarMap<K, V>>,
         K: Eq + Hash + Clone,

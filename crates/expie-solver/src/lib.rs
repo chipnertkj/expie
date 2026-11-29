@@ -8,15 +8,15 @@ mod tolerance;
 pub(crate) use self::constraint::ForwardEq;
 pub use self::{
     constraint::{AbsDiff, Constraint, LinearEq, LinearEqTerm, Max, Min, Seed, VarDiff},
-    solve::{Solution, Undetermined},
+    solve::{Solution, SolverOutput, Undetermined},
     system::{System, Var},
     tolerance::Tolerance,
 };
 
 pub mod error {
     pub use crate::solve::{
-        AlreadyBoundError, ClassifyError, ForwardPropagateError, LinearPropagateError,
-        PropagateError, SeedError, SolveError,
+        BindError, ClassifyError, ForwardPropagateError, LinearPropagateError, PropagateError,
+        SeedError, SolveError,
     };
 }
 

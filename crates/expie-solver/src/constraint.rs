@@ -25,6 +25,12 @@ pub enum Constraint<K, V> {
     Max(Max<K>),
 }
 
+impl<K, V> AsRef<Self> for Constraint<K, V> {
+    fn as_ref(&self) -> &Self {
+        self
+    }
+}
+
 #[derive(derive_more::From)]
 pub(crate) enum ForwardEq<K, V> {
     AbsDiff(AbsDiff<K, V>),
@@ -67,6 +73,11 @@ impl<K, V> Seed<K, V> {
             value,
             provenance,
         }
+    }
+
+    /// Wrap `Self` into a [`Constraint`].
+    pub fn constraint(self) -> Constraint<K, V> {
+        self.into()
     }
 }
 
@@ -128,6 +139,11 @@ impl<K, V> LinearEq<K, V> {
     {
         Self::new(V::zero(), terms)
     }
+
+    /// Wrap `Self` into a [`Constraint`].
+    pub fn constraint(self) -> Constraint<K, V> {
+        self.into()
+    }
 }
 
 /// A [`Constraint`] that assigns the absolute difference between two
@@ -150,6 +166,13 @@ pub struct AbsDiff<K, V> {
     /// Coefficient applied to `lhs` and `rhs` before taking the absolute
     /// value.
     pub coeff: V,
+}
+
+impl<K, V> AbsDiff<K, V> {
+    /// Wrap `Self` into a [`Constraint`].
+    pub fn constraint(self) -> Constraint<K, V> {
+        self.into()
+    }
 }
 
 /// Structured subtraction between two variables.
@@ -218,6 +241,13 @@ pub struct Min<K> {
     pub rhs: Var<K>,
 }
 
+impl<K> Min<K> {
+    /// Wrap `Self` into a [`Constraint`].
+    pub fn constraint<V>(self) -> Constraint<K, V> {
+        self.into()
+    }
+}
+
 /// A [`Constraint`] that assigns the maximum of two variables (`lhs` and
 /// `rhs`) to the `target`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -228,6 +258,13 @@ pub struct Max<K> {
     pub lhs: Var<K>,
     /// Right-hand side variable.
     pub rhs: Var<K>,
+}
+
+impl<K> Max<K> {
+    /// Wrap `Self` into a [`Constraint`].
+    pub fn constraint<V>(self) -> Constraint<K, V> {
+        self.into()
+    }
 }
 
 impl<K> Var<K> {

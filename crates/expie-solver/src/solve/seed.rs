@@ -21,20 +21,29 @@ use delegate_match::delegate_match;
 use num_traits::real::Real;
 
 use crate::{
-    AbsDiff, Constraint, ForwardEq, LinearEq, LinearEqTerm, Max, Min, Seed, System, Tolerance, Var,
+    AbsDiff, Constraint, ForwardEq, LinearEq, LinearEqTerm, Max, Min, Seed, Tolerance, Var,
     constraint::SeedProvenance,
     solve::{
-        AlreadyBoundError, Solution, VarMap,
+        BindError, Solution, VarMap,
         watch_map::{EqWatchIndex, WatchMap},
     },
 };
 
+/// Error types that may occur during [seeding].
+///
+/// [seeding]: self
 #[derive(thiserror::Error, Debug, Clone, Copy, PartialEq, Eq)]
 #[error("unable to seed system")]
 pub enum SeedError<K, V> {
+    /// A [`Constraint`] provides conflicting information.
+    ///
+    /// It is impossible to proceed with solving until this is resolved by
+    /// providing different inputs.
     #[error("constraint `{eq_index}` provides conflicting information")]
     AlreadyBound {
-        source: AlreadyBoundError<K, V>,
+        /// Exact bind error that caused the conflict.
+        source: BindError<K, V>,
+        /// The equation that provided conflicting information.
         eq_index: usize,
     },
 }
@@ -64,8 +73,14 @@ pub(in crate::solve) struct SeededSystem<K, V> {
     /// A map between variables and the equations that depend on them.
     pub(in crate::solve) watching: WatchMap<K>,
     /// A list of [`LinearEq`]s that have been seeded.
+    ///
+    /// This list must only ever be pushed to.
+    /// Removal / re-ordering would invalidate [`EqWatchIndex`]s.
     pub(in crate::solve) linear_eqs: Vec<SeededLinearEq<K, V>>,
     /// A list of [`ForwardEq`]s that have been seeded.
+    ///
+    /// This list must only ever be pushed to.
+    /// Removal / re-ordering would invalidate [`EqWatchIndex`]s.
     pub(in crate::solve) forward_eqs: Vec<SeededForwardEq<K, V>>,
 }
 
@@ -92,20 +107,6 @@ pub(in crate::solve) struct SeededForwardEq<K, V> {
     pub(in crate::solve) forward_eq: ForwardEq<K, V>,
     /// The index of the [`ForwardEq`] in the source [`System`].
     pub(in crate::solve) eq_index: usize,
-}
-
-impl<K, V> System<K, V> {
-    #[must_use = "constructor, performs solver seeding"]
-    pub(in crate::solve) fn seed(
-        &self,
-        tolerance: Tolerance<V>,
-    ) -> SeedResult<SeededSystem<K, V>, K, V>
-    where
-        K: Eq + Hash + Clone,
-        V: Real,
-    {
-        SeededSystem::from_constraints(self.constraints(), tolerance)
-    }
 }
 
 impl<K, V> SeededSystem<K, V> {
@@ -143,7 +144,7 @@ impl<K, V> SeededSystem<K, V> {
         self
     }
 
-    fn bind(&mut self, var: &Var<K>, value: &V) -> Result<&mut Self, AlreadyBoundError<K, V>>
+    fn bind(&mut self, var: &Var<K>, value: &V) -> Result<&mut Self, BindError<K, V>>
     where
         K: Eq + Hash + Clone,
         V: Clone,
@@ -178,14 +179,20 @@ impl<K, V> SeededSystem<K, V> {
 
 impl<K, V> SeededSystem<K, V> {
     #[must_use = "constructor, performs solver seeding"]
-    fn from_constraints<'a, I>(constraints: I, tolerance: Tolerance<V>) -> SeedResult<Self, K, V>
+    pub(in crate::solve) fn seed<'a, I, C>(
+        constraints: I,
+        tolerance: Tolerance<V>,
+    ) -> SeedResult<Self, K, V>
     where
-        I: Iterator<Item = &'a Constraint<K, V>>,
+        I: IntoIterator<Item = &'a C>,
         K: 'a + Eq + Hash + Clone,
         V: 'a + Real,
+        C: AsRef<Constraint<K, V>> + 'a,
     {
         let mut seeded = Self::new();
         constraints
+            .into_iter()
+            .map(AsRef::as_ref)
             .enumerate()
             .try_for_each(|(i, c)| seeded.seed_constraint(c, i, &tolerance))?;
         Ok(seeded)
@@ -230,7 +237,7 @@ impl<K, V> SeededSystem<K, V> {
         match self.bind(target, value) {
             Ok(_) => Ok(()),
             Err(
-                source @ AlreadyBoundError {
+                source @ BindError {
                     has,
                     tried: _,
                     target: _,
@@ -311,7 +318,9 @@ impl<K, V> Default for SeededSystem<K, V> {
 #[cfg(test)]
 mod tests {
     use super::EqWatchIndex;
-    use crate::{LinearEq, LinearEqTerm, Seed, System, Tolerance, vars};
+    use crate::{
+        Constraint, LinearEq, LinearEqTerm, Seed, Tolerance, solve::seed::SeededSystem, vars,
+    };
 
     // Regression test.
     #[test]
@@ -324,7 +333,7 @@ mod tests {
         let min = c.min_of(a, b);
         let max = c.max_of(a, b);
 
-        let constraints = vec![
+        let system: Vec<Constraint<_, _>> = vec![
             seed.into(),
             linear_eq.into(),
             abs_diff.into(),
@@ -332,9 +341,8 @@ mod tests {
             max.into(),
         ];
 
-        let system = System::from(constraints);
         let tolerance = Tolerance::default();
-        let seeded = system.seed(tolerance).expect("seeded system");
+        let seeded = SeededSystem::seed(&system, tolerance).expect("seeded system");
 
         // Verify an equation mentions the variables it watches.
         macro_rules! assert_watch {
@@ -361,11 +369,10 @@ mod tests {
         let linear_eq = LinearEq::zero_with([LinearEqTerm::bare(a)]);
         let abs_diff = out.abs_of(a - b);
 
-        let constraints = vec![linear_eq.into(), abs_diff.into()];
+        let constraints: Vec<Constraint<_, _>> = vec![linear_eq.into(), abs_diff.into()];
 
-        let system = System::from(constraints);
         let tolerance = Tolerance::<f64>::default();
-        let seeded = system.seed(tolerance).expect("seeded system");
+        let seeded = SeededSystem::seed(&constraints, tolerance).expect("seeded system");
 
         for key in seeded.watching.keys() {
             for watch in seeded.watching.watches(key) {

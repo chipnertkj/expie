@@ -16,8 +16,7 @@ fn smoke_linear_eq() {
     // 3 = x + y => y = 2
     let linear_eq = LinearEq::new(3., [LinearEqTerm::bare(x), LinearEqTerm::bare(y)]);
     // verify
-    let system = System::from([seed_x.into(), linear_eq.into()]);
-    let solution = system.solve(Tolerance::default());
+    let solution = [seed_x.constraint(), linear_eq.constraint()].solve(Tolerance::default());
     assert_solution!(solution, [x, y], [Some(1.), Some(2.)]);
 }
 
@@ -29,8 +28,7 @@ fn unsatisfied_linear_basic() {
     // 0 = x != x
     let linear_eq = LinearEq::new(0., [LinearEqTerm::bare(x)]);
     // verify
-    let system = System::from([seed_x.into(), linear_eq.into()]);
-    let solution = system.solve(Tolerance::default());
+    let solution = [seed_x.constraint(), linear_eq.constraint()].solve(Tolerance::default());
     assert_matches!(
         solution,
         Err(SolveError::Propagate(PropagateError::Linear(

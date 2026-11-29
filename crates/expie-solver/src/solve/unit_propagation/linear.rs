@@ -5,7 +5,7 @@ use num_traits::real::Real;
 use crate::{
     LinearEq, LinearEqTerm, Tolerance,
     solve::{
-        AlreadyBoundError, VarMap,
+        BindError, VarMap,
         seed::{SeededLinearEq, SeededSystem},
         unit_propagation::UnitPropagation,
     },
@@ -15,7 +15,7 @@ use crate::{
 pub enum LinearPropagateError<K, V> {
     #[error("constraint `{eq_index}` provides conflicting information")]
     AlreadyBound {
-        source: AlreadyBoundError<K, V>,
+        source: BindError<K, V>,
         eq_index: usize,
     },
     #[error("constraint `{eq_index}` is unsatisfied")]

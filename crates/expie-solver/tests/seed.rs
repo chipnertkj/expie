@@ -4,7 +4,7 @@ use std::assert_matches;
 
 use expie_solver::{
     Seed, System, Tolerance, Var,
-    error::{AlreadyBoundError, SeedError, SolveError},
+    error::{BindError, SeedError, SolveError},
     vars,
 };
 
@@ -16,13 +16,12 @@ fn double_seed_conflict() {
     // x = 1 != x
     let seed_2 = Seed::authorative(x, 1.);
     // verify
-    let system = System::from([seed_1.into(), seed_2.into()]);
-    let solution = system.solve(Tolerance::default());
+    let solution = [seed_1.constraint(), seed_2.constraint()].solve(Tolerance::default());
     assert_matches!(
         solution,
         Err(SolveError::Seed(SeedError::AlreadyBound {
             eq_index: 1,
-            source: AlreadyBoundError {
+            source: BindError {
                 target: Var("x"),
                 has: -1.,
                 tried: 1.,

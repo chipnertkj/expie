@@ -14,6 +14,9 @@ use crate::Var;
 /// Note that this index type is internal and separate from the absolute index
 /// of a [`Constraint`] in a [`System`].
 ///
+/// [`SeededSystem`] only ever pushes to these lists. These indices must remain
+/// stable for the entire lifetime of the [`SeededSystem`].
+///
 /// [`Constraint`]: crate::Constraint
 /// [`System`]: crate::System
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
