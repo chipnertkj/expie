@@ -152,24 +152,6 @@ pub struct AbsDiff<K, V> {
     pub coeff: V,
 }
 
-impl<K, V> AbsDiff<K, V> {
-    pub fn bare(target: impl Into<Var<K>>, lhs: impl Into<Var<K>>, rhs: impl Into<Var<K>>) -> Self
-    where
-        V: One,
-    {
-        let target = target.into();
-        let lhs = lhs.into();
-        let rhs = rhs.into();
-        let coeff = V::one();
-        Self {
-            target,
-            lhs,
-            rhs,
-            coeff,
-        }
-    }
-}
-
 /// Structured subtraction between two variables.
 ///
 /// Has an implementation of [`Sub`] for following syntax:
