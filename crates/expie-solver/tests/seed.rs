@@ -12,21 +12,12 @@ use expie_solver::{
 fn double_seed_conflict() {
     vars! { x: "x" };
     // x = -1
-    let seed_1 = Seed {
-        target: x,
-        value: -1.,
-    }
-    .into();
-    // x = 1
-    let seed_2 = Seed {
-        target: x,
-        value: 1.,
-    }
-    .into();
-    // prepare system
-    let system = System::from([seed_1, seed_2]);
+    let seed_1 = Seed::authorative(x, -1.);
+    // x = 1 != x
+    let seed_2 = Seed::authorative(x, 1.);
+    // verify
+    let system = System::from([seed_1.into(), seed_2.into()]);
     let solution = system.solve(Tolerance::default());
-    // check solution
     assert_matches!(
         solution,
         Err(SolveError::Seed(SeedError::AlreadyBound {

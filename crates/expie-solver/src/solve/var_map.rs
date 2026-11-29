@@ -97,12 +97,10 @@ impl<K, V> IntoIterator for VarMap<K, V> {
     }
 }
 
-type VarMapPhantom<K, V> = PhantomData<(K, V)>;
-
 pub(in crate::solve) struct TrackedVarMap<M, K, V> {
     inner: M,
     delta: Vec<K>,
-    _marker: VarMapPhantom<K, V>,
+    _marker: PhantomData<(K, V)>,
 }
 
 impl<M, K, V> AsRef<VarMap<K, V>> for TrackedVarMap<M, K, V>

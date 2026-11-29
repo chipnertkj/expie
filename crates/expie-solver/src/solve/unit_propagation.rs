@@ -1,8 +1,4 @@
-use std::{
-    collections::HashSet,
-    hash::Hash,
-    ops::{AddAssign, SubAssign},
-};
+use std::{collections::HashSet, hash::Hash};
 
 use num_traits::real::Real;
 
@@ -10,24 +6,25 @@ use crate::{
     Tolerance,
     solve::{
         TrackedVarMap, VarMap,
-        seed::{EqWatchIndex, SeededForwardEq, SeededLinearEq, SeededSystem, WatchMap},
+        seed::{SeededForwardEq, SeededLinearEq, SeededSystem},
+        watch_map::{EqWatchIndex, WatchMap},
     },
 };
 
-mod forward_eq;
-mod linear_eq;
+mod forward;
+mod linear;
 
-pub use self::{forward_eq::ForwardEqPropagationError, linear_eq::LinearEqPropagationError};
+pub use self::{forward::ForwardPropagateError, linear::LinearPropagateError};
 
 #[derive(thiserror::Error, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PropagateError<K, V> {
-    LinearEq(#[from] LinearEqPropagationError<K, V>),
-    ForwardEq(#[from] ForwardEqPropagationError<K, V>),
+    Linear(#[from] LinearPropagateError<K, V>),
+    Forward(#[from] ForwardPropagateError<K, V>),
 }
 
 pub(in crate::solve) struct UnitPropagation<'s, K, V> {
     tracked_map: TrackedVarMap<&'s mut VarMap<K, V>, K, V>,
-    mentioned: &'s WatchMap<K>,
+    watching: &'s WatchMap<K>,
     tolerance: Tolerance<V>,
 }
 
@@ -36,28 +33,34 @@ impl<K, V> SeededSystem<K, V> {
     pub(in crate::solve) fn propagate(
         &mut self,
         tolerance: Tolerance<V>,
-    ) -> Result<&mut Self, PropagateError<K, V>>
+    ) -> Result<(), PropagateError<K, V>>
     where
         K: Eq + Hash + Clone,
-        V: Real + SubAssign + AddAssign,
+        V: Real,
     {
         let Self {
             var_map,
-            watching: mentioned,
+            watching,
             linear_eqs,
             forward_eqs,
         } = self;
         let tracked_map = var_map.track();
         UnitPropagation {
             tracked_map,
-            mentioned,
+            watching,
             tolerance,
         }
         .run_to_fixpoint(linear_eqs, forward_eqs)?;
         self.verify_linears(tolerance)?;
-        Ok(self)
+        Ok(())
     }
 
+    /// Converts a [`EqWatchIndex`] to the absolute index of the corresponding
+    /// [`LinearEq`] or [`ForwardEq`] in the source [`System`].
+    ///
+    /// [`System`]: crate::System
+    /// [`LinearEq`]: crate::LinearEq
+    /// [`ForwardEq`]: crate::ForwardEq
     pub(in crate::solve) fn watch_to_eq_ix(&self, watch: &EqWatchIndex) -> usize {
         match watch {
             EqWatchIndex::Linear(index) => self.linear_eqs[*index].eq_index,
@@ -74,7 +77,7 @@ impl<'s, K, V> UnitPropagation<'s, K, V> {
     ) -> Result<(), PropagateError<K, V>>
     where
         K: Eq + Hash + Clone + 's,
-        V: Real + SubAssign + AddAssign + 's,
+        V: Real + 's,
     {
         let linear = (0..linear_eqs.len()).map(EqWatchIndex::Linear);
         let forward = (0..forward_eqs.len()).map(EqWatchIndex::Forward);
@@ -95,7 +98,7 @@ impl<'s, K, V> UnitPropagation<'s, K, V> {
             }
 
             for key in self.tracked_map.consume_delta() {
-                work.extend(self.mentioned.watches(&key).iter().copied());
+                work.extend(self.watching.watches(&key).iter().copied());
             }
         }
 

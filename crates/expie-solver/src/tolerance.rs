@@ -1,4 +1,4 @@
-use num_traits::real::Real;
+use num_traits::{Zero, real::Real};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Tolerance<V> {
@@ -7,6 +7,22 @@ pub struct Tolerance<V> {
 }
 
 impl<V: Real> Tolerance<V> {
+    /// Creates a tolerance configuration with zero values for both the
+    /// residual and coefficient.
+    ///
+    /// Note that this really should not be used, except when working with a
+    /// real number type that doesn't suffer from error propagation due to
+    /// floating-point arithmetic.
+    #[must_use = "constructor"]
+    pub fn zero() -> Self
+    where
+        V: Zero,
+    {
+        let residual = V::zero();
+        let coeff = V::zero();
+        Self { residual, coeff }
+    }
+
     /// If `|residual - expected| <= self.residual`, then the equality holds
     /// within tolerance.
     #[must_use = "result of tolerance-aware comparison"]
@@ -66,6 +82,7 @@ macro_rules! impl_tolerance {
 
             #[doc = concat!("Create a new tolerance configuration for [`", stringify!($ty), "`] values")]
             /// based on recommended baseline tolerances.
+            #[must_use = "constructor"]
             pub const fn recommended() -> Self {
                 Self {
                     residual: Self::DEFAULT_RESIDUAL,

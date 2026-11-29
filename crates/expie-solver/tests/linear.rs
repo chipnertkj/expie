@@ -2,68 +2,28 @@
 
 use std::assert_matches;
 
-use expie_solver::{LinearEq, LinearEqTerm, Seed, System, Tolerance, vars};
+use expie_solver::{LinearEq, LinearEqTerm, Seed, System, Tolerance, assert_solution, vars};
 
 #[test]
 fn like_terms_double_var_binds() {
     vars! { a: "a" };
-    // a + a = 5
-    let linear_eq = LinearEq {
-        var_terms: vec![
-            LinearEqTerm {
-                target: a,
-                coeff: 1.,
-            },
-            LinearEqTerm {
-                target: a,
-                coeff: 1.,
-            },
-        ],
-        const_term: 5.,
-    }
-    .into();
-    // prepare system
-    let system = System::from([linear_eq]);
+    // 5 = a + a => a = 2.5
+    let linear_eq = LinearEq::new(5., [LinearEqTerm::bare(a), LinearEqTerm::bare(a)]);
+    // verify
+    let system = System::from([linear_eq.into()]);
     let solution = system.solve(Tolerance::default());
-    // check solution
-    assert_matches!(solution, Ok(solution) if {
-        assert_matches!(solution.get(a), Some(2.5));
-        true
-    });
+    assert_solution!(solution, [a], [Some(2.5)]);
 }
 
 #[test]
 fn reverse_scale_binds_rhs() {
     vars! { a: "a", b: "b" };
     // a = 100
-    let seed_a = Seed {
-        target: a,
-        value: 100.,
-    }
-    .into();
-    // a - 2b = 0 => b = 50
-    let linear_eq = LinearEq {
-        var_terms: vec![
-            LinearEqTerm {
-                target: a,
-                coeff: 1.,
-            },
-            LinearEqTerm {
-                target: b,
-                coeff: -2.,
-            },
-        ],
-        const_term: 0.,
-    }
-    .into();
-    // prepare system
-    let system = System::from([seed_a, linear_eq]);
-    // solve system
+    let seed_a = Seed::authorative(a, 100.);
+    // 0 = a - 2b => 50 = b
+    let linear_eq = LinearEq::new(0., [LinearEqTerm::bare(a), LinearEqTerm::scaled(b, -2.)]);
+    // verify
+    let system = System::from([seed_a.into(), linear_eq.into()]);
     let solution = system.solve(Tolerance::default());
-    // check solution
-    assert_matches!(solution, Ok(solution) if {
-        assert_matches!(solution.get(a), Some(100.));
-        assert_matches!(solution.get(b), Some(50.));
-        true
-    });
+    assert_solution!(solution, [a, b], [Some(100.), Some(50.)]);
 }

@@ -1,7 +1,4 @@
-use std::{
-    hash::Hash,
-    ops::{AddAssign, SubAssign},
-};
+use std::hash::Hash;
 
 use num_traits::real::Real;
 
@@ -11,7 +8,7 @@ use crate::{
 };
 
 #[derive(thiserror::Error, Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ForwardEqPropagationError<K, V> {
+pub enum ForwardPropagateError<K, V> {
     AlreadyBound {
         source: AlreadyBoundError<K, V>,
         eq_index: usize,
@@ -28,10 +25,10 @@ impl<'s, K, V> UnitPropagation<'s, K, V> {
     pub(in crate::solve::unit_propagation) fn propagate_forward_eq(
         &mut self,
         forward_eq: &'s SeededForwardEq<K, V>,
-    ) -> Result<(), ForwardEqPropagationError<K, V>>
+    ) -> Result<(), ForwardPropagateError<K, V>>
     where
         K: Eq + Hash + Clone,
-        V: Real + SubAssign + AddAssign,
+        V: Real,
     {
         let SeededForwardEq {
             forward_eq,
@@ -49,7 +46,7 @@ impl<'s, K, V> UnitPropagation<'s, K, V> {
                 .tolerance
                 .check_residual_eq(has, expected)
                 .then_some(())
-                .ok_or(ForwardEqPropagationError::Inconsistent {
+                .ok_or(ForwardPropagateError::Inconsistent {
                     target,
                     has,
                     expected,
@@ -59,13 +56,13 @@ impl<'s, K, V> UnitPropagation<'s, K, V> {
 
         self.tracked_map
             .bind(target, expected)
-            .map_err(|source| ForwardEqPropagationError::AlreadyBound { source, eq_index })
+            .map_err(|source| ForwardPropagateError::AlreadyBound { source, eq_index })
     }
 
     fn eval_forward(&self, forward_eq: &'s ForwardEq<K, V>) -> Option<(Var<K>, V)>
     where
         K: Eq + Hash + Clone,
-        V: Real + Clone,
+        V: Real,
     {
         match forward_eq {
             ForwardEq::AbsDiff(AbsDiff {

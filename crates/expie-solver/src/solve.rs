@@ -1,22 +1,20 @@
-use std::{
-    hash::Hash,
-    ops::{AddAssign, SubAssign},
-};
+use std::hash::Hash;
 
 use num_traits::real::Real;
 
 use self::var_map::{TrackedVarMap, VarMap};
 use crate::{System, Tolerance, Var};
 
-mod leftovers;
+mod classify;
 mod seed;
 mod unit_propagation;
 mod var_map;
+mod watch_map;
 
 pub use self::{
-    leftovers::{ClassifyError, UndeterminedError},
+    classify::{ClassifyError, Undetermined},
     seed::SeedError,
-    unit_propagation::{ForwardEqPropagationError, LinearEqPropagationError, PropagateError},
+    unit_propagation::{ForwardPropagateError, LinearPropagateError, PropagateError},
     var_map::AlreadyBoundError,
 };
 
@@ -54,11 +52,12 @@ impl<K, V> Solution<K, V> {
 impl<K, V> System<K, V> {
     pub fn solve(&self, tolerance: Tolerance<V>) -> SolverOutput<K, V>
     where
-        K: Eq + Hash + Clone + Ord,
-        V: Real + SubAssign + AddAssign,
+        K: Hash + Clone + Ord,
+        V: Real,
     {
-        let mut seeded = self.seed()?;
-        seeded.propagate(tolerance)?.classify(tolerance)?;
+        let mut seeded = self.seed(tolerance)?;
+        seeded.propagate(tolerance)?;
+        seeded.classify()?;
         Ok(seeded.finish())
     }
 }

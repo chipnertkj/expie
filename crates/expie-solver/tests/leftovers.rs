@@ -3,91 +3,50 @@
 use std::assert_matches;
 
 use expie_solver::{
-    AbsDiff, LinearEq, LinearEqTerm, Seed, System, Tolerance, UndeterminedError, Var,
+    LinearEq, LinearEqTerm, Seed, System, Tolerance, Undetermined,
     error::{ClassifyError, SolveError},
     vars,
 };
 
-#[test]
-fn undetermined_linear() {
-    vars! { a: "a", b: "b", c: "c" };
-    // c = 1
-    // (unrelated ground)
-    let seed_c = Seed {
-        target: c,
-        value: 1.,
-    }
-    .into();
-    // a + b = 5
-    let linear_eq = LinearEq {
-        var_terms: vec![
-            LinearEqTerm {
-                target: a,
-                coeff: 1.,
-            },
-            LinearEqTerm {
-                target: b,
-                coeff: 1.,
-            },
-        ],
-        const_term: 5.,
-    }
-    .into();
-    // prepare system
-    let system = System::from([seed_c, linear_eq]);
-    let solution = system.solve(Tolerance::default());
-    // check solution
-    assert_matches!(
-        solution,
-        Err(SolveError::Classify(ClassifyError::Stalled {
+macro_rules! assert_stalled {
+    ($solution:expr, $($var:expr => $eqs:expr),* $(,)?) => {
+        assert_matches!($solution, Err(SolveError::Classify(ClassifyError::Stalled {
             undetermined
         })) if undetermined
             == [
-                UndeterminedError {
-                    target: Var("a"),
-                    eqs: vec![1],
-                },
-                UndeterminedError {
-                    target: Var("b"),
-                    eqs: vec![1],
-                },
+                $(Undetermined::new($var, $eqs),)*
             ]
+        );
+    };
+}
+
+#[test]
+fn undetermined_linear() {
+    vars! { a: "a", b: "b", c: "c" };
+    // c = 1 => self-sufficient
+    let seed_c = Seed::authorative(c, 1.);
+    // a + b = 5 => both unknown
+    let linear_eq = LinearEq::new(5., [LinearEqTerm::bare(a), LinearEqTerm::bare(b)]);
+    // verify
+    let system = System::from([seed_c.into(), linear_eq.into()]);
+    let solution = system.solve(Tolerance::default());
+    assert_stalled!(solution,
+        a => [1],
+        b => [1],
     );
 }
 
 #[test]
 fn undetermined_forward() {
     vars! { a: "a", b: "b", out: "out" };
-    // out = |(a - b) * 1|
-    let abs_diff = AbsDiff {
-        target: out,
-        lhs: a,
-        rhs: b,
-        coeff: 1.,
-    }
-    .into();
-    // prepare system
-    let system = System::from([abs_diff]);
-    let solution = system.solve(Tolerance::default());
-    // check solution
-    assert_matches!(
-        solution,
-        Err(SolveError::Classify(ClassifyError::Stalled {
-            undetermined
-        })) if undetermined
-            == [
-                UndeterminedError {
-                    target: Var("a"),
-                    eqs: vec![0],
-                },
-                UndeterminedError {
-                    target: Var("b"),
-                    eqs: vec![0],
-                },
-                UndeterminedError {
-                    target: Var("out"),
-                    eqs: vec![0],
-                },
-            ]
+    // out = |(a - b) * 1| => none known
+    let abs_diff = out.abs_of(a - b);
+    // verify
+    let system = System::from([abs_diff.into()]);
+    let solution = system.solve(Tolerance::<f64>::default());
+    assert_stalled!(solution,
+        a => [0],
+        b => [0],
+        out => [0],
     );
 }

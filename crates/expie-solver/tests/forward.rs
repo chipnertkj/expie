@@ -3,8 +3,8 @@
 use std::assert_matches;
 
 use expie_solver::{
-    AbsDiff, LinearEq, LinearEqTerm, Max, Min, Seed, System, Tolerance, Var,
-    error::{ForwardEqPropagationError, PropagateError, SolveError},
+    LinearEq, LinearEqTerm, Seed, System, Tolerance, Var, assert_solution,
+    error::{ForwardPropagateError, PropagateError, SolveError},
     vars,
 };
 
@@ -12,113 +12,57 @@ use expie_solver::{
 fn abs_diff_binds() {
     vars! { a: "a", b: "b", out: "out" };
     // a = 10
-    let seed_a = Seed {
-        target: a,
-        value: 10.,
-    }
-    .into();
+    let seed_a = Seed::authorative(a, 10.);
     // b = 40
-    let seed_b = Seed {
-        target: b,
-        value: 40.,
-    }
-    .into();
-    // out = |(a - b) * 1|
-    let abs_diff = AbsDiff {
-        target: out,
-        lhs: a,
-        rhs: b,
-        coeff: 1.,
-    }
-    .into();
-    // prepare system
-    let system = System::from([seed_a, seed_b, abs_diff]);
+    let seed_b = Seed::authorative(b, 40.);
+    // out = |(a - b)| => out = 30
+    let abs_diff = out.abs_of(a - b);
+    // verify
+    let system = System::from([seed_a.into(), seed_b.into(), abs_diff.into()]);
     let solution = system.solve(Tolerance::default());
-    // check solution
-    assert_matches!(solution, Ok(solution) if {
-        assert_matches!(solution.get(out), Some(30.));
-        true
-    });
+    assert_solution!(solution, [out], [Some(30.)]);
 }
 
 #[test]
 fn min_max_bind() {
     vars! { a: "a", b: "b", mn: "mn", mx: "mx" };
     // a = 40
-    let seed_a = Seed {
-        target: a,
-        value: 40.,
-    }
-    .into();
+    let seed_a = Seed::authorative(a, 40.);
     // b = 10
-    let seed_b = Seed {
-        target: b,
-        value: 10.,
-    }
-    .into();
-    // mn = min(a, b)
-    let min = Min {
-        target: mn,
-        lhs: a,
-        rhs: b,
-    }
-    .into();
-    // mx = max(a, b)
-    let max = Max {
-        target: mx,
-        lhs: a,
-        rhs: b,
-    }
-    .into();
-    // prepare system
-    let system = System::from([seed_a, seed_b, min, max]);
+    let seed_b = Seed::authorative(b, 10.);
+    // mn = min(a, b) => mn = 10
+    let min = mn.min_of(a, b);
+    // mx = max(a, b) => mx = 40
+    let max = mx.max_of(a, b);
+    // verify
+    let system = System::from([seed_a.into(), seed_b.into(), min.into(), max.into()]);
     let solution = system.solve(Tolerance::default());
-    // check solution
-    assert_matches!(solution, Ok(solution) if {
-        assert_matches!(solution.get(mn), Some(10.));
-        assert_matches!(solution.get(mx), Some(40.));
-        true
-    });
+    assert_solution!(solution, [mn, mx], [Some(10.), Some(40.)]);
 }
 
 #[test]
 fn forward_inconsistent_with_seeded_target() {
     vars! { a: "a", b: "b", out: "out" };
     // a = 10
-    let seed_a = Seed {
-        target: a,
-        value: 10.,
-    }
-    .into();
+    let seed_a = Seed::authorative(a, 10.);
     // b = 40
-    let seed_b = Seed {
-        target: b,
-        value: 40.,
-    }
-    .into();
+    let seed_b = Seed::authorative(b, 40.);
     // out = 0
-    // (conflicts with abs-diff below)
-    let seed_out = Seed {
-        target: out,
-        value: 0.,
-    }
-    .into();
-    // out = |(a - b) * 1|
-    let abs_diff = AbsDiff {
-        target: out,
-        lhs: a,
-        rhs: b,
-        coeff: 1.,
-    }
-    .into();
-    // prepare system
-    let system = System::from([seed_a, seed_b, seed_out, abs_diff]);
+    let seed_out = Seed::authorative(out, 0.);
+    // out = |(a - b) * 1| => out = 30 != out
+    let abs_diff = out.abs_of(a - b);
+    // verify
+    let system = System::from([
+        seed_a.into(),
+        seed_b.into(),
+        seed_out.into(),
+        abs_diff.into(),
+    ]);
     let solution = system.solve(Tolerance::default());
-    // check solution
     assert_matches!(
         solution,
-        Err(SolveError::Propagate(PropagateError::ForwardEq(
-            ForwardEqPropagationError::Inconsistent {
+        Err(SolveError::Propagate(PropagateError::Forward(
+            ForwardPropagateError::Inconsistent {
                 eq_index: 3,
                 target: Var("out"),
                 has: 0.,
@@ -132,42 +76,13 @@ fn forward_inconsistent_with_seeded_target() {
 fn wake_linear_then_forward() {
     vars! { a: "a", b: "b", out: "out" };
     // a = 2
-    let seed_a = Seed {
-        target: a,
-        value: 2.,
-    }
-    .into();
-    // a + b = 5 => b = 3
-    let linear_eq = LinearEq {
-        var_terms: vec![
-            LinearEqTerm {
-                target: a,
-                coeff: 1.,
-            },
-            LinearEqTerm {
-                target: b,
-                coeff: 1.,
-            },
-        ],
-        const_term: 5.,
-    }
-    .into();
+    let seed_a = Seed::authorative(a, 2.);
+    // 5 = a + b => 3 = b
+    let linear_eq = LinearEq::new(5., [LinearEqTerm::bare(a), LinearEqTerm::bare(b)]);
     // out = |(a - b) * 1| => |2 - 3| = 1
-    let abs_diff = AbsDiff {
-        target: out,
-        lhs: a,
-        rhs: b,
-        coeff: 1.,
-    }
-    .into();
-    // prepare system
-    let system = System::from([seed_a, linear_eq, abs_diff]);
+    let abs_diff = out.abs_of(a - b);
+    // verify
+    let system = System::from([seed_a.into(), linear_eq.into(), abs_diff.into()]);
     let solution = system.solve(Tolerance::default());
-    // check solution
-    assert_matches!(solution, Ok(solution) if {
-        assert_matches!(solution.get(a), Some(2.));
-        assert_matches!(solution.get(b), Some(3.));
-        assert_matches!(solution.get(out), Some(1.));
-        true
-    });
+    assert_solution!(solution, [a, b, out], [Some(2.), Some(3.), Some(1.)]);
 }

@@ -1,8 +1,4 @@
-use std::{
-    collections::HashMap,
-    hash::Hash,
-    ops::{AddAssign, SubAssign},
-};
+use std::{collections::HashMap, hash::Hash};
 
 use num_traits::real::Real;
 
@@ -16,7 +12,7 @@ use crate::{
 };
 
 #[derive(thiserror::Error, Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LinearEqPropagationError<K, V> {
+pub enum LinearPropagateError<K, V> {
     #[error("constraint `{eq_index}` provides conflicting information")]
     AlreadyBound {
         source: AlreadyBoundError<K, V>,
@@ -34,10 +30,10 @@ impl<'s, K, V> UnitPropagation<'s, K, V> {
     pub(in crate::solve::unit_propagation) fn propagate_linear_eq(
         &mut self,
         linear_eq: &'s SeededLinearEq<K, V>,
-    ) -> Result<(), LinearEqPropagationError<K, V>>
+    ) -> Result<(), LinearPropagateError<K, V>>
     where
         K: Eq + Hash + Clone,
-        V: Real + SubAssign + AddAssign,
+        V: Real,
     {
         let SeededLinearEq {
             linear_eq,
@@ -69,7 +65,7 @@ impl<'s, K, V> UnitPropagation<'s, K, V> {
                     let value = reduced.residual / term.coeff;
                     self.tracked_map
                         .bind(term.target.clone(), value)
-                        .map_err(|source| LinearEqPropagationError::AlreadyBound {
+                        .map_err(|source| LinearPropagateError::AlreadyBound {
                             source,
                             eq_index,
                         })?;
@@ -84,10 +80,10 @@ impl<K, V> SeededSystem<K, V> {
     pub(in crate::solve::unit_propagation) fn verify_linears(
         &self,
         tolerance: Tolerance<V>,
-    ) -> Result<(), LinearEqPropagationError<K, V>>
+    ) -> Result<(), LinearPropagateError<K, V>>
     where
         K: Eq + Hash + Clone,
-        V: Real + SubAssign + AddAssign,
+        V: Real,
     {
         for SeededLinearEq {
             linear_eq,
@@ -100,7 +96,7 @@ impl<K, V> SeededSystem<K, V> {
             }
 
             if !tolerance.check_residual_eq(V::zero(), reduced.residual) {
-                return Err(LinearEqPropagationError::Unsatisfied {
+                return Err(LinearPropagateError::Unsatisfied {
                     eq_index: *eq_index,
                     residual: reduced.residual,
                 });
@@ -119,7 +115,7 @@ impl<'s, K, V> LinearEq<K, V> {
     fn reduce(&self, var_map: &'s VarMap<K, V>, tolerance: Tolerance<V>) -> ReducedLinearEq<K, V>
     where
         K: Eq + Hash + Clone,
-        V: Real + SubAssign + AddAssign,
+        V: Real,
     {
         let mut residual = self.const_term;
         // Layout eqs almost never have like terms, so seed-precombine as an
@@ -128,11 +124,11 @@ impl<'s, K, V> LinearEq<K, V> {
         let mut coefficients = HashMap::new();
         // Fold known terms into the residual.
         self.terms().for_each(|t| match var_map.get(&t.target) {
-            Some(v) => residual -= t.coeff * (*v),
+            Some(v) => residual = residual - t.coeff * (*v),
             None => {
                 coefficients
                     .entry(t.target.clone())
-                    .and_modify(|coeff| *coeff += t.coeff)
+                    .and_modify(|coeff| *coeff = *coeff + t.coeff)
                     .or_insert(t.coeff);
             }
         });

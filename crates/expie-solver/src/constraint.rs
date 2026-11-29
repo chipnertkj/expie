@@ -2,6 +2,10 @@
 //!
 //! [`System`]: crate::System
 
+use std::ops::Sub;
+
+use num_traits::{One, Zero};
+
 use super::system::Var;
 
 /// An algebraic relationship expressed between variables in a [`System`].
@@ -28,6 +32,12 @@ pub(crate) enum ForwardEq<K, V> {
     Max(Max<K>),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SeedProvenance {
+    Authorative,
+    Computed,
+}
+
 /// A [`Constraint`] that assigns a fixed `value` to the `target` variable.
 ///
 /// Applying such a constraint "seeds" the system with input data.
@@ -37,6 +47,27 @@ pub struct Seed<K, V> {
     pub target: Var<K>,
     /// A known value.
     pub value: V,
+    pub provenance: SeedProvenance,
+}
+
+impl<K, V> Seed<K, V> {
+    pub const fn authorative(target: Var<K>, value: V) -> Self {
+        let provenance = SeedProvenance::Authorative;
+        Self {
+            target,
+            value,
+            provenance,
+        }
+    }
+
+    pub const fn computed(target: Var<K>, value: V) -> Self {
+        let provenance = SeedProvenance::Computed;
+        Self {
+            target,
+            value,
+            provenance,
+        }
+    }
 }
 
 /// A term in a [`LinearEq`].
@@ -51,6 +82,22 @@ pub struct LinearEqTerm<K, V> {
     pub coeff: V,
 }
 
+impl<K, V> LinearEqTerm<K, V> {
+    pub fn bare(target: impl Into<Var<K>>) -> Self
+    where
+        V: One,
+    {
+        let target = target.into();
+        let coeff = V::one();
+        Self { target, coeff }
+    }
+
+    pub fn scaled(target: impl Into<Var<K>>, coeff: V) -> Self {
+        let target = target.into();
+        Self { target, coeff }
+    }
+}
+
 /// A [`Constraint`] modeling a standard-form linear equation.
 /// Note that the equation does not have to be normalized (i.e. may contain
 /// multiple terms with the same variable).
@@ -60,14 +107,26 @@ pub struct LinearEqTerm<K, V> {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct LinearEq<K, V> {
     /// Terms of the equation.
-    pub var_terms: Vec<LinearEqTerm<K, V>>,
+    pub terms: Vec<LinearEqTerm<K, V>>,
     /// A known value the terms must sum up to.
     pub const_term: V,
 }
 
 impl<K, V> LinearEq<K, V> {
     pub fn terms(&self) -> impl Iterator<Item = &LinearEqTerm<K, V>> {
-        self.var_terms.iter()
+        self.terms.iter()
+    }
+
+    pub fn new(const_term: V, terms: impl IntoIterator<Item = LinearEqTerm<K, V>>) -> Self {
+        let terms = terms.into_iter().collect();
+        Self { terms, const_term }
+    }
+
+    pub fn zero_with(terms: impl IntoIterator<Item = LinearEqTerm<K, V>>) -> Self
+    where
+        V: Zero,
+    {
+        Self::new(V::zero(), terms)
     }
 }
 
@@ -93,6 +152,78 @@ pub struct AbsDiff<K, V> {
     pub coeff: V,
 }
 
+impl<K, V> AbsDiff<K, V> {
+    pub fn bare(target: impl Into<Var<K>>, lhs: impl Into<Var<K>>, rhs: impl Into<Var<K>>) -> Self
+    where
+        V: One,
+    {
+        let target = target.into();
+        let lhs = lhs.into();
+        let rhs = rhs.into();
+        let coeff = V::one();
+        Self {
+            target,
+            lhs,
+            rhs,
+            coeff,
+        }
+    }
+}
+
+/// Structured subtraction between two variables.
+///
+/// Has an implementation of [`Sub`] for following syntax:
+/// ```
+/// # use expie_solver::Var;
+/// # use std::assert_matches;
+/// let a = Var(0);
+/// let b = Var(1);
+/// let c = a - b;
+/// assert_matches!(c, VarDiff(0, 1));
+/// ```
+#[derive(Debug, Clone)]
+pub struct VarDiff<K>(pub Var<K>, pub Var<K>);
+
+impl<K> From<(Var<K>, Var<K>)> for VarDiff<K> {
+    fn from((lhs, rhs): (Var<K>, Var<K>)) -> Self {
+        Self(lhs, rhs)
+    }
+}
+
+impl<K> Sub<Self> for Var<K> {
+    type Output = VarDiff<K>;
+    fn sub(self, rhs: Self) -> Self::Output {
+        VarDiff(self, rhs)
+    }
+}
+
+impl<K> Sub<K> for Var<K> {
+    type Output = VarDiff<K>;
+    fn sub(self, rhs: K) -> Self::Output {
+        VarDiff(self, Self(rhs))
+    }
+}
+
+impl<K> Var<K> {
+    pub fn abs_of<V: One>(self, VarDiff(lhs, rhs): VarDiff<K>) -> AbsDiff<K, V> {
+        AbsDiff {
+            target: self,
+            lhs,
+            rhs,
+            coeff: V::one(),
+        }
+    }
+
+    pub fn abs_scaled<V>(self, VarDiff(lhs, rhs): VarDiff<K>, coeff: V) -> AbsDiff<K, V> {
+        AbsDiff {
+            target: self,
+            lhs,
+            rhs,
+            coeff,
+        }
+    }
+}
+
 /// A [`Constraint`] that assigns the minimum of two variables (`lhs` and
 /// `rhs`) to the `target`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -115,4 +246,20 @@ pub struct Max<K> {
     pub lhs: Var<K>,
     /// Right-hand side variable.
     pub rhs: Var<K>,
+}
+
+impl<K> Var<K> {
+    pub fn min_of(self, lhs: impl Into<Var<K>>, rhs: impl Into<Var<K>>) -> Min<K> {
+        let lhs = lhs.into();
+        let rhs = rhs.into();
+        let target = self;
+        Min { target, lhs, rhs }
+    }
+
+    pub fn max_of(self, lhs: impl Into<Var<K>>, rhs: impl Into<Var<K>>) -> Max<K> {
+        let lhs = lhs.into();
+        let rhs = rhs.into();
+        let target = self;
+        Max { target, lhs, rhs }
+    }
 }
