@@ -65,12 +65,15 @@ type SeedResult<T, K, V> = Result<T, SeedError<K, V>>;
 /// Working solver state, prepared by [seeding] from a [`System`].
 ///
 /// [seeding]: self
+/// [`System`]: crate::System
 ///
 /// This structure tracks bound variables and their values. It also performs
 /// dependency tracking between variables and [`Constraint`]s.
 ///
-/// Initially (after [`System::seed`]) it contains only the known constants plus
+/// Initially (after [`seed`]) it contains only the known constants plus
 /// metadata used in further processing.
+///
+/// [`seed`]: crate::solve::SeededSystem::seed
 ///
 /// [`propagate`] later fills in the blanks by propagating the recorded
 /// constraints.
@@ -101,6 +104,7 @@ pub(in crate::solve) struct SeededSystem<K, V> {
 /// A [`LinearEq`] that has been [seeded].
 /// It carries an index (relative to the source [`System`]) for identification.
 ///
+/// [`System`]: crate::System
 /// [seeded]: self
 // PERF: Wake-time `reduce` rebuilds coefficients each pass. If this shows
 // up in profiling, consider keeping residual and unknowns here and update on
@@ -109,6 +113,8 @@ pub(in crate::solve) struct SeededLinearEq<K, V> {
     /// The [`LinearEq`] that has been seeded.
     pub(in crate::solve) inner: LinearEq<K, V>,
     /// The index of the [`LinearEq`] in the source [`System`].
+    ///
+    /// [`System`]: crate::System
     pub(in crate::solve) eq_index: usize,
 }
 
@@ -121,11 +127,14 @@ impl<K, V> AsRef<LinearEq<K, V>> for SeededLinearEq<K, V> {
 /// A [`ForwardEq`] that has been [seeded].
 /// It carries an index (relative to the source [`System`]) for identification.
 ///
+/// [`System`]: crate::System
 /// [seeded]: self
 pub(in crate::solve) struct SeededForwardEq<K, V> {
     /// The [`ForwardEq`] that has been seeded.
     pub(in crate::solve) inner: ForwardEq<K, V>,
     /// The index of the [`ForwardEq`] in the source [`System`].
+    ///
+    /// [`System`]: crate::System
     pub(in crate::solve) eq_index: usize,
 }
 
@@ -332,7 +341,8 @@ impl<K, V> SeededSystem<K, V> {
                 SeedProvenance::Authorative if *value == has => Ok(()),
                 // Computed values are allowed to differ by residual error.
                 SeedProvenance::Computed if tolerance.check_residual_eq(*value, has) => Ok(()),
-                // Otherwise, the variable is already bound to a different value.
+                // Otherwise, the variable is already bound to a different
+                // value.
                 _ => Err(SeedError::AlreadyBound { source, eq_index }),
             },
         }
@@ -342,10 +352,12 @@ impl<K, V> SeededSystem<K, V> {
     /// The equation is identified by an index (relative to the source
     /// [`System`]).
     ///
+    /// [`System`]: crate::System
+    ///
     /// This constraint becomes registered as dependent on the
     /// [`LinearEqTerm`]s' target variables.
     ///
-    /// [`System`]: crate::System
+    /// [`LinearEqTerm`]: crate::LinearEqTerm
     fn seed_linear_eq(&mut self, linear_eq: &LinearEq<K, V>, eq_index: usize)
     where
         K: Eq + Hash + Clone,

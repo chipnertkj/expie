@@ -35,7 +35,6 @@ impl<'s, K, V> Propagation<'s, K, V> {
     /// If the target variable:
     /// - [`ForwardPropagateError::Inconsistent`] if the result is inconsistent
     ///   with the existing value.
-    /// - [`ForwardPropagateError::AlreadyBound`] is already bound.
     pub(in crate::solve::propagate) fn propagate_forward_eq(
         &mut self,
         forward_eq: &'s SeededForwardEq<K, V>,
@@ -50,6 +49,7 @@ impl<'s, K, V> Propagation<'s, K, V> {
             return Ok(());
         };
         if self.should_bind(target.clone(), expected, eq_index)? {
+            // We just checked, so this won't panic.
             self.bind_expected(target, expected, eq_index);
         }
         Ok(())

@@ -54,6 +54,8 @@ macro_rules! vars {
 /// 2. Verifies that `$values` matches the values behind variables provided in
 ///    `$vars`.
 ///
+/// [`assert_matches`]: std::assert_matches
+///
 /// # Arguments
 /// - `$vars` must implement [`IntoIterator`].
 /// - `$values` must be a pattern that matches against a slice with the values
