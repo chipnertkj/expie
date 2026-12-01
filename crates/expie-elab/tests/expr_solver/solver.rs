@@ -126,8 +126,8 @@ impl<'output, 'id> Solver<'output, 'id> {
             Op::Add => self.solve_add(children),
             // Multiplies the computed values of the child nodes.
             Op::Mul => self.solve_mul(children),
-            // Raises the computed value of the base node to the power of the computed value of
-            // the exponent node.
+            // Raises the computed value of the base node to the power of the
+            // computed value of the exponent node.
             Op::Pow => self.solve_pow(children),
             // References a marked entity term via its [`MarkerRef`].
             Op::Var(marker_ref) => self.solve_var(marker_ref),
