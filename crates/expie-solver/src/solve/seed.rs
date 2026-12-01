@@ -21,7 +21,7 @@ use delegate_match::delegate_match;
 use num_traits::real::Real;
 
 use crate::{
-    AbsDiff, Constraint, ForwardEq, LinearEq, Max, Min, Seed, Tolerance, Var,
+    AbsDiff, Constraint, ForwardEq, LinearEq, LinearEqTerm, Max, Min, Seed, Tolerance, Var,
     constraint::SeedProvenance,
     solve::{
         BindError, Solution, VarMap,
@@ -102,26 +102,23 @@ pub(in crate::solve) struct SeededSystem<K, V> {
 }
 
 /// A [`LinearEq`] that has been [seeded].
-/// It carries an index (relative to the source [`System`]) for identification.
+///
+/// Carries an index (relative to the source [`System`]) plus the working
+/// residual and remaining unknowns used during propagation. Known terms are
+/// folded into [`Self::residual`] incrementally instead of rebuilding the
+/// equation on every wake.
 ///
 /// [`System`]: crate::System
 /// [seeded]: self
-// PERF: Wake-time `reduce` rebuilds coefficients each pass. If this shows
-// up in profiling, consider keeping residual and unknowns here and update on
-// bind instead.
 pub(in crate::solve) struct SeededLinearEq<K, V> {
-    /// The [`LinearEq`] that has been seeded.
-    pub(in crate::solve) inner: LinearEq<K, V>,
     /// The index of the [`LinearEq`] in the source [`System`].
     ///
     /// [`System`]: crate::System
     pub(in crate::solve) eq_index: usize,
-}
-
-impl<K, V> AsRef<LinearEq<K, V>> for SeededLinearEq<K, V> {
-    fn as_ref(&self) -> &LinearEq<K, V> {
-        &self.inner
-    }
+    /// Constant term minus contributions from variables bound so far.
+    pub(in crate::solve) residual: V,
+    /// Terms whose targets are still unbound.
+    pub(in crate::solve) unknowns: Vec<LinearEqTerm<K, V>>,
 }
 
 /// A [`ForwardEq`] that has been [seeded].
@@ -220,16 +217,18 @@ impl<K, V> SeededSystem<K, V> {
     /// [`System`]).
     ///
     /// [`System`]: crate::System
-    fn push_linear_eq(&mut self, linear_eq: &LinearEq<K, V>, eq_index: usize) -> &mut Self
+    fn push_linear_eq(
+        &mut self,
+        linear_eq: &LinearEq<K, V>,
+        eq_index: usize,
+        tolerance: &Tolerance<V>,
+    ) -> &mut Self
     where
-        K: Clone,
-        V: Clone,
+        K: Eq + Hash + Clone,
+        V: Real,
     {
-        let linear_eq = linear_eq.clone();
-        self.linear_eqs.push(SeededLinearEq {
-            inner: linear_eq,
-            eq_index,
-        });
+        let seeded = SeededLinearEq::from_linear(linear_eq, eq_index, &self.var_map, *tolerance);
+        self.linear_eqs.push(seeded);
         self
     }
 
@@ -243,11 +242,9 @@ impl<K, V> SeededSystem<K, V> {
         I: Into<ForwardEq<K, V>> + Clone,
         K: Clone,
     {
-        let forward_eq = forward_eq.clone().into();
-        self.forward_eqs.push(SeededForwardEq {
-            inner: forward_eq,
-            eq_index,
-        });
+        let inner = forward_eq.clone().into();
+        let seeded = SeededForwardEq { inner, eq_index };
+        self.forward_eqs.push(seeded);
         self
     }
 }
@@ -293,8 +290,11 @@ impl<K, V> SeededSystem<K, V> {
     {
         delegate_match!(match constraint {
             Constraint::Seed(seed) => self.seed_value(seed, eq_index, tolerance),
+            Constraint::LinearEq(linear_eq) => {
+                self.seed_linear_eq(linear_eq, eq_index, tolerance);
+                Ok(())
+            },
             Constraint::{
-                LinearEq: seed_linear_eq,
                 AbsDiff: seed_abs_diff,
                 Min: seed_min,
                 Max: seed_max,
@@ -358,15 +358,19 @@ impl<K, V> SeededSystem<K, V> {
     /// [`LinearEqTerm`]s' target variables.
     ///
     /// [`LinearEqTerm`]: crate::LinearEqTerm
-    fn seed_linear_eq(&mut self, linear_eq: &LinearEq<K, V>, eq_index: usize)
-    where
+    fn seed_linear_eq(
+        &mut self,
+        linear_eq: &LinearEq<K, V>,
+        eq_index: usize,
+        tolerance: &Tolerance<V>,
+    ) where
         K: Eq + Hash + Clone,
-        V: Clone,
+        V: Real,
     {
         let ix = EqWatchIndex::Linear(self.linear_eqs.len());
         self.watch_all(linear_eq.wake_on(), ix)
             .record_all(linear_eq.vars(), ix)
-            .push_linear_eq(linear_eq, eq_index);
+            .push_linear_eq(linear_eq, eq_index, tolerance);
     }
 
     /// Seeds an [`AbsDiff`] into the [`SeededSystem`].

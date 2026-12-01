@@ -5,27 +5,13 @@ use std::{collections::HashMap, hash::Hash};
 use num_traits::real::Real;
 
 use crate::{
-    LinearEq, LinearEqTerm, Tolerance,
-    solve::{
-        BindError, VarMap,
-        propagate::Propagation,
-        seed::{SeededLinearEq, SeededSystem},
-    },
+    LinearEq, LinearEqTerm, Tolerance, Var,
+    solve::{VarMap, propagate::Propagation, seed::SeededLinearEq, watch_map::EqWatchIndex},
 };
 
 /// Error types that may occur during linear equation propagation.
 #[derive(thiserror::Error, Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LinearPropagateError<K, V> {
-    /// A term target variable is already bound to a different value.
-    #[error("linear eq `{eq_index}` provides conflicting information")]
-    AlreadyBound {
-        /// Exact bind error that caused the conflict.
-        source: BindError<K, V>,
-        /// The index of the equation in the [`System`].
-        ///
-        /// [`System`]: crate::System
-        eq_index: usize,
-    },
+pub enum LinearPropagateError<V> {
     /// The linear equation is unsatisfied.
     #[error("linear eq `{eq_index}` is unsatisfied")]
     Unsatisfied {
@@ -40,124 +26,35 @@ pub enum LinearPropagateError<K, V> {
     },
 }
 
-impl<'s, K, V> Propagation<'s, K, V> {
-    /// Reduce a linear equation and bind its unique unknown when possible.
-    pub(in crate::solve::propagate) fn propagate_linear_eq(
-        &mut self,
-        seeded: &'s SeededLinearEq<K, V>,
-    ) -> Result<(), LinearPropagateError<K, V>>
+impl<K, V> SeededLinearEq<K, V> {
+    /// Build working residual/unknowns from a [`LinearEq`], folding anything
+    /// already present in `var_map`.
+    pub(in crate::solve) fn from_linear(
+        linear_eq: &LinearEq<K, V>,
+        eq_index: usize,
+        var_map: &VarMap<K, V>,
+        tolerance: Tolerance<V>,
+    ) -> Self
     where
         K: Eq + Hash + Clone,
         V: Real,
     {
-        // Reduce known terms into the residual.
-        let reduced = seeded
-            .inner
-            .reduce(self.tracked_map.as_ref(), self.tolerance);
-
-        // Propagate based on unknowns left.
-        let mut unknowns = reduced.unknowns.iter();
-        match unknowns.next() {
-            None => {
-                // An equation with no unknowns is either perfectly satisfied or
-                // inconsistent.
-            }
-            Some(term) => {
-                if unknowns.next().is_some() {
-                    // With multiple unknowns, the equation alone does not
-                    // uniquely determine any variable.
-                    // Wait until other propagations reduce it further.
-                } else {
-                    // After reduction, all remaining terms correspond to
-                    // unbound variables.
-                    // If exactly one remains, the equation uniquely determines
-                    // its value, i.e. a one-unknown equation can be solved by
-                    // directly binding that unknown.
-                    let value = reduced.residual / term.coeff;
-                    let eq_index = seeded.eq_index;
-                    self.tracked_map
-                        .bind(term.target.clone(), value)
-                        .map_err(|source| LinearPropagateError::AlreadyBound {
-                            source,
-                            eq_index,
-                        })?;
+        let mut residual = linear_eq.const_term;
+        let mut coefficients = HashMap::new();
+        // Fold known terms into the residual. Gather the rest by target.
+        // PERF: Layout eqs almost never have like terms, but combining once at
+        // seed is cheap compared to doing it on every wake.
+        for t in linear_eq.terms() {
+            match var_map.get(&t.target) {
+                Some(v) => residual = residual - t.coeff * (*v),
+                None => {
+                    coefficients
+                        .entry(t.target.clone())
+                        .and_modify(|coeff| *coeff = *coeff + t.coeff)
+                        .or_insert(t.coeff);
                 }
             }
         }
-        Ok(())
-    }
-}
-
-impl<K, V> SeededSystem<K, V> {
-    /// After fixpoint, ensure every fully-known linear has residual close to 0
-    /// (within [`Tolerance`]).
-    pub(in crate::solve::propagate) fn verify_linears(
-        &self,
-        tolerance: Tolerance<V>,
-    ) -> Result<(), LinearPropagateError<K, V>>
-    where
-        K: Eq + Hash + Clone,
-        V: Real,
-    {
-        for linear_eq in &self.linear_eqs {
-            // Fold known terms into the residual.
-            let reduced = linear_eq.inner.reduce(self.var_map.as_ref(), tolerance);
-            let unknowns = reduced.unknowns;
-            // The equation still has unknowns, so we can't know if it's
-            // satisfied.
-            if !unknowns.is_empty() {
-                continue;
-            }
-            // The equation is satisfied if the residual is close to 0.
-            let residual = reduced.residual;
-            let eq_index = linear_eq.eq_index;
-            if tolerance.is_residual_relevant(residual) {
-                return Err(LinearPropagateError::Unsatisfied { eq_index, residual });
-            }
-        }
-        Ok(())
-    }
-}
-
-/// A [`LinearEq`] that has been reduced to a residual and a list of unknowns.
-/// All known terms have been folded into the residual.
-///
-/// If no changes have been made to the propagation state since the last
-/// reduction, this equation is ensured to have no known terms (except for the
-/// residual).
-struct ReducedLinearEq<K, V> {
-    /// The residual of the equation.
-    residual: V,
-    /// The remaining unknowns of the equation.
-    unknowns: Vec<LinearEqTerm<K, V>>,
-}
-
-impl<'s, K, V> LinearEq<K, V> {
-    /// Fold the linear equation into the residual, returning a new equation
-    /// which includes only the remaining unknowns.
-    fn reduce(&self, var_map: &'s VarMap<K, V>, tolerance: Tolerance<V>) -> ReducedLinearEq<K, V>
-    where
-        K: Eq + Hash + Clone,
-        V: Real,
-    {
-        let mut residual = self.const_term;
-        // Layout eqs almost never have like terms, so seed-precombine as an
-        // optimization pays cost for nothing (measured perf regression).
-        // This is fine.
-        let mut coefficients = HashMap::new();
-        // Fold known terms into the residual.
-        self.terms().for_each(|t| match var_map.get(&t.target) {
-            Some(v) => residual = residual - t.coeff * (*v),
-            None => {
-                coefficients
-                    .entry(t.target.clone())
-                    .and_modify(|coeff| *coeff = *coeff + t.coeff)
-                    .or_insert(t.coeff);
-            }
-        });
-        // Filter out unknowns with below-tolerance coefficients.
-        // This prevents stalling on irrelevant coefficients that might've been
-        // introduced by floating-point error.
         let unknowns = coefficients
             .into_iter()
             .filter_map(|(target, coeff)| {
@@ -166,7 +63,103 @@ impl<'s, K, V> LinearEq<K, V> {
                     .then(|| LinearEqTerm { target, coeff })
             })
             .collect();
-        // Return the reduced linear equation.
-        ReducedLinearEq { residual, unknowns }
+        Self {
+            eq_index,
+            residual,
+            unknowns,
+        }
+    }
+
+    /// Fold any unknowns that have become bound since the last wake into the
+    /// residual, dropping them from [`Self::unknowns`].
+    pub(in crate::solve) fn absorb_bound(
+        &mut self,
+        var_map: impl AsRef<VarMap<K, V>>,
+        tolerance: Tolerance<V>,
+    ) where
+        K: Eq + Hash,
+        V: Real,
+    {
+        let var_map = var_map.as_ref();
+        self.unknowns.retain(|t| match var_map.get(&t.target) {
+            Some(v) => {
+                let target_value = *v;
+                self.residual = self.residual - t.coeff * target_value;
+                false
+            }
+            None => tolerance.is_coeff_relevant(t.coeff),
+        });
+    }
+}
+
+impl<K, V> Propagation<'_, K, V> {
+    /// Absorb newly bound unknowns, then unit-propagate or check residual.
+    ///
+    /// # Errors
+    /// [`LinearPropagateError::Unsatisfied`] when the equation is fully known
+    /// but its residual is outside tolerance.
+    ///
+    /// # Panics
+    /// If a one-unknown equation still finds the target already bound (the
+    /// invariant between absorb and bind was broken).
+    pub(in crate::solve::propagate) fn propagate_linear_eq(
+        &mut self,
+        watch: EqWatchIndex,
+        seeded: &mut SeededLinearEq<K, V>,
+    ) -> Result<(), LinearPropagateError<V>>
+    where
+        K: Eq + Hash + Clone,
+        V: Real,
+    {
+        seeded.absorb_bound(&self.tracked_map, self.tolerance);
+        let eq_index = seeded.eq_index;
+
+        match seeded.unknowns.as_slice() {
+            // This equation is fully known, so the residual must be close to 0.
+            // We check here using the residual after absorbing bound unknowns.
+            [] if self.tolerance.is_residual_relevant(seeded.residual) => {
+                Err(LinearPropagateError::Unsatisfied {
+                    eq_index,
+                    residual: seeded.residual,
+                })
+            }
+            // In this case, after absorption, exactly one unknown remains.
+            // The equation uniquely determines its value, so we can bind it
+            // directly.
+            [term] => {
+                let value = seeded.residual / term.coeff;
+                let target = term.target.clone();
+                self.bind_from(watch, target, value, eq_index);
+                // The bound unknown is no longer open. Drop it and zero the
+                // residual contribution so a later skip-self-free wake is a
+                // no-op.
+                seeded.unknowns.clear();
+                seeded.residual = V::zero();
+                Ok(())
+            }
+            // With multiple unknowns, the equation does not uniquely determine
+            // any variable. We must wait until further propagation allows us to
+            // reduce it further.
+            // This case also fires if the equation is fully known and the
+            // residual is not relevant.
+            _ => Ok(()),
+        }
+    }
+
+    /// Bind `target` while recording `watch` as the binder for skip-self
+    /// enqueue.
+    ///
+    /// # Panics
+    /// If `target` is already bound.
+    fn bind_from(&mut self, watch: EqWatchIndex, target: Var<K>, value: V, eq_index: usize)
+    where
+        K: Eq + Hash + Clone,
+        V: Clone,
+    {
+        assert!(
+            self.tracked_map.bind(target.clone(), value).is_ok(),
+            "attempted to rebind var while propagating linear eq `{eq_index}`"
+        );
+        self.bound_by.insert(target.into_key(), watch);
     }
 }
