@@ -3,12 +3,12 @@
 use std::collections::HashMap;
 
 use delegate_match::delegate_match;
-use expie_elab::{EffectDialect, Host, NodeId};
+use expie_elab::{EffectDialect, Effects, Hierarchy, Host, NodeId};
 use expie_solver::{Constraint, Seed, Solution, System as _, Tolerance, Var};
 
 use crate::{
     Float,
-    geom::{self, AaOffset, AaSize, Aabb},
+    geom::{AaOffset, AaSize, Aabb, Layout},
     pass::{KnownLength, LayoutStore},
 };
 
@@ -32,8 +32,7 @@ pub struct LayoutHost {
 
 impl Host for LayoutHost {
     type Store<'id> = LayoutStore<'id>;
-    type Output<'id, D: EffectDialect + 'id, E: 'id> =
-        Result<geom::Layout<'id, Float>, NodeId<'id>>;
+    type Output<'id, D: EffectDialect + 'id, E: 'id> = Result<Layout<'id, Float>, NodeId<'id>>;
 
     fn new_store<'id>(&self) -> Self::Store<'id> {
         LayoutStore::default()
@@ -41,9 +40,9 @@ impl Host for LayoutHost {
 
     fn finalize_pass<'id, D: EffectDialect + 'id, E: 'id>(
         &self,
-        _hierarchy: expie_elab::Hierarchy<'id>,
+        _hierarchy: Hierarchy<'id>,
         store: Self::Store<'id>,
-        _effects: expie_elab::Effects<'id, D, E>,
+        _effects: Effects<'id, D, E>,
     ) -> Self::Output<'id, D, E>
 where {
         let system = known_to_constraints(store).collect::<Vec<_>>();
