@@ -7,4 +7,12 @@ pub mod geom;
 mod host;
 mod pass;
 
-pub use self::host::LayoutHost;
+pub use self::{
+    host::LayoutHost,
+    pass::{KnownLength, LayoutPass, LayoutStore},
+};
+
+/// Error types defined in this crate.
+pub mod error {
+    pub use crate::pass::KnownError;
+}

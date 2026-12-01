@@ -8,6 +8,7 @@ license.workspace = true
 expie-solver = { workspace = true }
 expie-elab = { workspace = true }
 derive_more = { workspace = true, features = ["from", "into"] }
+delegate-match = { workspace = true }
 
 [lints]
 workspace = true

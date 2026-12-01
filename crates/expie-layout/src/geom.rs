@@ -12,12 +12,16 @@ macro_rules! impl_primitive {
         impl<$gen_ty> $ty<$gen_ty> {
             /// Apply a mapping function to all fields of the primitive.
             /// This consumes the value of each field and maps it to a new value.
-            pub fn map<F, R>(self, mut f: F) -> $ty<R>
-            where
-                F: FnMut($gen_ty) -> R,
-            {
+            pub fn map<R, F: FnMut($gen_ty) -> R>(self, mut f: F) -> $ty<R> {
                 $ty {
                     $($field: f(self.$field),)*
+                }
+            }
+
+            /// Merge two primitives, applying a mapping function to the fields.
+            pub fn merge<R, O, F: FnMut($gen_ty, R) -> O>(self, other: $ty<R>, mut f: F) -> $ty<O> {
+                $ty {
+                    $($field: f(self.$field, other.$field),)*
                 }
             }
         }
@@ -34,12 +38,16 @@ macro_rules! impl_primitive {
         impl<$gen_ty> $ty<$gen_ty> {
             /// Apply a mapping function to all fields of the primitive.
             /// This consumes the value of each field and maps it to a new value.
-            pub fn map<F, R>(self, mut f: F) -> $ty<R>
-            where
-                F: FnMut($gen_ty) -> R,
-            {
+            pub fn map<R, F: FnMut($gen_ty) -> R>(self, mut f: F) -> $ty<R> {
                 $ty {
                     $($field: self.$field.map(&mut f),)*
+                }
+            }
+
+            /// Merge two primitives, applying a mapping function to the fields.
+            pub fn merge<R, O, F: FnMut($gen_ty, R) -> O>(self, other: $ty<R>, mut f: F) -> $ty<O> {
+                $ty {
+                    $($field: self.$field.merge(other.$field, &mut f),)*
                 }
             }
         }
@@ -51,49 +59,66 @@ macro_rules! impl_primitive {
             }
         }
     };
+    // Implement `IntoIterator` for the primitive over specified fields.
+    (@into_iter [$($($field:ident).+),*; $n:expr] for $ty:ident<$gen_ty:ident>) => {
+        impl<$gen_ty> IntoIterator for $ty<$gen_ty> {
+            type Item = $gen_ty;
+            type IntoIter = std::array::IntoIter<$gen_ty, $n>;
+            fn into_iter(self) -> std::array::IntoIter<$gen_ty, $n> {
+                [$(self.$($field).+),*].into_iter()
+            }
+        }
+    };
 }
 
 /// Axis-aligned offset primitive.
 /// Represents a position relative to an arbitrary origin point.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Offset<T> {
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AaOffset<T> {
     /// Coordinate offset from an origin point along the horizontal axis.
     pub horizontal: T,
     /// Coordinate offset from an origin point along the vertical axis.
     pub vertical: T,
 }
 
-impl_primitive!([horizontal, vertical] for Offset<T>);
+impl_primitive!([horizontal, vertical] for AaOffset<T>);
+impl_primitive!(@into_iter [horizontal, vertical; 2] for AaOffset<T>);
 
 /// Axis-aligned size primitive.
 /// Represents an area relative to an arbitrary origin point.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AaSize<T> {
     /// Length across the horizontal axis, measured from an origin point.
-    pub width: T,
+    pub horizontal: T,
     /// Length across the vertical axis, measured from an origin point.
-    pub height: T,
+    pub vertical: T,
 }
 
-impl_primitive!([width, height] for AaSize<T>);
+impl_primitive!([horizontal, vertical] for AaSize<T>);
+impl_primitive!(@into_iter [horizontal, vertical; 2] for AaSize<T>);
 
 /// Axis-aligned bounding box primitive.
 ///
 /// Main axes of `origin` and `size` are assumed to be the same.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Aabb<T> {
     /// Positional offset from a local origin point.
     /// Represents the origin point of the bounding box.
-    pub origin: Offset<T>,
+    pub origin: AaOffset<T>,
     /// Size of the bounding box, relative to its origin.
     pub size: AaSize<T>,
 }
 
 impl_primitive!(@via [origin, size] for Aabb<T>);
+impl_primitive!(@into_iter [
+    origin.horizontal, origin.vertical,
+    size.horizontal, size.vertical;
+    4
+] for Aabb<T>);
 
 /// Represents the finalized set of [`Aabb`]s, associated with [`NodeId`]s, laid
 /// out on a 2D plane.
-#[derive(Debug, Clone, derive_more::From, derive_more::Into)]
+#[derive(Default, Debug, Clone, derive_more::From, derive_more::Into)]
 pub struct Layout<'id, T> {
     /// Inner mapping of [`NodeId`]s to [`Aabb`]s.
     map: HashMap<NodeId<'id>, Aabb<T>>,
