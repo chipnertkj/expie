@@ -7,6 +7,9 @@ edition = "2024"
 license = "MIT OR Apache-2.0"
 
 [workspace.dependencies]
+# Workspace crates
+expie-elab = { path = "crates/expie-elab", version = "0.0.0" }
+expie-solver = { path = "crates/expie-solver", version = "0.0.0" }
 # Error handling
 thiserror = "2.0.21"
 # Rust utilities
