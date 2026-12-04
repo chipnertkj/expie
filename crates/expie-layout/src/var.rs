@@ -1,0 +1,94 @@
+//! Layout variable protocol.
+
+use expie_elab::NodeId;
+
+use crate::geom::{AaOffset, AaSize, Aabb};
+
+mod local;
+mod protocol;
+
+pub use self::{
+    local::LocalSlot,
+    protocol::{AabbSlot, ProtocolSlot},
+};
+
+/// A layout variable uniquely identifying a value to be evaluated in a
+/// [`System`].
+///
+/// [`System`]: expie_solver::System
+#[derive(Debug, Clone, Copy, PartialEq, Hash, Eq, PartialOrd, Ord)]
+pub struct LayoutVar<'id> {
+    /// The node that the variable describes.
+    pub node: NodeId<'id>,
+    /// The slot that this variable refers to.
+    pub slot: LayoutSlot,
+}
+
+impl<'id> LayoutVar<'id> {
+    /// Create a new layout variable for a given node from a layout variable
+    /// slot.
+    #[must_use = "constructor"]
+    pub fn new(node: NodeId<'id>, slot: impl Into<LayoutSlot>) -> Self {
+        let slot = slot.into();
+        Self { node, slot }
+    }
+
+    /// Create an [`AaOffset`] of layout variable slots for [`Take`].
+    ///
+    /// [`Take`]: ProtocolSlot::Take
+    #[must_use = "constructor"]
+    pub fn position_take(node: NodeId<'id>) -> AaOffset<Self> {
+        ProtocolSlot::position_take().map(|slot| Self::new(node, slot))
+    }
+
+    /// Create an [`AaOffset`] of layout variable slots for [`Give`].
+    ///
+    /// [`Give`]: ProtocolSlot::Give
+    #[must_use = "constructor"]
+    pub fn position_give(node: NodeId<'id>) -> AaOffset<Self> {
+        ProtocolSlot::position_give().map(|slot| Self::new(node, slot))
+    }
+
+    /// Create an [`AaSize`] of layout variable slots for [`Take`].
+    ///
+    /// [`Take`]: ProtocolSlot::Take
+    #[must_use = "constructor"]
+    pub fn size_take(node: NodeId<'id>) -> AaSize<Self> {
+        ProtocolSlot::size_take().map(|slot| Self::new(node, slot))
+    }
+
+    /// Create an [`AaSize`] of layout variable slots for [`Give`].
+    ///
+    /// [`Give`]: ProtocolSlot::Give
+    #[must_use = "constructor"]
+    pub fn size_give(node: NodeId<'id>) -> AaSize<Self> {
+        ProtocolSlot::size_give().map(|slot| Self::new(node, slot))
+    }
+
+    /// Create an [`Aabb`] of layout variable slots for [`Take`].
+    ///
+    /// [`Take`]: ProtocolSlot::Take
+    #[must_use = "constructor"]
+    pub fn aabb_take(node: NodeId<'id>) -> Aabb<Self> {
+        ProtocolSlot::aabb_take().map(|slot| Self::new(node, slot))
+    }
+
+    /// Create an [`Aabb`] of layout variable slots for [`Give`].
+    ///
+    /// [`Give`]: ProtocolSlot::Give
+    #[must_use = "constructor"]
+    pub fn aabb_give(node: NodeId<'id>) -> Aabb<Self> {
+        ProtocolSlot::aabb_give().map(|slot| Self::new(node, slot))
+    }
+}
+
+/// A [`System`] variable kind representable in the layout engine.
+///
+/// [`System`]: expie_solver::System
+#[derive(Debug, Clone, Copy, PartialEq, Hash, Eq, PartialOrd, Ord, derive_more::From)]
+pub enum LayoutSlot {
+    /// Build-in layout variable.
+    Protocol(ProtocolSlot),
+    /// Implementation-defined scoped variable.
+    Local(LocalSlot),
+}

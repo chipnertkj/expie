@@ -44,7 +44,7 @@ macro_rules! impl_primitive {
                 }
             }
 
-            /// Merge two primitives, applying a mapping function to the fields.
+            /// Merge two primitives by applying a mapping function to the fields of both.
             pub fn merge<R, O, F: FnMut($gen_ty, R) -> O>(self, other: $ty<R>, mut f: F) -> $ty<O> {
                 $ty {
                     $($field: self.$field.merge(other.$field, &mut f),)*
@@ -99,7 +99,7 @@ impl_primitive!(@into_iter [horizontal, vertical; 2] for AaSize<T>);
 
 /// Axis-aligned bounding box primitive.
 ///
-/// Main axes of `origin` and `size` are assumed to be the same.
+/// Main axes of `origin` and `size` are assumed to be the same between the two.
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Aabb<T> {
     /// Positional offset from a local origin point.
@@ -116,8 +116,8 @@ impl_primitive!(@into_iter [
     4
 ] for Aabb<T>);
 
-/// Represents the finalized set of [`Aabb`]s, associated with [`NodeId`]s, laid
-/// out on a 2D plane.
+/// Represents a set of [`Aabb`]s, associated with [`NodeId`]s, laid out on a 2D
+/// plane.
 #[derive(Default, Debug, Clone, derive_more::From, derive_more::Into)]
 pub struct Layout<'id, T> {
     /// Inner mapping of [`NodeId`]s to [`Aabb`]s.

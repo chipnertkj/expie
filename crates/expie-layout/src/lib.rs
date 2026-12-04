@@ -6,13 +6,13 @@ pub type Float = f32;
 pub mod geom;
 mod host;
 mod pass;
+mod var;
 
 pub use self::{
     host::LayoutHost,
-    pass::{KnownLength, LayoutPass, LayoutStore},
+    pass::{LayoutPass, LayoutStore},
+    var::{AabbSlot, LayoutSlot, LayoutVar, LocalSlot, ProtocolSlot},
 };
 
 /// Error types defined in this crate.
-pub mod error {
-    pub use crate::pass::KnownError;
-}
+pub mod error {}
