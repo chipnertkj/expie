@@ -15,4 +15,6 @@ pub use self::{
 };
 
 /// Error types defined in this crate.
-pub mod error {}
+pub mod error {
+    pub use crate::store::KnownError;
+}
