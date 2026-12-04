@@ -95,24 +95,26 @@ pub struct Seed<K, V> {
 }
 
 impl<K, V> Seed<K, V> {
-    /// Creates a new [`Seed`] constraint with authorative [`SeedProvenance`].
+    /// Creates a new [`Seed`] constraint with a specified provenance.
     #[must_use = "constructor"]
-    pub const fn authorative(target: Var<K>, value: V) -> Self {
+    pub const fn new(target: Var<K>, value: V, provenance: SeedProvenance) -> Self {
         Self {
             target,
             value,
-            provenance: SeedProvenance::Authorative,
+            provenance,
         }
+    }
+
+    /// Creates a new [`Seed`] constraint with authorative [`SeedProvenance`].
+    #[must_use = "constructor"]
+    pub const fn authorative(target: Var<K>, value: V) -> Self {
+        Self::new(target, value, SeedProvenance::Authorative)
     }
 
     /// Creates a new [`Seed`] constraint with computed [`SeedProvenance`].
     #[must_use = "constructor"]
     pub const fn computed(target: Var<K>, value: V) -> Self {
-        Self {
-            target,
-            value,
-            provenance: SeedProvenance::Computed,
-        }
+        Self::new(target, value, SeedProvenance::Computed)
     }
 
     /// Wrap `Self` into a [`Constraint`].
