@@ -2,16 +2,14 @@
 //!
 //! [`Pass`]: expie_elab::Pass
 
-use std::collections::HashMap;
-
-use expie_elab::{EffectDialect, Host, NodeId, PassCx};
+use expie_elab::{EffectDialect, Host, PassCx};
 use expie_solver::Constraint;
 
-use crate::{Float, LayoutVar, geom::Aabb};
+use crate::{Float, LayoutVar};
 
 mod known;
 
-pub use self::known::KnownError;
+pub use self::known::{Known, KnownError};
 
 /// Mutable state for the layout [`Pass`].
 ///
@@ -29,11 +27,8 @@ pub struct LayoutStore<'id> {
     ///
     /// [`System`]: expie_solver::System
     system: Vec<Constraint<LayoutVar<'id>, Float>>,
-    /// A collection of known [`Take`] [`Aabb`]s for each node, progressively
-    /// updated by propagation.
-    ///
-    /// [`Take`]: crate::ProtocolSlot::Take
-    known_take: HashMap<NodeId<'id>, Aabb<Option<Float>>>,
+    /// Known coordinate propagation state.
+    pub known: Known<'id>,
 }
 
 impl<'id> LayoutStore<'id> {
@@ -44,6 +39,8 @@ impl<'id> LayoutStore<'id> {
     pub fn system(&self) -> &[Constraint<LayoutVar<'id>, Float>] {
         &self.system
     }
+
+    pub(crate) fn propagate_known(&mut self) {}
 
     pub(crate) fn run_deferred(&mut self) {}
 }

@@ -1,9 +1,32 @@
 //! Known coordinate propagation.
 
+use std::collections::{HashMap, VecDeque};
+
 use expie_elab::NodeId;
 use expie_solver::Tolerance;
 
-use crate::{AabbSlot, Float, LayoutStore, geom::Aabb};
+use crate::{AabbSlot, Float, geom::Aabb};
+
+/// Known coordinate propagation state.
+#[derive(Debug, Clone, Default)]
+pub struct Known<'id> {
+    /// A collection of known [`Take`] [`Aabb`]s for each node, progressively
+    /// updated by propagation.
+    ///
+    /// [`Take`]: crate::ProtocolSlot::Take
+    take_aabbs: HashMap<NodeId<'id>, Aabb<Option<Float>>>,
+    /// A collection of events signalling that a known value has been set.
+    events: VecDeque<KnownEvent<'id>>,
+}
+
+/// An event signalling that a known value has been set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct KnownEvent<'id> {
+    /// The node whose known value has been set.
+    node: NodeId<'id>,
+    /// The slot of the [`Aabb`] that was affected.
+    slot: AabbSlot,
+}
 
 /// Error that may occur when reassigning a known slot, if the new value is
 /// not within tolerance of the current known value.
@@ -22,13 +45,13 @@ pub struct KnownError<'id> {
     tried: Float,
 }
 
-impl<'id> LayoutStore<'id> {
+impl<'id> Known<'id> {
     /// Get the known [`Take`] coordinates for a given node.
     ///
     /// [`Take`]: crate::ProtocolSlot::Take
     #[must_use = "getter"]
-    pub fn known(&self, node: &NodeId<'id>) -> Aabb<Option<Float>> {
-        self.known_take.get(node).copied().unwrap_or_default()
+    pub fn take_aabb(&self, node: NodeId<'id>) -> Aabb<Option<Float>> {
+        self.take_aabbs.get(&node).copied().unwrap_or_default()
     }
 
     /// Set the known [`Take`] coordinate for a given node and slot.
@@ -44,7 +67,7 @@ impl<'id> LayoutStore<'id> {
         slot: AabbSlot,
         value: Float,
     ) -> Result<bool, KnownError<'id>> {
-        let entry = self.known_take.entry(node).or_default();
+        let entry = self.take_aabbs.entry(node).or_default();
         let coord_slot = slot.coord_mut(entry);
         if let Some(coord) = coord_slot {
             if tolerance.check_residual_eq(*coord, value) {
@@ -59,9 +82,12 @@ impl<'id> LayoutStore<'id> {
             }
         } else {
             *coord_slot = Some(value);
+            self.events.push_back(KnownEvent { node, slot });
             Ok(true)
         }
     }
 
-    pub(crate) fn propagate_known(&mut self) {}
+    fn drain_events(&mut self) -> impl Iterator<Item = KnownEvent<'id>> {
+        self.events.drain(..)
+    }
 }

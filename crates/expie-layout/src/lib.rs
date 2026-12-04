@@ -10,7 +10,7 @@ mod var;
 
 pub use self::{
     host::LayoutHost,
-    store::{LayoutPass, LayoutStore},
+    store::{Known, LayoutPass, LayoutStore},
     var::{AabbSlot, LayoutSlot, LayoutVar, LocalSlot, ProtocolSlot},
 };
 
