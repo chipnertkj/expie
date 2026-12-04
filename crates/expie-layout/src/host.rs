@@ -8,7 +8,7 @@ use expie_solver::{Solution, System as _, Tolerance};
 use crate::{
     Float, LayoutSlot, LayoutVar, ProtocolSlot,
     geom::{Aabb, Layout},
-    pass::LayoutStore,
+    store::LayoutStore,
 };
 
 /// The layout [`Host`] is responsible for collecting information about layout

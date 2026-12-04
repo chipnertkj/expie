@@ -5,12 +5,12 @@ pub type Float = f32;
 
 pub mod geom;
 mod host;
-mod pass;
+mod store;
 mod var;
 
 pub use self::{
     host::LayoutHost,
-    pass::{LayoutPass, LayoutStore},
+    store::{LayoutPass, LayoutStore},
     var::{AabbSlot, LayoutSlot, LayoutVar, LocalSlot, ProtocolSlot},
 };
 
