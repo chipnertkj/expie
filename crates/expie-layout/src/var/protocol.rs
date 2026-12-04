@@ -71,15 +71,19 @@ impl ProtocolSlot {
 }
 
 /// A layout variable slot corresponding to a coordinate of an [`Aabb`].
-#[derive(Debug, Clone, Copy, PartialEq, Hash, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Hash, Eq, PartialOrd, Ord, derive_more::Display)]
 pub enum AabbSlot {
     /// Horizontal position of an [`Aabb`].
+    #[display("horizontal-position")]
     Hpos,
     /// Vertical position of an [`Aabb`].
+    #[display("vertical-position")]
     Vpos,
     /// Horizontal size of an [`Aabb`].
+    #[display("horizontal-size")]
     Hsize,
     /// Vertical size of an [`Aabb`].
+    #[display("vertical-size")]
     Vsize,
 }
 

@@ -40,10 +40,12 @@ impl Host for LayoutHost {
     fn finalize_pass<'id, D: EffectDialect + 'id, E: 'id>(
         &self,
         _hierarchy: Hierarchy<'id>,
-        store: Self::Store<'id>,
+        mut store: Self::Store<'id>,
         _effects: Effects<'id, D, E>,
     ) -> Self::Output<'id, D, E>
 where {
+        store.propagate_known();
+        store.run_deferred();
         let solution = store.system().solve(self.tolerance).expect("solved layout");
         decode_solution(solution)
             .into_iter()

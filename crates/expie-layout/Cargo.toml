@@ -9,6 +9,7 @@ expie-solver = { workspace = true }
 expie-elab = { workspace = true }
 derive_more = { workspace = true, features = ["from", "into"] }
 delegate-match = { workspace = true }
+thiserror = { workspace = true }
 
 [lints]
 workspace = true
