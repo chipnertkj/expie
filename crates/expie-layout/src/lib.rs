@@ -16,5 +16,5 @@ pub use self::{
 
 /// Error types defined in this crate.
 pub mod error {
-    pub use crate::store::KnownError;
+    pub use crate::store::{JobError, KnownError, RunDeferredError};
 }

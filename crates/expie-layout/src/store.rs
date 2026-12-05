@@ -19,9 +19,21 @@ use self::{
     known::Known,
 };
 pub use self::{
-    job::{JobCx, LayoutJob},
+    job::{JobCx, JobError, LayoutJob},
     known::KnownError,
 };
+
+/// Error that may occur when running deferred layout jobs.
+#[derive(Debug, Clone, Copy, thiserror::Error)]
+#[error("unable to run deferred layout")]
+pub enum RunDeferredError {
+    /// Conflicting known take-axis fact.
+    #[error("during known phase")]
+    Known(#[from] KnownError),
+    /// Job fixpoint could not finish.
+    #[error("during job phase")]
+    Job(#[from] JobError),
+}
 
 /// Mutable state for the layout [`Pass`].
 ///
@@ -56,22 +68,18 @@ impl<'id> LayoutStore<'id> {
         &self.system
     }
 
-    /// Bootstrap known take-AABB coords from [`Seed`] constraints, then drain
-    /// known events until the queue is empty.
+    /// Drain known-axis events until the queue is quiet.
     ///
-    /// [`Seed`]: expie_solver::Seed
-    ///
-    /// # Errors
-    /// Forwards [`KnownError`] when two seeds disagree on the same take slot.
-    pub(crate) fn propagate_known(
-        &mut self,
-        tolerance: Tolerance<Float>,
-    ) -> Result<(), KnownError<'id>> {
-        Self::bootstrap_knowns_from_seeds(&self.system, &mut self.known, tolerance)?;
+    /// # Returns
+    /// - `true` if at least one event was drained.
+    /// - `false` if there were no known events to drain.
+    pub(crate) fn propagate_known(&mut self) -> bool {
+        let mut progress = false;
         loop {
             let mut delta = false;
             for event in self.known.drain_events() {
                 delta = true;
+                progress = true;
                 let key = KnownKey::from(event);
                 for _listener in self.deps.listeners(key) {}
             }
@@ -79,7 +87,7 @@ impl<'id> LayoutStore<'id> {
                 break;
             }
         }
-        Ok(())
+        progress
     }
 
     /// Copy concrete [`Seed`] values for [`ProtocolSlot::Take`] coords into the
@@ -91,7 +99,7 @@ impl<'id> LayoutStore<'id> {
         system: impl IntoIterator<Item = &'c Constraint<LayoutVar<'id>, Float>>,
         known: &mut Known<'id>,
         tolerance: Tolerance<Float>,
-    ) -> Result<(), KnownError<'id>>
+    ) -> Result<(), KnownError>
     where
         'id: 'c,
     {
@@ -115,28 +123,46 @@ impl<'id> LayoutStore<'id> {
             })
     }
 
-    /// Run deferred layout jobs after known-axis propagation.
+    /// Bootstrap knowns from seeds, then alternate known drain and job polls
+    /// until the job queue is empty or a round makes no progress.
     ///
     /// Polls every job once per round:
     /// - [`Poll::Pending`] jobs are sent back on the queue.
     /// - [`Poll::Ready`] jobs are consumed.
     ///
-    /// Stops when a full round makes no progress (all jobs are `Pending` –
-    /// queue is stalled) or when the queue is empty.
-    pub(crate) fn run_deferred(&mut self) {
+    /// # Errors
+    /// - [`KnownError`] when bootstrap seeds disagree on the same take slot.
+    /// - [`JobError::Stalled`] when pending jobs remain but nothing progressed.
+    pub(crate) fn run_deferred(
+        &mut self,
+        tolerance: Tolerance<Float>,
+    ) -> Result<(), RunDeferredError> {
+        Self::bootstrap_knowns_from_seeds(&self.system, &mut self.known, tolerance)?;
         loop {
+            let known_progress = self.propagate_known();
             let queue: Vec<_> = self.jobs.drain().collect();
-            let mut delta = false;
+
+            let mut job_progress = false;
             let mut pending = vec![];
             for mut job in queue {
                 match job.poll(&mut self.job_cx(job.id())) {
-                    Poll::Ready(()) => delta = true,
+                    Poll::Ready(()) => job_progress = true,
                     Poll::Pending => pending.push(job),
                 }
             }
+
+            if pending.is_empty() {
+                // No jobs left, finish with any knowns that jobs may have
+                // resolved.
+                while self.propagate_known() {}
+                return Ok(());
+            }
+
             self.jobs.extend_queued(pending);
-            if !delta {
-                break;
+
+            if !(known_progress || job_progress) {
+                // Stall. Pending jobs remain but nothing moved.
+                return Err(JobError::Stalled.into());
             }
         }
     }

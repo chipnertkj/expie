@@ -2,14 +2,36 @@
 
 use std::collections::HashMap;
 
-use expie_elab::{EffectDialect, Effects, Hierarchy, Host, NodeId};
+use expie_elab::{EffectDialect, Effects, ErasedNodeId, Hierarchy, Host, NodeId};
 use expie_solver::{Solution, System as _, Tolerance};
 
 use crate::{
     Float, LayoutSlot, LayoutVar, ProtocolSlot,
+    error::RunDeferredError,
     geom::{Aabb, Layout},
     store::LayoutStore,
 };
+
+/// Error that may occur when decoding a layout solution.
+#[derive(Debug, Clone, Copy, thiserror::Error)]
+#[error("incomplete take AABB for node `{node}`")]
+pub struct DecodeError {
+    /// The node whose layout could not be decoded.
+    node: ErasedNodeId,
+}
+
+/// Error that may occur when solving a layout via
+/// [`LayoutHost::finalize_pass`].
+#[derive(Debug, Clone, Copy, thiserror::Error)]
+#[error("unable to solve layout")]
+pub enum LayoutError {
+    /// Deferred known/job fixpoint failed.
+    #[error("during deferred phase")]
+    Deferred(#[from] RunDeferredError),
+    /// Decoding the solution failed.
+    #[error("during decode phase")]
+    Decode(#[from] DecodeError),
+}
 
 /// The layout [`Host`] is responsible for collecting information about layout
 /// [`Term`]s and computing an [`Aabb`] for each node that wishes to contribute.
@@ -31,7 +53,7 @@ pub struct LayoutHost {
 
 impl Host for LayoutHost {
     type Store<'id> = LayoutStore<'id>;
-    type Output<'id, D: EffectDialect + 'id, E: 'id> = Result<Layout<'id, Float>, NodeId<'id>>;
+    type Output<'id, D: EffectDialect + 'id, E: 'id> = Result<Layout<'id, Float>, LayoutError>;
 
     fn new_store<'id>(&self) -> Self::Store<'id> {
         LayoutStore::default()
@@ -44,14 +66,16 @@ impl Host for LayoutHost {
         _effects: Effects<'id, D, E>,
     ) -> Self::Output<'id, D, E>
 where {
-        store
-            .propagate_known(self.tolerance)
-            .map_err(|err| err.node)?;
-        store.run_deferred();
+        store.run_deferred(self.tolerance)?;
         let solution = store.system().solve(self.tolerance).expect("solved layout");
         decode_solution(solution)
             .into_iter()
-            .map(|(node, aabb)| aabb.transpose().map(|aabb| (node, aabb)).ok_or(node))
+            .map(|(node, aabb)| {
+                aabb.transpose().map(|aabb| (node, aabb)).ok_or_else(|| {
+                    let node = node.erased();
+                    DecodeError { node }.into()
+                })
+            })
             .collect::<Result<HashMap<_, _>, _>>()
             .map(Into::into)
     }

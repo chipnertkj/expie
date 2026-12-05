@@ -6,6 +6,16 @@ use expie_elab::NodeId;
 
 use crate::{AabbSlot, Float, LayoutStore, geom::Aabb, store::KnownKey};
 
+/// Errors that can occur when running fixpoint on the [`JobQueue`].
+#[derive(Debug, Clone, Copy, thiserror::Error)]
+pub enum JobError {
+    /// Unable to make progress while jobs remain [`Poll::Pending`].
+    // TODO: MUST include useful information like job ids, debug labels, job constraint labels,
+    // owner node etc.
+    #[error("job fixpoint stalled by pending jobs")]
+    Stalled,
+}
+
 /// Stable identity for an enqueued [`LayoutJob`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub(in crate::store) struct JobId(pub(in crate::store) usize);

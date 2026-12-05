@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, VecDeque};
 
-use expie_elab::NodeId;
+use expie_elab::{ErasedNodeId, NodeId};
 use expie_solver::Tolerance;
 
 use crate::{AabbSlot, Float, geom::Aabb, store::deps::KnownKey};
@@ -41,11 +41,11 @@ impl<'id> From<KnownEvent<'id>> for KnownKey<'id> {
 /// not within tolerance of the current known value.
 ///
 /// Once known, a known cannot change. That suggests an inconsistency.
-#[derive(Debug, Clone, thiserror::Error)]
-#[error("reassign to known slot `{slot}` of node `{node}` was not within tolerance")]
-pub struct KnownError<'id> {
+#[derive(Debug, Clone, Copy, thiserror::Error)]
+#[error("node `{node}` slot `{slot}` is already known as `{has}`, tried `{tried}`")]
+pub struct KnownError {
     /// The node whose known slot is being reassigned.
-    pub node: NodeId<'id>,
+    pub node: ErasedNodeId,
     /// The slot to which the known value is being reassigned.
     pub slot: AabbSlot,
     /// The current known value.
@@ -75,7 +75,7 @@ impl<'id> Known<'id> {
         node: NodeId<'id>,
         slot: AabbSlot,
         value: Float,
-    ) -> Result<bool, KnownError<'id>> {
+    ) -> Result<bool, KnownError> {
         let entry = self.take_aabbs.entry(node).or_default();
         let coord_slot = slot.coord_mut(entry);
         if let Some(coord) = coord_slot {
@@ -83,7 +83,7 @@ impl<'id> Known<'id> {
                 Ok(false)
             } else {
                 Err(KnownError {
-                    node,
+                    node: node.erased(),
                     slot,
                     has: *coord,
                     tried: value,
