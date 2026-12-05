@@ -11,7 +11,10 @@ mod deps;
 mod known;
 
 pub use self::known::KnownError;
-use self::{deps::KnownDeps, known::Known};
+use self::{
+    deps::{KnownDeps, KnownKey},
+    known::Known,
+};
 
 /// Mutable state for the layout [`Pass`].
 ///
@@ -58,8 +61,10 @@ impl<'id> LayoutStore<'id> {
         Self::bootstrap_knowns_from_seeds(&self.system, &mut self.known, tolerance)?;
         loop {
             let mut delta = false;
-            for _event in self.known.drain_events() {
+            for event in self.known.drain_events() {
                 delta = true;
+                let key = KnownKey::from(event);
+                for _listener in self.deps.listeners(key) {}
             }
             if !delta {
                 break;

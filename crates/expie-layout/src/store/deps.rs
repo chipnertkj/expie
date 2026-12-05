@@ -4,19 +4,28 @@ use std::collections::HashMap;
 
 use expie_elab::NodeId;
 
-use crate::AabbSlot;
+use crate::{AabbSlot, store::known::KnownEvent};
 
 /// Opaque listener identity.
 /// TODO: usize identity maybe should change.
 type ListenerIdentity = usize;
 
-/// Key for a known coordinate fact.
+/// Dependency key for a known coordinate fact.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct KnownKey<'id> {
     /// The node to watch for known coordinate changes.
     pub node: NodeId<'id>,
     /// The target slot of the watched dependency.
     pub slot: AabbSlot,
+}
+
+impl<'id> From<KnownEvent<'id>> for KnownKey<'id> {
+    fn from(event: KnownEvent<'id>) -> Self {
+        Self {
+            node: event.node,
+            slot: event.slot,
+        }
+    }
 }
 
 /// Listeners that should wake when a known coordinate becomes set.
