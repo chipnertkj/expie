@@ -7,10 +7,11 @@ use expie_solver::{Constraint, Tolerance};
 
 use crate::{Float, LayoutSlot, LayoutVar, ProtocolSlot};
 
+mod deps;
 mod known;
 
 pub use self::known::KnownError;
-use self::known::Known;
+use self::{deps::KnownDeps, known::Known};
 
 /// Mutable state for the layout [`Pass`].
 ///
@@ -30,6 +31,8 @@ pub struct LayoutStore<'id> {
     system: Vec<Constraint<LayoutVar<'id>, Float>>,
     /// Known coordinate propagation state.
     known: Known<'id>,
+    /// Dependency registry for known propagation.
+    deps: KnownDeps<'id>,
 }
 
 impl<'id> LayoutStore<'id> {
