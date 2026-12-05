@@ -2,18 +2,25 @@
 //!
 //! [`Pass`]: expie_elab::Pass
 
+use std::task::Poll;
+
 use expie_elab::{EffectDialect, Host, PassCx};
 use expie_solver::{Constraint, Tolerance};
 
 use crate::{Float, LayoutSlot, LayoutVar, ProtocolSlot};
 
 mod deps;
+mod job;
 mod known;
 
-pub use self::known::KnownError;
 use self::{
     deps::{KnownDeps, KnownKey},
+    job::JobQueue,
     known::Known,
+};
+pub use self::{
+    job::{JobCx, LayoutJob},
+    known::KnownError,
 };
 
 /// Mutable state for the layout [`Pass`].
@@ -26,7 +33,7 @@ use self::{
 /// [`Term`]: expie_elab::Term
 /// [`LayoutHost`]: crate::host::LayoutHost
 /// [`Layout`]: crate::geom::Layout
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Default)]
 pub struct LayoutStore<'id> {
     /// A collection of constraints encoding a [`System`].
     ///
@@ -36,6 +43,8 @@ pub struct LayoutStore<'id> {
     known: Known<'id>,
     /// Dependency registry for known propagation.
     deps: KnownDeps<'id>,
+    /// Deferred layout jobs.
+    jobs: JobQueue<'id>,
 }
 
 impl<'id> LayoutStore<'id> {
@@ -107,13 +116,31 @@ impl<'id> LayoutStore<'id> {
     }
 
     /// Run deferred layout jobs after known-axis propagation.
-    #[expect(
-        clippy::unused_self,
-        clippy::needless_pass_by_ref_mut,
-        clippy::missing_const_for_fn,
-        reason = "stub until deferred jobs exist"
-    )]
-    pub(crate) fn run_deferred(&mut self) {}
+    ///
+    /// Polls every job once per round:
+    /// - [`Poll::Pending`] jobs are sent back on the queue.
+    /// - [`Poll::Ready`] jobs are consumed.
+    ///
+    /// Stops when a full round makes no progress (all jobs are `Pending` –
+    /// queue is stalled) or when the queue is empty.
+    pub(crate) fn run_deferred(&mut self) {
+        loop {
+            let jobs: Vec<_> = self.jobs.drain().collect();
+            let mut delta = false;
+            let mut pending = vec![];
+            let mut cx = JobCx::from(&mut *self);
+            for mut job in jobs {
+                match job.poll(&mut cx) {
+                    Poll::Ready(()) => delta = true,
+                    Poll::Pending => pending.push(job),
+                }
+            }
+            self.jobs.extend(pending);
+            if !delta {
+                break;
+            }
+        }
+    }
 }
 
 /// Implement [`AsRef<Self>`] for [`LayoutPass`] usage.
@@ -143,6 +170,10 @@ pub trait LayoutPass<'id> {
         &mut self,
         constraints: impl IntoIterator<Item = impl Into<Constraint<LayoutVar<'id>, Float>>>,
     );
+    /// Push a deferred layout job onto the [`JobQueue`].
+    fn push_job(&mut self, job: impl Into<Box<dyn LayoutJob<'id>>>);
+    /// Extend the [`JobQueue`] with a collection of deferred layout jobs.
+    fn extend_jobs(&mut self, jobs: impl IntoIterator<Item = impl Into<Box<dyn LayoutJob<'id>>>>);
 }
 
 impl<'id, H, D, E> LayoutPass<'id> for PassCx<'id, '_, '_, H, D, E>
@@ -164,5 +195,15 @@ where
         let layout = self.store_mut().as_mut();
         let system = &mut layout.system;
         system.extend(constraints.into_iter().map(Into::into));
+    }
+
+    fn push_job(&mut self, job: impl Into<Box<dyn LayoutJob<'id>>>) {
+        let layout = self.store_mut().as_mut();
+        layout.jobs.push(job.into());
+    }
+
+    fn extend_jobs(&mut self, jobs: impl IntoIterator<Item = impl Into<Box<dyn LayoutJob<'id>>>>) {
+        let layout = self.store_mut().as_mut();
+        layout.jobs.extend(jobs.into_iter().map(Into::into));
     }
 }
