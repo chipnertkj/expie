@@ -22,7 +22,7 @@ pub struct DecodeError {
 
 /// Error that may occur when solving a layout via
 /// [`LayoutHost::finalize_pass`].
-#[derive(Debug, Clone, Copy, thiserror::Error)]
+#[derive(Debug, Clone, thiserror::Error)]
 #[error("unable to solve layout")]
 pub enum LayoutError {
     /// Deferred known/job fixpoint failed.

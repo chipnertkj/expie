@@ -24,15 +24,20 @@ pub use self::{
 };
 
 /// Error that may occur when running deferred layout jobs.
-#[derive(Debug, Clone, Copy, thiserror::Error)]
+#[derive(Debug, Clone, thiserror::Error)]
 #[error("unable to run deferred layout")]
 pub enum RunDeferredError {
     /// Conflicting known take-axis fact.
     #[error("during known phase")]
     Known(#[from] KnownError),
-    /// Job fixpoint could not finish.
-    #[error("during job phase")]
+    /// Job phase error.
+    #[error("during job fixpoint phase")]
     Job(#[from] JobError),
+    /// Unable to make progress while jobs remain [`Poll::Pending`].
+    // TODO: MUST include useful information like job ids, debug labels, job constraint labels,
+    // owner node etc.
+    #[error("job fixpoint stalled by pending jobs")]
+    Stalled,
 }
 
 /// Mutable state for the layout [`Pass`].
@@ -145,7 +150,7 @@ impl<'id> LayoutStore<'id> {
             let mut job_progress = false;
             let mut pending = vec![];
             for mut job in queue {
-                match job.poll(&mut self.job_cx(job.id(), tolerance)) {
+                match job.poll(&mut self.job_cx(job.id(), tolerance))? {
                     Poll::Ready(()) => job_progress = true,
                     Poll::Pending => pending.push(job),
                 }
@@ -162,7 +167,7 @@ impl<'id> LayoutStore<'id> {
 
             if !(known_progress || job_progress) {
                 // Stall. Pending jobs remain but nothing moved.
-                return Err(JobError::Stalled.into());
+                return Err(RunDeferredError::Stalled);
             }
         }
     }

@@ -12,13 +12,14 @@ use crate::{
 };
 
 /// Errors that can occur when running fixpoint on the [`JobQueue`].
-#[derive(Debug, Clone, Copy, thiserror::Error)]
+#[derive(Debug, Clone, thiserror::Error)]
 pub enum JobError {
-    /// Unable to make progress while jobs remain [`Poll::Pending`].
-    // TODO: MUST include useful information like job ids, debug labels, job constraint labels,
-    // owner node etc.
-    #[error("job fixpoint stalled by pending jobs")]
-    Stalled,
+    /// Conflict when setting a known value.
+    #[error(transparent)]
+    Known(#[from] KnownError),
+    /// Custom error message.
+    #[error("{0}")]
+    Custom(String),
 }
 
 /// Stable identity for an enqueued [`LayoutJob`].
@@ -49,7 +50,7 @@ impl<'id> QueuedJob<'id> {
     }
 
     /// Poll the job. Forwards to [`LayoutJob::poll`].
-    pub(in crate::store) fn poll(&mut self, cx: &mut JobCx<'id, '_>) -> Poll<()> {
+    pub(in crate::store) fn poll(&mut self, cx: &mut JobCx<'id, '_>) -> Result<Poll<()>, JobError> {
         self.job.poll(cx)
     }
 }
@@ -72,7 +73,7 @@ pub trait LayoutJob<'id>: Debug + 'id {
     /// - [`Poll::Pending`] when a required coordinate is still missing (not
     ///   known). The job should call [`JobCx::watch_slot`] for that coordinate
     ///   before returning.
-    fn poll(&mut self, cx: &mut JobCx<'id, '_>) -> Poll<()>;
+    fn poll(&mut self, cx: &mut JobCx<'id, '_>) -> Result<Poll<()>, JobError>;
 }
 
 /// Deferred layout job queue.
