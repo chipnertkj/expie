@@ -7,7 +7,7 @@ mod node_id;
 use self::index::ScopedIndexVec;
 pub use self::{
     marker::{Marker, MarkerRef},
-    node_id::NodeId,
+    node_id::{ErasedNodeId, NodeId},
 };
 
 /// A relationship representing a uniquely positioned entity within a

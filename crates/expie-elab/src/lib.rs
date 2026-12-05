@@ -9,7 +9,7 @@ mod term;
 pub use self::{
     effect::{EffectDialect, Effects, MapEffect, TermEffectMapping},
     host::Host,
-    identity::{Hierarchy, Marker, MarkerRef, NodeId},
+    identity::{ErasedNodeId, Hierarchy, Marker, MarkerRef, NodeId},
     pass::{HostScope, Pass, PassCx},
     term::{DynTerm, ErasedTerm, PureDynTerm, Term, TermErasure, TermIter},
 };
