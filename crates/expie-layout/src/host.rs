@@ -44,7 +44,9 @@ impl Host for LayoutHost {
         _effects: Effects<'id, D, E>,
     ) -> Self::Output<'id, D, E>
 where {
-        store.propagate_known();
+        store
+            .propagate_known(self.tolerance)
+            .map_err(|err| err.node)?;
         store.run_deferred();
         let solution = store.system().solve(self.tolerance).expect("solved layout");
         decode_solution(solution)

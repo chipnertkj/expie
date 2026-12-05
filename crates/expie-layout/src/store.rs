@@ -3,13 +3,14 @@
 //! [`Pass`]: expie_elab::Pass
 
 use expie_elab::{EffectDialect, Host, PassCx};
-use expie_solver::Constraint;
+use expie_solver::{Constraint, Tolerance};
 
-use crate::{Float, LayoutVar};
+use crate::{Float, LayoutSlot, LayoutVar, ProtocolSlot};
 
 mod known;
 
-pub use self::known::{Known, KnownError};
+pub use self::known::KnownError;
+use self::known::Known;
 
 /// Mutable state for the layout [`Pass`].
 ///
@@ -28,7 +29,7 @@ pub struct LayoutStore<'id> {
     /// [`System`]: expie_solver::System
     system: Vec<Constraint<LayoutVar<'id>, Float>>,
     /// Known coordinate propagation state.
-    pub known: Known<'id>,
+    known: Known<'id>,
 }
 
 impl<'id> LayoutStore<'id> {
@@ -40,8 +41,70 @@ impl<'id> LayoutStore<'id> {
         &self.system
     }
 
-    pub(crate) fn propagate_known(&mut self) {}
+    /// Bootstrap known take-AABB coords from [`Seed`] constraints, then drain
+    /// known events until the queue is empty.
+    ///
+    /// [`Seed`]: expie_solver::Seed
+    ///
+    /// # Errors
+    /// Forwards [`KnownError`] when two seeds disagree on the same take slot.
+    pub(crate) fn propagate_known(
+        &mut self,
+        tolerance: Tolerance<Float>,
+    ) -> Result<(), KnownError<'id>> {
+        Self::bootstrap_knowns_from_seeds(&self.system, &mut self.known, tolerance)?;
+        loop {
+            let mut delta = false;
+            for _event in self.known.drain_events() {
+                delta = true;
+            }
+            if !delta {
+                break;
+            }
+        }
+        Ok(())
+    }
 
+    /// Copy concrete [`Seed`] values for [`ProtocolSlot::Take`] coords into the
+    /// known table.
+    /// TODO: Seeds for give/local slots are solver-only for now.
+    ///
+    /// [`Seed`]: expie_solver::Seed
+    fn bootstrap_knowns_from_seeds<'c>(
+        system: impl IntoIterator<Item = &'c Constraint<LayoutVar<'id>, Float>>,
+        known: &mut Known<'id>,
+        tolerance: Tolerance<Float>,
+    ) -> Result<(), KnownError<'id>>
+    where
+        'id: 'c,
+    {
+        system
+            .into_iter()
+            .filter_map(|constraint| {
+                // Look only for Seed constraints.
+                let Constraint::Seed(seed) = constraint else {
+                    return None;
+                };
+                // Look only for Take slots.
+                let var = seed.target.key();
+                let LayoutSlot::Protocol(ProtocolSlot::Take(slot)) = var.slot else {
+                    return None;
+                };
+                Some((var.node, slot, seed.value))
+            })
+            .try_for_each(|(node, slot, value)| {
+                known.set_known_slot(tolerance, node, slot, value)?;
+                Ok(())
+            })
+    }
+
+    /// Run deferred layout jobs after known-axis propagation.
+    #[expect(
+        clippy::unused_self,
+        clippy::needless_pass_by_ref_mut,
+        clippy::missing_const_for_fn,
+        reason = "stub until deferred jobs exist"
+    )]
     pub(crate) fn run_deferred(&mut self) {}
 }
 

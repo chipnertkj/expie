@@ -21,11 +21,11 @@ pub struct Known<'id> {
 
 /// An event signalling that a known value has been set.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct KnownEvent<'id> {
+pub(crate) struct KnownEvent<'id> {
     /// The node whose known value has been set.
-    node: NodeId<'id>,
+    pub(crate) node: NodeId<'id>,
     /// The slot of the [`Aabb`] that was affected.
-    slot: AabbSlot,
+    pub(crate) slot: AabbSlot,
 }
 
 /// Error that may occur when reassigning a known slot, if the new value is
@@ -36,13 +36,13 @@ struct KnownEvent<'id> {
 #[error("reassign to known slot `{slot}` of node `{node}` was not within tolerance")]
 pub struct KnownError<'id> {
     /// The node whose known slot is being reassigned.
-    node: NodeId<'id>,
+    pub node: NodeId<'id>,
     /// The slot to which the known value is being reassigned.
-    slot: AabbSlot,
+    pub slot: AabbSlot,
     /// The current known value.
-    has: Float,
+    pub has: Float,
     /// The new value that was attempted.
-    tried: Float,
+    pub tried: Float,
 }
 
 impl<'id> Known<'id> {
@@ -87,7 +87,11 @@ impl<'id> Known<'id> {
         }
     }
 
-    fn drain_events(&mut self) -> impl Iterator<Item = KnownEvent<'id>> {
+    /// Take all pending known events.
+    ///
+    /// Caller drains these and may enqueue more knowns (which push new events)
+    /// until a full pass produces an empty queue.
+    pub(crate) fn drain_events(&mut self) -> impl Iterator<Item = KnownEvent<'id>> {
         self.events.drain(..)
     }
 }

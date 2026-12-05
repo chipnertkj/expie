@@ -8,6 +8,7 @@ pub struct LocalSlot {
     identity: usize,
     /// Human-readable diagnostic hint.
     /// Excluded from [`PartialEq`], [`Hash`] and [`Ord`].
+    #[expect(dead_code, reason = "diagnostic hint")]
     hint: &'static str,
 }
 
