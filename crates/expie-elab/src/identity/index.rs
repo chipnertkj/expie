@@ -143,7 +143,9 @@ impl<'id, T> ScopedIndexVec<'id, T> {
 ///
 /// [invariant lifetime]: generativity::Guard
 /// [original entry]: ScopedIndexVec::push
-#[derive(derive_more::Debug, derive_more::Display, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(
+    Clone, Copy, derive_more::Debug, derive_more::Display, PartialEq, Eq, Hash, PartialOrd, Ord,
+)]
 #[display("index:{}", _0)]
 #[debug("{:?}", _0)]
 pub(in crate::identity) struct ErasedIndex(

@@ -130,7 +130,9 @@ impl<'id> Hierarchy<'id> {
 /// accurately represents the original node it referenced.
 ///
 /// [invariant lifetime]: generativity::Guard
-#[derive(derive_more::Debug, derive_more::Display, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(
+    Clone, Copy, derive_more::Debug, derive_more::Display, PartialEq, Eq, Hash, PartialOrd, Ord,
+)]
 #[display("id:{}", _0)]
 #[debug("{:?}", _0)]
 pub struct ErasedNodeId(ErasedIndex);
