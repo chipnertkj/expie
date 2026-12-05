@@ -5,7 +5,7 @@ use std::collections::{HashMap, VecDeque};
 use expie_elab::NodeId;
 use expie_solver::Tolerance;
 
-use crate::{AabbSlot, Float, geom::Aabb};
+use crate::{AabbSlot, Float, geom::Aabb, store::deps::KnownKey};
 
 /// Known coordinate propagation state.
 #[derive(Debug, Clone, Default)]
@@ -21,11 +21,20 @@ pub struct Known<'id> {
 
 /// An event signalling that a known value has been set.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct KnownEvent<'id> {
+pub(in crate::store) struct KnownEvent<'id> {
     /// The node whose known value has been set.
-    pub(crate) node: NodeId<'id>,
+    node: NodeId<'id>,
     /// The slot of the [`Aabb`] that was affected.
-    pub(crate) slot: AabbSlot,
+    slot: AabbSlot,
+}
+
+impl<'id> From<KnownEvent<'id>> for KnownKey<'id> {
+    fn from(event: KnownEvent<'id>) -> Self {
+        Self {
+            node: event.node,
+            slot: event.slot,
+        }
+    }
 }
 
 /// Error that may occur when reassigning a known slot, if the new value is
@@ -50,7 +59,7 @@ impl<'id> Known<'id> {
     ///
     /// [`Take`]: crate::ProtocolSlot::Take
     #[must_use = "getter"]
-    pub fn take_aabb(&self, node: NodeId<'id>) -> Aabb<Option<Float>> {
+    pub(in crate::store) fn take_aabb(&self, node: NodeId<'id>) -> Aabb<Option<Float>> {
         self.take_aabbs.get(&node).copied().unwrap_or_default()
     }
 
@@ -60,7 +69,7 @@ impl<'id> Known<'id> {
     ///
     /// # Errors
     /// - The new value is not within [`Tolerance`] of the current known value.
-    pub fn set_known_slot(
+    pub(in crate::store) fn set_known_slot(
         &mut self,
         tolerance: Tolerance<Float>,
         node: NodeId<'id>,
@@ -91,7 +100,7 @@ impl<'id> Known<'id> {
     ///
     /// Caller drains these and may enqueue more knowns (which push new events)
     /// until a full pass produces an empty queue.
-    pub(crate) fn drain_events(&mut self) -> impl Iterator<Item = KnownEvent<'id>> {
+    pub(in crate::store) fn drain_events(&mut self) -> impl Iterator<Item = KnownEvent<'id>> {
         self.events.drain(..)
     }
 }
