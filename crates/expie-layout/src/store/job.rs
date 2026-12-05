@@ -6,6 +6,39 @@ use expie_elab::NodeId;
 
 use crate::{AabbSlot, Float, LayoutStore, geom::Aabb, store::KnownKey};
 
+/// Stable identity for an enqueued [`LayoutJob`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub(in crate::store) struct JobId(pub(in crate::store) usize);
+
+/// A job that has been enqueued onto a [`JobQueue`].
+#[derive(Debug)]
+pub(in crate::store) struct QueuedJob<'id> {
+    /// The stable identity of the job.
+    id: JobId,
+    /// The job to poll.
+    job: Box<dyn LayoutJob<'id>>,
+}
+
+impl<'id> QueuedJob<'id> {
+    /// Create a new queued job.
+    #[must_use = "constructor"]
+    fn new<J: LayoutJob<'id> + 'id>(job: J, id: JobId) -> Self {
+        let job = Box::new(job);
+        Self { id, job }
+    }
+
+    /// Get the stable identity of the job.
+    #[must_use = "getter"]
+    pub(in crate::store) const fn id(&self) -> JobId {
+        self.id
+    }
+
+    /// Poll the job. Forwards to [`LayoutJob::poll`].
+    pub(in crate::store) fn poll(&mut self, cx: &mut JobCx<'id, '_>) -> Poll<()> {
+        self.job.poll(cx)
+    }
+}
+
 /// Deferred layout work that runs after elaboration and before residual solve.
 ///
 /// Terms enqueue jobs onto a [`JobQueue`]. The store polls each job with a
@@ -13,8 +46,9 @@ use crate::{AabbSlot, Float, LayoutStore, geom::Aabb, store::KnownKey};
 /// [`Poll::Pending`].
 ///
 /// A pending job should [`JobCx::watch_slot`] any missing coordinates it needs,
-/// so later known-propagating jobs can wake it once it is known.
-pub trait LayoutJob<'id>: Debug {
+/// so later known-propagation can wake the job once those coordinates are
+/// known.
+pub trait LayoutJob<'id>: Debug + 'id {
     /// Attempt to finish using the knowns currently available through `cx`.
     ///
     /// # Returns
@@ -33,25 +67,47 @@ pub trait LayoutJob<'id>: Debug {
 #[derive(Debug, Default)]
 pub(in crate::store) struct JobQueue<'id> {
     /// Contiguous job queue.
-    jobs: Vec<Box<dyn LayoutJob<'id>>>,
+    jobs: Vec<QueuedJob<'id>>,
+    /// Next job ID to assign.
+    next_id: JobId,
 }
 
 impl<'id> JobQueue<'id> {
+    /// Allocate a unique job ID.
+    #[must_use = "allocates an id and increments internal counter as side effect"]
+    const fn alloc_id(next_id: &mut JobId) -> JobId {
+        let JobId(raw_id) = *next_id;
+        *next_id = JobId(raw_id + 1);
+        JobId(raw_id)
+    }
+
     /// Push a job onto the queue.
-    pub(in crate::store) fn push(&mut self, job: Box<dyn LayoutJob<'id>>) {
+    pub(in crate::store) fn push<J: LayoutJob<'id>>(&mut self, job: J) {
+        let job = QueuedJob::new(job, Self::alloc_id(&mut self.next_id));
         self.jobs.push(job);
     }
 
     /// Extend the queue with a collection of jobs.
-    pub(in crate::store) fn extend(
+    pub(in crate::store) fn extend<J: LayoutJob<'id>>(
         &mut self,
-        jobs: impl IntoIterator<Item = Box<dyn LayoutJob<'id>>>,
+        jobs: impl IntoIterator<Item = J>,
+    ) {
+        let iter = jobs
+            .into_iter()
+            .map(|job| QueuedJob::new(job, Self::alloc_id(&mut self.next_id)));
+        self.jobs.extend(iter);
+    }
+
+    /// Extend the queue with a collection of jobs that were previously queued.
+    pub(in crate::store) fn extend_queued(
+        &mut self,
+        jobs: impl IntoIterator<Item = QueuedJob<'id>>,
     ) {
         self.jobs.extend(jobs);
     }
 
     /// Drain the queue, returning an iterator over the enqueued jobs.
-    pub(in crate::store) fn drain(&mut self) -> impl Iterator<Item = Box<dyn LayoutJob<'id>>> {
+    pub(in crate::store) fn drain(&mut self) -> impl Iterator<Item = QueuedJob<'id>> {
         self.jobs.drain(..)
     }
 }
@@ -60,8 +116,10 @@ impl<'id> JobQueue<'id> {
 ///
 /// Allows for querying and mutation of layout state while a deferred job is
 /// running.
-#[derive(Debug, derive_more::From)]
+#[derive(Debug)]
 pub struct JobCx<'id, 'store> {
+    /// The ID of the current job being polled.
+    current: JobId,
     /// Mutable layout state access.
     store: &'store mut LayoutStore<'id>,
 }
@@ -79,8 +137,20 @@ impl<'id> JobCx<'id, '_> {
     ///
     /// Jobs should call this if they return [`Poll::Pending`] for a missing
     /// coordinate.
-    pub fn watch_slot(&mut self, node: NodeId<'id>, slot: AabbSlot, listener: usize) {
+    pub fn watch_slot(&mut self, node: NodeId<'id>, slot: AabbSlot) {
         let key = KnownKey { node, slot };
-        self.store.deps.watch(key, listener);
+        self.store.deps.watch(key, self.current);
+    }
+}
+
+impl<'id> LayoutStore<'id> {
+    /// Create a new [`JobCx`] for a given job.
+    #[must_use = "constructor"]
+    pub(in crate::store) const fn job_cx<'store>(
+        &'store mut self,
+        current: JobId,
+    ) -> JobCx<'id, 'store> {
+        let store = self;
+        JobCx { current, store }
     }
 }

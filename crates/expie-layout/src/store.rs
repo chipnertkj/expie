@@ -125,17 +125,16 @@ impl<'id> LayoutStore<'id> {
     /// queue is stalled) or when the queue is empty.
     pub(crate) fn run_deferred(&mut self) {
         loop {
-            let jobs: Vec<_> = self.jobs.drain().collect();
+            let queue: Vec<_> = self.jobs.drain().collect();
             let mut delta = false;
             let mut pending = vec![];
-            let mut cx = JobCx::from(&mut *self);
-            for mut job in jobs {
-                match job.poll(&mut cx) {
+            for mut job in queue {
+                match job.poll(&mut self.job_cx(job.id())) {
                     Poll::Ready(()) => delta = true,
                     Poll::Pending => pending.push(job),
                 }
             }
-            self.jobs.extend(pending);
+            self.jobs.extend_queued(pending);
             if !delta {
                 break;
             }
@@ -171,9 +170,9 @@ pub trait LayoutPass<'id> {
         constraints: impl IntoIterator<Item = impl Into<Constraint<LayoutVar<'id>, Float>>>,
     );
     /// Push a deferred layout job onto the [`JobQueue`].
-    fn push_job(&mut self, job: impl Into<Box<dyn LayoutJob<'id>>>);
+    fn push_job<J: LayoutJob<'id>>(&mut self, job: J);
     /// Extend the [`JobQueue`] with a collection of deferred layout jobs.
-    fn extend_jobs(&mut self, jobs: impl IntoIterator<Item = impl Into<Box<dyn LayoutJob<'id>>>>);
+    fn extend_jobs<J: LayoutJob<'id>>(&mut self, jobs: impl IntoIterator<Item = J>);
 }
 
 impl<'id, H, D, E> LayoutPass<'id> for PassCx<'id, '_, '_, H, D, E>
@@ -197,13 +196,13 @@ where
         system.extend(constraints.into_iter().map(Into::into));
     }
 
-    fn push_job(&mut self, job: impl Into<Box<dyn LayoutJob<'id>>>) {
+    fn push_job<J: LayoutJob<'id>>(&mut self, job: J) {
         let layout = self.store_mut().as_mut();
-        layout.jobs.push(job.into());
+        layout.jobs.push(job);
     }
 
-    fn extend_jobs(&mut self, jobs: impl IntoIterator<Item = impl Into<Box<dyn LayoutJob<'id>>>>) {
+    fn extend_jobs<J: LayoutJob<'id>>(&mut self, jobs: impl IntoIterator<Item = J>) {
         let layout = self.store_mut().as_mut();
-        layout.jobs.extend(jobs.into_iter().map(Into::into));
+        layout.jobs.extend(jobs);
     }
 }
