@@ -3,8 +3,13 @@
 use std::{fmt::Debug, task::Poll};
 
 use expie_elab::NodeId;
+use expie_solver::Tolerance;
 
-use crate::{AabbSlot, Float, LayoutStore, geom::Aabb, store::KnownKey};
+use crate::{
+    AabbSlot, Float, LayoutStore,
+    geom::Aabb,
+    store::{KnownError, KnownKey},
+};
 
 /// Errors that can occur when running fixpoint on the [`JobQueue`].
 #[derive(Debug, Clone, Copy, thiserror::Error)]
@@ -132,6 +137,8 @@ pub struct JobCx<'id, 'store> {
     current: JobId,
     /// Mutable layout state access.
     store: &'store mut LayoutStore<'id>,
+    /// Floating-point tolerance for job computations.
+    tolerance: Tolerance<Float>,
 }
 
 impl<'id> JobCx<'id, '_> {
@@ -143,13 +150,28 @@ impl<'id> JobCx<'id, '_> {
         self.store.known.take_aabb(node)
     }
 
-    /// Wake `listener` when the known value for `node` and `slot` becomes set.
+    /// Wake current job when the known value for `node` and `slot` becomes set.
     ///
     /// Jobs should call this if they return [`Poll::Pending`] for a missing
     /// coordinate.
     pub fn watch_slot(&mut self, node: NodeId<'id>, slot: AabbSlot) {
         let key = KnownKey { node, slot };
         self.store.deps.watch(key, self.current);
+    }
+
+    /// Set a known take-axis value. Enqueues a known event on first bind.
+    ///
+    /// # Errors
+    /// - [`KnownError`] when the known value is already set.
+    pub fn set_known_slot(
+        &mut self,
+        node: NodeId<'id>,
+        slot: AabbSlot,
+        value: Float,
+    ) -> Result<bool, KnownError> {
+        self.store
+            .known
+            .set_known_slot(self.tolerance, node, slot, value)
     }
 }
 
@@ -159,8 +181,12 @@ impl<'id> LayoutStore<'id> {
     pub(in crate::store) const fn job_cx<'store>(
         &'store mut self,
         current: JobId,
+        tolerance: Tolerance<Float>,
     ) -> JobCx<'id, 'store> {
-        let store = self;
-        JobCx { current, store }
+        JobCx {
+            current,
+            store: self,
+            tolerance,
+        }
     }
 }

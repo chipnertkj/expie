@@ -145,7 +145,7 @@ impl<'id> LayoutStore<'id> {
             let mut job_progress = false;
             let mut pending = vec![];
             for mut job in queue {
-                match job.poll(&mut self.job_cx(job.id())) {
+                match job.poll(&mut self.job_cx(job.id(), tolerance)) {
                     Poll::Ready(()) => job_progress = true,
                     Poll::Pending => pending.push(job),
                 }
