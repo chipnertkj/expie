@@ -6,10 +6,9 @@ use expie_elab::{EffectDialect, Effects, ErasedNodeId, Hierarchy, Host, NodeId};
 use expie_solver::{Solution, System as _, Tolerance};
 
 use crate::{
-    Float, LayoutSlot, LayoutVar, ProtocolSlot,
+    LayoutSlot, LayoutStore, LayoutVar, ProtocolSlot,
     error::RunDeferredError,
-    geom::{Aabb, Layout},
-    store::LayoutStore,
+    primitive::{Aabb, Float, Layout},
 };
 
 /// Error that may occur when decoding a layout solution.

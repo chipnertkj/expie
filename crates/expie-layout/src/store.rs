@@ -7,7 +7,7 @@ use std::task::Poll;
 use expie_elab::{EffectDialect, Host, PassCx};
 use expie_solver::{Constraint, Tolerance};
 
-use crate::{Float, LayoutSlot, LayoutVar, ProtocolSlot};
+use crate::{LayoutSlot, LayoutVar, ProtocolSlot, primitive::Float};
 
 mod deps;
 mod job;

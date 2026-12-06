@@ -7,7 +7,14 @@ license.workspace = true
 [dependencies]
 expie-solver = { workspace = true }
 expie-elab = { workspace = true }
-derive_more = { workspace = true, features = ["from", "into"] }
+derive_more = { workspace = true, features = [
+    "from",
+    "into",
+    "display",
+    "unwrap",
+    "try_unwrap",
+    "is_variant",
+] }
 delegate-match = { workspace = true }
 thiserror = { workspace = true }
 

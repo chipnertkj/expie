@@ -1,6 +1,6 @@
 //! Built-in layout variable slot types.
 
-use crate::geom::{AaOffset, AaSize, Aabb};
+use crate::primitive::{AaOffset, AaSize, Aabb};
 
 /// A variable slot type for encoding the layout of primitive bounding box
 /// geometry.

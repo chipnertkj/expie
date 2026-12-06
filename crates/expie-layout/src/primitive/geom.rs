@@ -1,6 +1,8 @@
 //! Geometric primitives for reasoning about the layout of terms on a 2D plane.
 //!
-//! The primitives assume a Cartesian coordinate system.
+//! The primitives assume a [Cartesian coordinate system].
+//!
+//! [Cartesian coordinate system]: https://en.wikipedia.org/wiki/Cartesian_coordinate_system
 
 use std::collections::HashMap;
 
@@ -116,8 +118,24 @@ impl_primitive!(@into_iter [
     4
 ] for Aabb<T>);
 
-/// Represents a set of [`Aabb`]s, associated with [`NodeId`]s, laid out on a 2D
-/// plane.
+/// This data structure represents a set of [`Aabb`]s, associated with
+/// [`NodeId`]s.
+///
+/// Following the definition of `Aabb` and other geometric primitives defined in
+/// [this module], we assume that the bounding boxes are laid out in a
+/// [Cartesian coordinate system].
+///
+/// [this module]: self
+/// [Cartesian coordinate system]: https://en.wikipedia.org/wiki/Cartesian_coordinate_system
+///
+/// The *process* of layout itself comprises all of the calculations required to
+/// turn an abstract representation of [`Constraint`]s between nodes into one
+/// representable by this type.
+///
+/// In the context of [elaboration](expie_elab), layout work is done through
+/// *lowering* and *host finalization*.
+///
+/// [`Constraint`]: expie_solver::Constraint
 #[derive(Default, Debug, Clone, derive_more::From, derive_more::Into)]
 pub struct Layout<'id, T> {
     /// Inner mapping of [`NodeId`]s to [`Aabb`]s.

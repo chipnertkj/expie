@@ -5,7 +5,11 @@ use std::collections::{HashMap, VecDeque};
 use expie_elab::{ErasedNodeId, NodeId};
 use expie_solver::Tolerance;
 
-use crate::{AabbSlot, Float, geom::Aabb, store::deps::KnownKey};
+use crate::{
+    AabbSlot,
+    primitive::{Aabb, Float},
+    store::KnownKey,
+};
 
 /// Known coordinate propagation state.
 #[derive(Debug, Clone, Default)]

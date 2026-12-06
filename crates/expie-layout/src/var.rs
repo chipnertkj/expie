@@ -2,7 +2,7 @@
 
 use expie_elab::NodeId;
 
-use crate::geom::{AaOffset, AaSize, Aabb};
+use crate::primitive::{AaOffset, AaSize, Aabb};
 
 mod local;
 mod protocol;

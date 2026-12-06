@@ -6,8 +6,8 @@ use expie_elab::NodeId;
 use expie_solver::Tolerance;
 
 use crate::{
-    AabbSlot, Float, LayoutStore,
-    geom::Aabb,
+    AabbSlot, LayoutStore,
+    primitive::{Aabb, Float},
     store::{KnownError, KnownKey},
 };
 
