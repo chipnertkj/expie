@@ -42,26 +42,26 @@ impl<V: Real> Tolerance<V> {
     /// If `|residual - expected| <= self.residual`, then the equality holds
     /// within tolerance.
     #[must_use = "result of tolerance-aware comparison"]
-    pub fn check_residual_eq(&self, expected: V, residual: V) -> bool {
+    pub fn eq_residual(&self, expected: V, residual: V) -> bool {
         (residual - expected).abs() <= self.residual
     }
 
     /// If `|coeff - expected| <= self.coeff`, then the equality holds
     /// within tolerance.
     #[must_use = "result of tolerance-aware comparison"]
-    pub fn check_coeff_eq(&self, expected: V, coeff: V) -> bool {
+    pub fn eq_coeff(&self, expected: V, coeff: V) -> bool {
         (coeff - expected).abs() <= self.coeff
     }
 
     /// If `|residual| > self.residual`, then the residual is relevant.
     #[must_use = "result of tolerance-aware comparison"]
-    pub fn is_residual_relevant(&self, residual: V) -> bool {
+    pub fn relevant_residual(&self, residual: V) -> bool {
         residual.abs() > self.residual
     }
 
     /// If `|coeff| > self.coeff`, then the coefficient is relevant.
     #[must_use = "result of tolerance-aware comparison"]
-    pub fn is_coeff_relevant(&self, coeff: V) -> bool {
+    pub fn relevant_coeff(&self, coeff: V) -> bool {
         coeff.abs() > self.coeff
     }
 
@@ -69,7 +69,7 @@ impl<V: Real> Tolerance<V> {
     /// zero.
     #[must_use = "fn has no side effects"]
     pub fn residual_or_zero(&self, residual: V) -> V {
-        if self.is_residual_relevant(residual) {
+        if self.relevant_residual(residual) {
             residual
         } else {
             V::zero()
@@ -79,7 +79,7 @@ impl<V: Real> Tolerance<V> {
     /// If `coeff` is within tolerance, return `coeff`. Otherwise, return zero.
     #[must_use = "fn has no side effects"]
     pub fn coeff_or_zero(&self, coeff: V) -> V {
-        if self.is_coeff_relevant(coeff) {
+        if self.relevant_coeff(coeff) {
             coeff
         } else {
             V::zero()

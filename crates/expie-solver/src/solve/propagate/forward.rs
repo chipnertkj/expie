@@ -97,7 +97,7 @@ impl<'s, K, V> Propagation<'s, K, V> {
             |has| {
                 let has = *has;
                 self.tolerance
-                    .check_residual_eq(has, expected)
+                    .eq_residual(has, expected)
                     .then_some(false)
                     .ok_or(ForwardPropagateError::Inconsistent {
                         source: BindError {

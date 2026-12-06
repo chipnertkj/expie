@@ -59,7 +59,7 @@ impl<K, V> SeededLinearEq<K, V> {
             .into_iter()
             .filter_map(|(target, coeff)| {
                 tolerance
-                    .is_coeff_relevant(coeff)
+                    .relevant_coeff(coeff)
                     .then(|| LinearEqTerm { target, coeff })
             })
             .collect();
@@ -87,7 +87,7 @@ impl<K, V> SeededLinearEq<K, V> {
                 self.residual = self.residual - t.coeff * target_value;
                 false
             }
-            None => tolerance.is_coeff_relevant(t.coeff),
+            None => tolerance.relevant_coeff(t.coeff),
         });
     }
 }
@@ -117,7 +117,7 @@ impl<K, V> Propagation<'_, K, V> {
         match seeded.unknowns.as_slice() {
             // This equation is fully known, so the residual must be close to 0.
             // We check here using the residual after absorbing bound unknowns.
-            [] if self.tolerance.is_residual_relevant(seeded.residual) => {
+            [] if self.tolerance.relevant_residual(seeded.residual) => {
                 Err(LinearPropagateError::Unsatisfied {
                     eq_index,
                     residual: seeded.residual,

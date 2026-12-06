@@ -340,7 +340,7 @@ impl<K, V> SeededSystem<K, V> {
                 // Authorative values must match exactly.
                 SeedProvenance::Authorative if *value == has => Ok(()),
                 // Computed values are allowed to differ by residual error.
-                SeedProvenance::Computed if tolerance.check_residual_eq(*value, has) => Ok(()),
+                SeedProvenance::Computed if tolerance.eq_residual(*value, has) => Ok(()),
                 // Otherwise, the variable is already bound to a different
                 // value.
                 _ => Err(SeedError::AlreadyBound { source, eq_index }),

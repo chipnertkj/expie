@@ -211,7 +211,7 @@ mod tests {
     ) {
         let result = convert(input, metrics);
         assert!(
-            TOLERANCE.check_residual_eq(expected, result),
+            TOLERANCE.eq_residual(expected, result),
             "expected: {expected}, result: {result}"
         );
     }
@@ -262,7 +262,7 @@ mod tests {
         let a = length.to_layout(same_ppi).expect("pure").raw();
         let b = length.to_layout(scaled).expect("pure").raw();
         assert!(
-            TOLERANCE.check_residual_eq(a, b),
+            TOLERANCE.eq_residual(a, b),
             "ppi-only conversion must match across scene_scale. unscaled={a}, scaled={b}"
         );
     }

@@ -83,7 +83,7 @@ impl<'id> Known<'id> {
         let entry = self.take_aabbs.entry(node).or_default();
         let coord_slot = slot.coord_mut(entry);
         if let Some(coord) = coord_slot {
-            if tolerance.check_residual_eq(*coord, value) {
+            if tolerance.eq_residual(*coord, value) {
                 Ok(false)
             } else {
                 Err(KnownError {
