@@ -104,6 +104,7 @@ impl<'id> NodeLength<'id> {
 /// May be represented directly through various units, or indirectly, by
 /// referencing a layout node and its calculated properties.
 #[derive(
+    derive_more::From,
     derive_more::Display,
     derive_more::Unwrap,
     derive_more::TryUnwrap,
@@ -124,18 +125,22 @@ pub enum Length<'id> {
     /// References the node's horizontal position.
     /// See [`NodeLength`].
     #[display("{_0} nx")]
+    #[from(skip)]
     NodeHpos(NodeLength<'id>),
     /// References the node's vertical position.
     /// See [`NodeLength`].
     #[display("{_0} ny")]
+    #[from(skip)]
     NodeVpos(NodeLength<'id>),
     /// References the node's horizontal size.
     /// See [`NodeLength`].
     #[display("{_0} nw")]
+    #[from(skip)]
     NodeHsize(NodeLength<'id>),
     /// References the node's vertical size.
     /// See [`NodeLength`].
     #[display("{_0} nh")]
+    #[from(skip)]
     NodeVsize(NodeLength<'id>),
     /// Physical unit.
     /// See [`Millimeter`].
@@ -149,6 +154,12 @@ pub enum Length<'id> {
     /// Physical unit.
     /// See [`Point`].
     Point(Point),
+}
+
+impl<'id, V: Into<Value>> From<V> for Length<'id> {
+    fn from(value: V) -> Self {
+        value.into().su()
+    }
 }
 
 /// Error holding information about the dependency that must be resolved before
