@@ -34,6 +34,8 @@ pub enum Value {
 
 impl Value {
     /// Convert this [`Value`] to a [`Float`].
+    ///
+    /// This is either a lossless type unwrap or a lossy conversion.
     #[must_use = "result of a conversion"]
     pub const fn to_float(self) -> Float {
         match self {
@@ -43,6 +45,8 @@ impl Value {
     }
 
     /// Convert this [`Value`] to an [`Int`].
+    ///
+    /// This is either a lossless type unwrap or a lossy conversion.
     #[must_use = "result of a conversion"]
     pub const fn to_int(self) -> Int {
         match self {
@@ -51,7 +55,8 @@ impl Value {
         }
     }
 
-    /// Convert a [`Float`] to an [`Int`].
+    /// Convert a [`Float`] to an [`Int`] by rounding via
+    /// [`Float::round_ties_even`] and casting.
     #[allow(
         clippy::cast_possible_truncation,
         reason = "this explicit lossy conversion rounds first"
@@ -61,7 +66,7 @@ impl Value {
         v.round_ties_even() as Int
     }
 
-    /// Convert an [`Int`] to a [`Float`].
+    /// Convert an [`Int`] to a [`Float`] by casting.
     #[allow(
         clippy::cast_precision_loss,
         reason = "explicitly permits conversion from the integer domain into floating point coordinates"
