@@ -261,6 +261,15 @@ macro_rules! impl_tuple_term {
 
 for_each_tuple_12!(impl_tuple_term);
 
+/// Implement no-op [`Term`] for unit `()`.
+impl<'id, H, D, E> Term<'id, H, D, E> for ()
+where
+    H: Host,
+    D: EffectDialect,
+{
+    fn lower(self, _cx: &mut PassCx<'id, '_, '_, H, D, E>) {}
+}
+
 /// Implement sequence [`Term`] for [`Option`] of a term.
 impl<'id, H, D, E, T> Term<'id, H, D, E> for Option<T>
 where
