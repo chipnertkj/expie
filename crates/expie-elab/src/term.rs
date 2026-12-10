@@ -19,8 +19,6 @@
 //! on the other hand, strips away semantic details and translates them into
 //! instructions for the next step in the overall process.
 
-use std::convert::Infallible;
-
 use crate::{Host, PassCx, effect::EffectDialect, for_each_tuple_12};
 
 /// A term is a unit of data in an Abstract Syntax Tree (AST).
@@ -158,11 +156,11 @@ where
 /// object lifetime `'id`.
 pub type DynTerm<'id, H, D, E> = dyn ErasedTerm<'id, H, D, E> + 'id;
 
-/// Type alias for a [`DynTerm`] that produces no [effects] (`E = Infallible`)
-/// and does not support any [`EffectDialect`] (`D = Infallible`).
+/// Type alias for a [`DynTerm`] that produces no [effects] (`E = !`)
+/// and does not support any [`EffectDialect`] (`D = !`).
 ///
 /// [effects]: crate::effect
-pub type PureDynTerm<'id, H> = DynTerm<'id, H, Infallible, Infallible>;
+pub type PureDynTerm<'id, H> = DynTerm<'id, H, !, !>;
 
 /// Extension trait providing type erasure for [`Term`]s.
 pub trait TermErasure {

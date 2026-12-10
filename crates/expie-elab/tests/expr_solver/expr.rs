@@ -1,5 +1,3 @@
-use std::convert::Infallible;
-
 use expie_elab::{EffectDialect, Hierarchy, MarkerRef, NodeId};
 
 use crate::{
@@ -63,8 +61,8 @@ pub struct Expr<'id, D: EffectDialect, E> {
 }
 
 /// An [`Expr`] that has no effects and isn't compatible with an effect dialect
-/// (`D = Infallible`, `E = Infallible`).
-pub type PureExpr<'id> = Expr<'id, Infallible, Infallible>;
+/// (`D = !`, `E = !`).
+pub type PureExpr<'id> = Expr<'id, !, !>;
 
 impl<'id, D: EffectDialect, E> Expr<'id, D, E> {
     /// Evaluate the result value of the root expression.

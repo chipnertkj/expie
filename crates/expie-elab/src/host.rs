@@ -83,10 +83,10 @@ pub trait Host {
         E: 'id;
 }
 
-/// Panicking host implementation for `std::convert::Infallible`.
+/// Panicking host implementation for [`!`].
 ///
 /// This exists mostly to make doctests and examples easier to write.
-impl Host for std::convert::Infallible {
+impl Host for ! {
     type Store<'id> = Self;
     type Output<'id, D, E>
         = Self
@@ -95,7 +95,7 @@ impl Host for std::convert::Infallible {
         E: 'id;
 
     fn new_store<'id>(&self) -> Self::Store<'id> {
-        panic!("acquired reference to std::convert::Infallible")
+        panic!("acquired reference to never type")
     }
 
     fn finalize_pass<'id, D, E>(

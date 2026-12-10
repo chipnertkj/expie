@@ -2,7 +2,7 @@
 
 use std::assert_matches;
 
-use expie_elab::{Effects, trait_prelude::*};
+use expie_elab::{NoEffects, trait_prelude::*};
 use expie_layout::{
     LayoutHost,
     primitive::{AaOffset, AaSize, Aabb},
@@ -11,7 +11,7 @@ use expie_layout::{
 
 #[test]
 fn frame_absolute_size() {
-    LayoutHost::default().scope(|mut pass, mut effects: Effects<!, !>| {
+    LayoutHost::default().scope(|mut pass, mut effects: NoEffects| {
         pass.cx(&mut effects, |mut cx| frame(240., 120.).lower(&mut cx));
         let layout = pass.finalize(effects).expect("layout");
         let mut layout_iter = layout.iter().map(|(_, aabb)| *aabb);

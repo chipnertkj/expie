@@ -7,7 +7,7 @@ mod pass;
 mod term;
 
 pub use self::{
-    effect::{EffectDialect, Effects, MapEffect, TermEffectMapping},
+    effect::{EffectDialect, Effects, MapEffect, NoEffects, TermEffectMapping},
     host::Host,
     identity::{ErasedNodeId, Hierarchy, Marker, MarkerRef, NodeId},
     pass::{HostScope, Pass, PassCx},

@@ -20,8 +20,6 @@
 //!
 //! [`map_effect`]: EffectDialect::map_effect
 
-use std::convert::Infallible;
-
 use crate::{Host, PassCx, Term};
 
 /// An *effect dialect* defines how [effects](self) are bound to the
@@ -64,14 +62,14 @@ pub trait EffectDialect {
         F: Clone + Fn(Old) -> New;
 }
 
-/// Infallible [`EffectDialect`] implementation for [`Infallible`].
+/// Infallible [`EffectDialect`] implementation for [`!`].
 ///
 /// Since [`Binding`] is also infallible, no binding can ever be constructed
 /// under this dialect – effect type `E` is trivially redundant, while mapping
 /// operations are unreachable.
 ///
 /// [`Binding`]: EffectDialect::Binding
-impl EffectDialect for Infallible {
+impl EffectDialect for ! {
     type Binding<'id, E> = Self;
 
     fn map_effect<Old, New, F>(binding: Self::Binding<'_, Old>, _map: F) -> Self::Binding<'_, New>
@@ -99,6 +97,10 @@ pub struct Effects<'id, D: EffectDialect, E> {
     /// All effects pushed to this collection.
     entries: Vec<D::Binding<'id, E>>,
 }
+
+/// Type alias for [`Effects`] that has its effect type and dialect type set to
+/// [`!`].
+pub type NoEffects<'id> = Effects<'id, !, !>;
 
 impl<'id, D, E> std::fmt::Debug for Effects<'id, D, E>
 where
