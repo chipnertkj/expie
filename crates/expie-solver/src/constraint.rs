@@ -2,7 +2,7 @@
 //!
 //! [`System`]: crate::System
 
-use std::ops::Sub;
+use std::ops::{Mul, Neg, Sub};
 
 use num_traits::{One, Zero};
 
@@ -134,6 +134,45 @@ pub struct LinearEqTerm<K, V> {
     pub target: Var<K>,
     /// The coefficient, by which the `target` is multiplied.
     pub coeff: V,
+}
+
+/// Conversion from any key-type to a one-coefficient [`LinearEqTerm`].
+impl<K, V> From<K> for LinearEqTerm<K, V>
+where
+    V: One,
+{
+    fn from(target: K) -> Self {
+        Self::new(target)
+    }
+}
+
+/// Negation of a [`LinearEqTerm`] for readable equation terms.
+impl<K, V> Neg for LinearEqTerm<K, V>
+where
+    V: Neg<Output = V>,
+{
+    type Output = Self;
+    fn neg(self) -> Self::Output {
+        Self {
+            target: self.target,
+            coeff: -self.coeff,
+        }
+    }
+}
+
+/// RHS multiplication of [`LinearEqTerm`] by a value for readable equation
+/// terms.
+impl<K, V> Mul<V> for LinearEqTerm<K, V>
+where
+    V: Mul<Output = V>,
+{
+    type Output = Self;
+    fn mul(self, rhs: V) -> Self::Output {
+        Self {
+            target: self.target,
+            coeff: self.coeff * rhs,
+        }
+    }
 }
 
 impl<K, V> LinearEqTerm<K, V> {
