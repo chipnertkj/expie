@@ -156,7 +156,7 @@ pub enum Length<'id> {
     Point(Point),
 }
 
-impl<'id, V: Into<Value>> From<V> for Length<'id> {
+impl<V: Into<Value>> From<V> for Length<'_> {
     fn from(value: V) -> Self {
         value.into().su()
     }
@@ -164,9 +164,10 @@ impl<'id, V: Into<Value>> From<V> for Length<'id> {
 
 /// Error holding information about the dependency that must be resolved before
 /// this length can be computed.
+// TODO: this could be private with more encapsulated api
 #[derive(Debug, thiserror::Error)]
 #[error("length dependent on node {target}: {slot} x {coeff:.2}")]
-pub(crate) struct LengthPending<'id> {
+pub struct LengthPending<'id> {
     /// The node that this length is dependent on.
     pub target: NodeId<'id>,
     /// The AABB slot that this length constraint refers to.
@@ -177,8 +178,13 @@ pub(crate) struct LengthPending<'id> {
 
 impl<'id> Length<'id> {
     /// Convert this [`Length`] to a [`LayoutLength`].
+    ///
+    /// # Errors
+    /// - [`LengthPending`] if the length is dependent on a node and cannot be
+    ///   resolved just through scene metrics.
+    // TODO: this could be private with more encapsulated api
     #[must_use = "result of a conversion"]
-    pub(crate) fn to_layout(
+    pub const fn to_layout(
         self,
         metrics: SceneMetrics,
     ) -> Result<LayoutLength, LengthPending<'id>> {

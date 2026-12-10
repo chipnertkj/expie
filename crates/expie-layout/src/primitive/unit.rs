@@ -86,9 +86,9 @@ pub struct Pixel(/** Actual value. */ pub Int);
 impl Pixel {
     /// Convert a physical pixel length to [`LayoutLength`].
     #[must_use = "result of a conversion"]
-    pub fn to_layout(self) -> LayoutLength {
+    pub const fn to_layout(self) -> LayoutLength {
         let Self(px) = self;
-        let v: Value = px.into();
+        let v = Value::Int(px);
         LayoutLength(v.to_float())
     }
 }
@@ -117,7 +117,7 @@ pub struct SceneLength(/** Actual value. */ pub Float);
 impl SceneLength {
     /// Convert a scene length to [`LayoutLength`].
     #[must_use = "result of a conversion"]
-    pub fn to_layout(self, metrics: SceneMetrics) -> LayoutLength {
+    pub const fn to_layout(self, metrics: SceneMetrics) -> LayoutLength {
         let Self(su) = self;
         let SceneMetrics {
             scene_scale: SceneScale(scene_scale),
@@ -135,7 +135,7 @@ pub struct Inch(/** Actual value. */ pub Float);
 impl Inch {
     /// Convert a physical inch length to [`LayoutLength`].
     #[must_use = "result of a conversion"]
-    pub fn to_layout(self, metrics: SceneMetrics) -> LayoutLength {
+    pub const fn to_layout(self, metrics: SceneMetrics) -> LayoutLength {
         let Self(in_) = self;
         let SceneMetrics { ppi: Ppi(ppi), .. } = metrics;
         LayoutLength(in_ * ppi)
@@ -150,7 +150,7 @@ pub struct Millimeter(/** Actual value. */ pub Float);
 impl Millimeter {
     /// Convert a physical millimeter length to [`LayoutLength`].
     #[must_use = "result of a conversion"]
-    pub fn to_layout(self, metrics: SceneMetrics) -> LayoutLength {
+    pub const fn to_layout(self, metrics: SceneMetrics) -> LayoutLength {
         let Self(mm) = self;
         let SceneMetrics { ppi: Ppi(ppi), .. } = metrics;
         LayoutLength(mm * ppi / MM_PER_IN)
@@ -165,7 +165,7 @@ pub struct Centimeter(/** Actual value. */ pub Float);
 impl Centimeter {
     /// Convert a physical centimeter length to [`LayoutLength`].
     #[must_use = "result of a conversion"]
-    pub fn to_layout(self, metrics: SceneMetrics) -> LayoutLength {
+    pub const fn to_layout(self, metrics: SceneMetrics) -> LayoutLength {
         let Self(cm) = self;
         let SceneMetrics { ppi: Ppi(ppi), .. } = metrics;
         LayoutLength(cm * MM_PER_CM * ppi / MM_PER_IN)
@@ -180,7 +180,7 @@ pub struct Point(/** Actual value. */ pub Float);
 impl Point {
     /// Convert a physical point length to [`LayoutLength`].
     #[must_use = "result of a conversion"]
-    pub fn to_layout(self, metrics: SceneMetrics) -> LayoutLength {
+    pub const fn to_layout(self, metrics: SceneMetrics) -> LayoutLength {
         let Self(pt) = self;
         let SceneMetrics { ppi: Ppi(ppi), .. } = metrics;
         LayoutLength(pt * ppi / PT_PER_IN)
