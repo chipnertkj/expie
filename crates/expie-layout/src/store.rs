@@ -4,10 +4,13 @@
 
 use std::task::Poll;
 
-use expie_elab::{EffectDialect, Host, PassCx};
+use expie_elab::{EffectDialect, Host, NodeId, PassCx};
 use expie_solver::{Constraint, Tolerance};
 
-use crate::{LayoutSlot, LayoutVar, ProtocolSlot, primitive::Float};
+use crate::{
+    LayoutSlot, LayoutVar, ProtocolSlot,
+    primitive::{Float, LengthPending, SceneMetrics},
+};
 
 mod deps;
 mod job;
@@ -62,6 +65,10 @@ pub struct LayoutStore<'id> {
     deps: KnownDeps<'id>,
     /// Deferred layout jobs.
     jobs: JobQueue<'id>,
+    /// The currently used [`SceneMetrics`].
+    scene_metrics: SceneMetrics,
+    /// Size binds.
+    size_binds: Vec<SizeBind<'id>>,
 }
 
 impl<'id> LayoutStore<'id> {
@@ -71,6 +78,17 @@ impl<'id> LayoutStore<'id> {
     #[must_use = "getter"]
     pub fn system(&self) -> &[Constraint<LayoutVar<'id>, Float>] {
         &self.system
+    }
+
+    /// Seed take-origin coordinates of `nodes` to zero.
+    pub(crate) fn seed_take_origins_zero(&mut self, nodes: impl IntoIterator<Item = NodeId<'id>>) {
+        use expie_solver::{Seed, Var};
+        for node in nodes {
+            for var in LayoutVar::position_take(node) {
+                let seed = Seed::authorative(Var(var), 0.);
+                self.system.push(seed.into());
+            }
+        }
     }
 
     /// Drain known-axis events until the queue is quiet.
@@ -204,13 +222,17 @@ pub trait LayoutPass<'id> {
     fn push_job<J: LayoutJob<'id>>(&mut self, job: J);
     /// Extend the [`JobQueue`] with a collection of deferred layout jobs.
     fn extend_jobs<J: LayoutJob<'id>>(&mut self, jobs: impl IntoIterator<Item = J>);
+    /// Get a copy of the currently used [`SceneMetrics`].
+    fn scene_metrics(&self) -> SceneMetrics;
+    /// Push a size bind onto the [`LayoutStore`].
+    fn push_size_bind(&mut self, size_bind: SizeBind<'id>);
 }
 
 impl<'id, H, D, E> LayoutPass<'id> for PassCx<'id, '_, '_, H, D, E>
 where
     H: Host,
     D: EffectDialect,
-    for<'a> <H as Host>::Store<'id>: AsMut<&'a mut LayoutStore<'id>>,
+    <H as Host>::Store<'id>: AsMut<LayoutStore<'id>> + AsRef<LayoutStore<'id>>,
 {
     fn push_constraint(&mut self, constraint: impl Into<Constraint<LayoutVar<'id>, Float>>) {
         let layout = self.store_mut().as_mut();
@@ -236,4 +258,24 @@ where
         let layout = self.store_mut().as_mut();
         layout.jobs.extend(jobs);
     }
+
+    fn scene_metrics(&self) -> SceneMetrics {
+        self.store().as_ref().scene_metrics
+    }
+
+    fn push_size_bind(&mut self, size_bind: SizeBind<'id>) {
+        let layout = self.store_mut().as_mut();
+        layout.size_binds.push(size_bind);
+    }
+}
+
+/// Deferred binding of a layout variable to a node-relative [`Length`].
+///
+/// [`Length`]: crate::primitive::Length
+#[derive(Debug)]
+pub struct SizeBind<'id> {
+    /// Variable that receives the resolved length.
+    pub sink: LayoutVar<'id>,
+    /// Dependency that must become known before the sink can be seeded.
+    pub pending: LengthPending<'id>,
 }

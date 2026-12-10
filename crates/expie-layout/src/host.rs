@@ -42,7 +42,7 @@ pub enum LayoutError {
 /// not be included in the output [`Layout`].
 ///
 /// [`Layout`]: crate::geom::Layout
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Default)]
 pub struct LayoutHost {
     /// Floating-point tolerance for the solver used to compute the [`Layout`].
     ///
@@ -60,11 +60,12 @@ impl Host for LayoutHost {
 
     fn finalize_pass<'id, D: EffectDialect + 'id, E: 'id>(
         &self,
-        _hierarchy: Hierarchy<'id>,
+        hierarchy: Hierarchy<'id>,
         mut store: Self::Store<'id>,
         _effects: Effects<'id, D, E>,
     ) -> Self::Output<'id, D, E>
 where {
+        store.seed_take_origins_zero(hierarchy.roots());
         store.run_deferred(self.tolerance)?;
         let solution = store.system().solve(self.tolerance).expect("solved layout");
         decode_solution(solution)

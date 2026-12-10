@@ -7,7 +7,7 @@ mod unit;
 
 pub use self::{
     geom::{AaOffset, AaSize, Aabb, Layout},
-    length::{IntoLength, Length, NodeLength, Value},
+    length::{IntoLength, Length, LengthPending, NodeLength, Value},
     unit::{
         Centimeter, Inch, LayoutLength, Millimeter, Pixel, Point, Ppi, SceneLength, SceneMetrics,
         SceneScale,

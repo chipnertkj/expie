@@ -1,6 +1,7 @@
 #![doc = include_str!("../README.md")]
 
 pub mod primitive;
+pub mod term;
 
 mod host;
 mod store;
@@ -8,11 +9,14 @@ mod var;
 
 pub use self::{
     host::LayoutHost,
-    store::{JobCx, LayoutPass, LayoutStore},
+    store::{JobCx, LayoutPass, LayoutStore, SizeBind},
     var::{AabbSlot, LayoutSlot, LayoutVar, LocalSlot, ProtocolSlot},
 };
 
 /// Error types defined in this crate.
 pub mod error {
-    pub use crate::store::{JobError, KnownError, RunDeferredError};
+    pub use crate::{
+        host::{DecodeError, LayoutError},
+        store::{JobError, KnownError, RunDeferredError},
+    };
 }
