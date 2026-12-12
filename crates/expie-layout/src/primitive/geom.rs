@@ -71,6 +71,41 @@ macro_rules! impl_primitive {
             }
         }
     };
+    // Implement Add, Sub and Zero for the primitive.
+    (@math [$($field:ident),* $(,)?] for $ty:ident<$gen_ty:ident>) => {
+        impl<$gen_ty> num_traits::Zero for $ty<$gen_ty>
+        where
+            $ty<$gen_ty>: std::ops::Add<Self, Output = Self>,
+            $gen_ty: num_traits::Zero,
+        {
+            fn is_zero(&self) -> bool {
+                $(self.$field.is_zero() &&)* true
+            }
+            fn zero() -> Self {
+                Self { $($field: $gen_ty::zero(),)* }
+            }
+        }
+
+        impl<$gen_ty> std::ops::Add<Self> for $ty<$gen_ty>
+        where
+            $gen_ty: std::ops::Add<$gen_ty, Output = $gen_ty>,
+        {
+            type Output = Self;
+            fn add(self, other: Self) -> Self {
+                self.merge(other, |a, b| a + b)
+            }
+        }
+
+        impl<$gen_ty> std::ops::Sub<Self> for $ty<$gen_ty>
+        where
+            $gen_ty: std::ops::Sub<$gen_ty, Output = $gen_ty>,
+        {
+            type Output = Self;
+            fn sub(self, other: Self) -> Self {
+                self.merge(other, |a, b| a - b)
+            }
+        }
+    };
 }
 
 /// Axis-aligned offset primitive.
@@ -83,8 +118,18 @@ pub struct AaOffset<T> {
     pub vertical: T,
 }
 
+/// Build a [`AaOffset`].
+#[must_use = "constructor"]
+pub const fn aa_offset<T>(horizontal: T, vertical: T) -> AaOffset<T> {
+    AaOffset {
+        horizontal,
+        vertical,
+    }
+}
+
 impl_primitive!([horizontal, vertical] for AaOffset<T>);
 impl_primitive!(@into_iter [horizontal, vertical; 2] for AaOffset<T>);
+impl_primitive!(@math [horizontal, vertical] for AaOffset<T>);
 
 /// Axis-aligned size primitive.
 /// Represents an area relative to an arbitrary origin point.
@@ -96,8 +141,18 @@ pub struct AaSize<T> {
     pub vertical: T,
 }
 
+/// Build a [`AaSize`].
+#[must_use = "constructor"]
+pub const fn aa_size<T>(horizontal: T, vertical: T) -> AaSize<T> {
+    AaSize {
+        horizontal,
+        vertical,
+    }
+}
+
 impl_primitive!([horizontal, vertical] for AaSize<T>);
 impl_primitive!(@into_iter [horizontal, vertical; 2] for AaSize<T>);
+impl_primitive!(@math [horizontal, vertical] for AaSize<T>);
 
 /// Axis-aligned bounding box primitive.
 ///
@@ -109,6 +164,18 @@ pub struct Aabb<T> {
     pub origin: AaOffset<T>,
     /// Size of the bounding box, relative to its origin.
     pub size: AaSize<T>,
+}
+
+/// Build a [`Aabb`] from a given origin and size.
+#[must_use = "constructor"]
+pub const fn aabb_from_parts<T>(origin: AaOffset<T>, size: AaSize<T>) -> Aabb<T> {
+    Aabb { origin, size }
+}
+
+/// Build a [`Aabb`] from its raw components.
+#[must_use = "constructor"]
+pub const fn aabb<T>(hpos: T, vpos: T, hsize: T, vsize: T) -> Aabb<T> {
+    aabb_from_parts(aa_offset(hpos, vpos), aa_size(hsize, vsize))
 }
 
 impl_primitive!(@via [origin, size] for Aabb<T>);

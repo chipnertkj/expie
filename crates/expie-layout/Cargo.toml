@@ -17,6 +17,7 @@ derive_more = { workspace = true, features = [
 ] }
 delegate-match = { workspace = true }
 thiserror = { workspace = true }
+num-traits = { workspace = true }
 
 [lints]
 workspace = true
