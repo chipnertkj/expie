@@ -1,10 +1,10 @@
 //! Fixed-size layout container [`Term`].
 
-use expie_elab::{EffectDialect, Host, Marker, NodeId, PassCx, Term};
+use expie_elab::{EffectDialect, Hierarchy, Host, Marker, NodeId, PassCx, Term};
 use expie_solver::{LinearEq, LinearEqTerm, Seed, Var};
 
 use crate::{
-    LayoutPass, LayoutVar, LengthBind,
+    LayoutPass, LayoutStore, LayoutVar, LengthBind,
     primitive::{AaSize, Float, Length},
 };
 
@@ -56,7 +56,9 @@ pub fn frame<'id>(width: impl Into<Length<'id>>, height: impl Into<Length<'id>>)
 
 impl<'id, H, D, E, C> Term<'id, H, D, E> for Frame<'id, C>
 where
+    H: Host,
     for<'a, 'b> PassCx<'id, 'a, 'b, H, D, E>: LayoutPass<'id>,
+    <H as Host>::Store<'id>: AsMut<LayoutStore<'id>>,
     C: Term<'id, H, D, E>,
 {
     fn lower(mut self, cx: &mut PassCx<'id, '_, '_, H, D, E>)
@@ -68,6 +70,10 @@ where
             bind_size_take(cx, node, self.size);
             cx.extend_constraints(constrain_eq_aabb_give_take(node));
             self.child.lower(cx);
+            let (store, hierarchy, ..) = cx.split_borrow();
+            store
+                .as_mut()
+                .extend_constraints(constrain_eq_pin_children_to_give(hierarchy, node));
         });
     }
 }
@@ -107,15 +113,35 @@ fn bind_length<'id, 'a, 'b, H, D, E>(
     }
 }
 
-/// Create linear equality constraints that enforce the take-aabb equals the
+/// Equality constraints between pairs of [`LayoutVar`]s.
+fn constrain_eq<'id>(
+    pairs: impl IntoIterator<Item = (LayoutVar<'id>, LayoutVar<'id>)>,
+) -> impl Iterator<Item = LinearEq<LayoutVar<'id>, Float>> {
+    let pairs = pairs.into_iter();
+    pairs.map(|(lhs, rhs)| LinearEq::zero_with([lhs.into(), -LinearEqTerm::from(rhs)]))
+}
+
+/// Equality constraints which enforce that the take-aabb of a node equals its
 /// give-aabb.
 fn constrain_eq_aabb_give_take(
     node: NodeId<'_>,
 ) -> impl Iterator<Item = LinearEq<LayoutVar<'_>, Float>> {
-    LayoutVar::aabb_take(node)
+    let pairs = LayoutVar::aabb_take(node)
         .into_iter()
-        .zip(LayoutVar::aabb_give(node))
-        .map(|(take_var, give_var)| {
-            LinearEq::zero_with([take_var.into(), -LinearEqTerm::from(give_var)])
-        })
+        .zip(LayoutVar::aabb_give(node));
+    constrain_eq(pairs)
+}
+
+/// Equality constraints which enforce that the origin of a node's children
+/// equals the give-aabb position of the node.
+fn constrain_eq_pin_children_to_give<'id>(
+    hierarchy: &Hierarchy<'id>,
+    node: NodeId<'id>,
+) -> impl Iterator<Item = LinearEq<LayoutVar<'id>, Float>> {
+    hierarchy.children_of(node).flat_map(move |c| {
+        let pairs = LayoutVar::position_give(node)
+            .into_iter()
+            .zip(LayoutVar::position_take(c));
+        constrain_eq(pairs)
+    })
 }
