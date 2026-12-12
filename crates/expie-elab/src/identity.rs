@@ -89,15 +89,15 @@ impl<'id> Hierarchy<'id> {
     ///
     /// Returns [`None`] if the node is a *root node*.
     #[must_use = "returns parent node ID"]
-    pub fn parent_of(&self, node_id: NodeId<'id>) -> Option<NodeId<'id>> {
-        self.node(node_id).parent
+    pub fn parent_of(&self, node: NodeId<'id>) -> Option<NodeId<'id>> {
+        self.node(node).parent
     }
 
     /// Iterate the children of a [`Node`], in their allocation order.
     ///
     /// See [`Hierarchy::push_node`] for more information.
     #[must_use = "iterates over children"]
-    pub fn children_of(&self, node_id: NodeId<'id>) -> impl Iterator<Item = NodeId<'id>> + '_ {
-        self.node(node_id).children.iter().copied()
+    pub fn children_of(&self, node: NodeId<'id>) -> impl Iterator<Item = NodeId<'id>> + '_ {
+        self.node(node).children.iter().copied()
     }
 }

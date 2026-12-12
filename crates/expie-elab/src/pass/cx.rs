@@ -166,6 +166,12 @@ impl<'id, 'host, 'pass, H: Host, D: EffectDialect, E> PassCx<'id, 'host, 'pass, 
         self.pass.hierarchy.marked_node(marker_ref)
     }
 
+    /// Iterate the currently registered children of a node, in their allocation
+    /// order.
+    pub fn children_of(&self, node: NodeId<'id>) -> impl Iterator<Item = NodeId<'id>> + '_ {
+        self.pass.hierarchy.children_of(node)
+    }
+
     /// Get a direct reference to the [`Host::Store`] of the [`Pass`].
     #[must_use = "getter"]
     pub const fn store(&self) -> &H::Store<'id> {
