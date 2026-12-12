@@ -7,11 +7,12 @@ use std::hash::Hash;
 use num_traits::real::Real;
 
 use self::var_map::{TrackedVarMap, VarMap};
-use crate::{Constraint, System, Tolerance, Var, solve::seed::SeededSystem};
+use crate::{Constraint, System, Tolerance, Var};
 
 mod classify;
 mod propagate;
 mod seed;
+mod session;
 mod var_map;
 mod watch_map;
 
@@ -19,6 +20,7 @@ pub use self::{
     classify::{ClassifyError, Undetermined},
     propagate::{ForwardPropagateError, LinearPropagateError, PropagateError},
     seed::SeedError,
+    session::SolveSession,
     var_map::BindError,
 };
 
@@ -80,9 +82,9 @@ where
     type Constraint = C;
 
     fn solve(self, tolerance: Tolerance<V>) -> SolverOutput<K, V> {
-        let mut seeded = SeededSystem::seed(self, tolerance)?;
-        seeded.propagate(tolerance)?;
-        seeded.classify()?;
-        Ok(seeded.finish())
+        let mut session = SolveSession::new(self, tolerance)?;
+        session.propagate(tolerance)?;
+        session.classify()?;
+        Ok(session.finish())
     }
 }

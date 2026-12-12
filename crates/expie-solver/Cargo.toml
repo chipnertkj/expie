@@ -8,7 +8,7 @@ autobenches = false
 
 [dependencies]
 delegate-match = { workspace = true }
-derive_more = { workspace = true, features = ["display", "from"] }
+derive_more = { workspace = true, features = ["debug", "display", "from"] }
 num-traits = { workspace = true }
 thiserror = { workspace = true }
 

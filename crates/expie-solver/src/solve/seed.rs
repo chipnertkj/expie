@@ -79,6 +79,7 @@ type SeedResult<T, K, V> = Result<T, SeedError<K, V>>;
 /// constraints.
 ///
 /// [`propagate`]: crate::solve::propagate
+#[derive(derive_more::Debug)]
 pub(in crate::solve) struct SeededSystem<K, V> {
     /// Working set of variable to value mappings.
     ///
@@ -99,6 +100,12 @@ pub(in crate::solve) struct SeededSystem<K, V> {
     /// This list must only ever be pushed to.
     /// Removal / re-ordering would invalidate [`EqWatchIndex`]s.
     pub(in crate::solve) forward_eqs: Vec<SeededForwardEq<K, V>>,
+    /// Running constraint index for [`Self::push_seed`].
+    ///
+    /// After [`seed`](Self::seed), this is the number of constraints that were
+    /// seeded. [`Self::push_seed`] takes the current value as
+    /// [`SeedError::AlreadyBound::eq_index`] and increments afterward.
+    next_eq_index: usize,
 }
 
 /// A [`LinearEq`] that has been [seeded].
@@ -151,6 +158,7 @@ impl<K, V> SeededSystem<K, V> {
             linear_eqs: Vec::new(),
             forward_eqs: Vec::new(),
             watching: WatchMap::new(),
+            next_eq_index: 0,
         }
     }
 
@@ -269,7 +277,10 @@ impl<K, V> SeededSystem<K, V> {
             .into_iter()
             .map(AsRef::as_ref)
             .enumerate()
-            .try_for_each(|(i, c)| seeded.seed_constraint(c, i, &tolerance))?;
+            .try_for_each(|(i, c)| {
+                seeded.next_eq_index = i.saturating_add(1);
+                seeded.seed_constraint(c, i, &tolerance)
+            })?;
         Ok(seeded)
     }
 
@@ -311,7 +322,7 @@ impl<K, V> SeededSystem<K, V> {
     /// This function applies [`SeedProvenance`] rules to determine whether to
     /// allow the value to be bound to the variable, depending on tolerance and
     /// provenance kind.
-    fn seed_value(
+    pub(in crate::solve) fn seed_value(
         &mut self,
         seed: &Seed<K, V>,
         eq_index: usize,
@@ -346,6 +357,23 @@ impl<K, V> SeededSystem<K, V> {
                 _ => Err(SeedError::AlreadyBound { source, eq_index }),
             },
         }
+    }
+
+    /// Push an additional [`Seed`] after the initial [`seed`](Self::seed) pass.
+    ///
+    /// Assigns a fresh constraint index continuing from the initial system.
+    pub(in crate::solve) fn push_seed(
+        &mut self,
+        seed: &Seed<K, V>,
+        tolerance: &Tolerance<V>,
+    ) -> SeedResult<(), K, V>
+    where
+        K: Eq + Hash + Clone,
+        V: Real,
+    {
+        let eq_index = self.next_eq_index;
+        self.next_eq_index = eq_index.saturating_add(1);
+        self.seed_value(seed, eq_index, tolerance)
     }
 
     /// Seeds a [`LinearEq`] into the [`SeededSystem`].

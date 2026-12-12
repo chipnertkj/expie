@@ -10,7 +10,7 @@ pub use self::{
     constraint::{
         AbsDiff, Constraint, LinearEq, LinearEqTerm, Max, Min, Seed, SeedProvenance, VarDiff,
     },
-    solve::{Solution, SolverOutput, Undetermined},
+    solve::{Solution, SolveSession, SolverOutput, Undetermined},
     system::{System, Var},
     tolerance::Tolerance,
 };
