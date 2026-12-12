@@ -58,6 +58,7 @@ impl<'id, H, D, E, C> Term<'id, H, D, E> for Frame<'id, C>
 where
     H: Host,
     for<'a, 'b> PassCx<'id, 'a, 'b, H, D, E>: LayoutPass<'id>,
+    // Needed for split borrow.
     <H as Host>::Store<'id>: AsMut<LayoutStore<'id>>,
     C: Term<'id, H, D, E>,
 {
