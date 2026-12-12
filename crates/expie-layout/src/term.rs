@@ -4,5 +4,9 @@
 //! [`Term`]: expie_elab::Term
 
 mod frame;
+mod point;
 
-pub use self::frame::{Frame, frame};
+pub use self::{
+    frame::{Frame, frame},
+    point::{Point, point},
+};

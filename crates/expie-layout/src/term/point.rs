@@ -1,0 +1,41 @@
+//! Zero-sized layout primitive for positioning.
+
+use expie_elab::{EffectDialect, Host, Marker, PassCx, Term};
+
+use crate::{
+    LayoutPass, helpers,
+    primitive::{IntoLength, aa_size},
+};
+
+/// Zero-sized layout primitive for positioning.
+#[derive(Debug)]
+pub struct Point<'id> {
+    /// Identity marker for this occurrence.
+    ///
+    /// Mandatory as unmarked points don't provide anything meaningful.
+    pub marker: Marker<'id>,
+}
+
+/// Build a [`Point`].
+#[must_use = "constructor"]
+pub const fn point(marker: Marker<'_>) -> Point<'_> {
+    Point { marker }
+}
+
+impl<'id, H, D, E> Term<'id, H, D, E> for Point<'id>
+where
+    H: Host,
+    for<'a, 'b> PassCx<'id, 'a, 'b, H, D, E>: LayoutPass<'id>,
+{
+    fn lower(self, cx: &mut PassCx<'id, '_, '_, H, D, E>)
+    where
+        H: Host,
+        D: EffectDialect,
+    {
+        cx.register(Some(self.marker), |cx, node| {
+            let size = aa_size(0.px(), 0.px());
+            helpers::bind_size_take(cx, node, size);
+            cx.extend_constraints(helpers::constrain_eq_aabb_give_take(node));
+        });
+    }
+}
