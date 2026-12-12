@@ -4,8 +4,8 @@
 
 use std::task::Poll;
 
-use expie_elab::{EffectDialect, Host, NodeId, PassCx};
-use expie_solver::{Constraint, Tolerance};
+use expie_elab::{EffectDialect, Hierarchy, Host, NodeId, PassCx};
+use expie_solver::{Constraint, Seed, Tolerance, Var};
 
 use crate::{
     LayoutSlot, LayoutVar, ProtocolSlot,
@@ -33,6 +33,9 @@ pub enum RunDeferredError {
     /// Conflicting known take-axis fact.
     #[error("during known phase")]
     Known(#[from] KnownError),
+    /// Unable to resolve length binds.
+    #[error("unable to resolve length binds")]
+    ResolveLength(#[from] ResolveLengthError),
     /// Job phase error.
     #[error("during job fixpoint phase")]
     Job(#[from] JobError),
@@ -41,6 +44,19 @@ pub enum RunDeferredError {
     // owner node etc.
     #[error("job fixpoint stalled by pending jobs")]
     Stalled,
+}
+
+/// Error that may occur when resolving a [`LengthBind`] via
+/// [`LayoutStore::resolve_length_binds`].
+#[derive(Debug, Clone, Copy, thiserror::Error)]
+pub enum ResolveLengthError {
+    /// The node that the length bind is dependent on is unknown.
+    // TODO: very little info here
+    #[error("marker does not resolve to node")]
+    UnknownNode,
+    /// Seeding a sink conflicts with an existing known.
+    #[error("seeding sink conflicts with existing known")]
+    Known(#[from] KnownError),
 }
 
 /// Mutable state for the layout [`Pass`].
@@ -63,12 +79,12 @@ pub struct LayoutStore<'id> {
     known: Known<'id>,
     /// Dependency registry for known propagation.
     deps: KnownDeps<'id>,
-    /// Deferred layout jobs.
+    /// Deferred layout jobs to poll.
     jobs: JobQueue<'id>,
     /// The currently used [`SceneMetrics`].
     scene_metrics: SceneMetrics,
-    /// Size binds.
-    size_binds: Vec<SizeBind<'id>>,
+    /// Recorded length binds to resolve.
+    length_binds: Vec<LengthBind<'id>>,
 }
 
 impl<'id> LayoutStore<'id> {
@@ -82,7 +98,6 @@ impl<'id> LayoutStore<'id> {
 
     /// Seed take-origin coordinates of `nodes` to zero.
     pub(crate) fn seed_take_origins_zero(&mut self, nodes: impl IntoIterator<Item = NodeId<'id>>) {
-        use expie_solver::{Seed, Var};
         for node in nodes {
             for var in LayoutVar::position_take(node) {
                 let seed = Seed::authorative(Var(var), 0.);
@@ -91,26 +106,52 @@ impl<'id> LayoutStore<'id> {
         }
     }
 
-    /// Drain known-axis events until the queue is quiet.
+    /// Drain [`KnownEvent`]s until the queue is quiet.
+    ///
+    /// [`KnownEvent`]: self::Known::drain_events
     ///
     /// # Returns
-    /// - `true` if at least one event was drained.
-    /// - `false` if there were no known events to drain.
-    pub(crate) fn propagate_known(&mut self) -> bool {
-        let mut progress = false;
+    /// - `true` if any known event was drained or any length bind was applied.
+    /// - `false` if the known event queue was empty and no length binds could
+    ///   be resolved.
+    ///
+    /// # Errors
+    /// - From [`Self::resolve_length_binds`].
+    pub(crate) fn propagate_known(
+        &mut self,
+        hierarchy: &Hierarchy<'id>,
+        tolerance: Tolerance<Float>,
+    ) -> Result<bool, ResolveLengthError> {
+        // Track overall delta.
+        let mut progressed = false;
+        // Fixpoint propagation loop.
         loop {
+            // Track iteration delta.
             let mut delta = false;
             for event in self.known.drain_events() {
-                delta = true;
-                progress = true;
+                // Any received event counts as iteration progress.
                 let key = KnownKey::from(event);
-                for _listener in self.deps.listeners(key) {}
+                delta = true;
+                for _listener in self.deps.listeners(key) {
+                    // TODO: wake JobIds in deps.listeners(key) once the job
+                    // queue tracks ready vs sleeping.
+                    // Until then run_deferred polls all jobs.
+                }
             }
-            if !delta {
+            // If we can resolve binds from knowns, count as iteration progress.
+            if self.resolve_length_binds(hierarchy, tolerance)? {
+                delta = true;
+            }
+            // If delta is true, we made progress during fixpoint run.
+            if delta {
+                progressed = true;
+            } else {
+                // No progress means we've reached a fixpoint.
                 break;
             }
         }
-        progress
+        // Return if any change occured whatsoever.
+        Ok(progressed)
     }
 
     /// Copy concrete [`Seed`] values for [`ProtocolSlot::Take`] coords into the
@@ -154,17 +195,25 @@ impl<'id> LayoutStore<'id> {
     /// - [`Poll::Ready`] jobs are consumed.
     ///
     /// # Errors
-    /// - [`KnownError`] when bootstrap seeds disagree on the same take slot.
-    /// - [`JobError::Stalled`] when pending jobs remain but nothing progressed.
+    /// - [`RunDeferredError::Known`] when bootstrap seeds disagree on the same
+    ///   take slot.
+    /// - [`RunDeferredError::ResolveLength`]:
+    ///     - [`ResolveLengthError::UnknownNode`] when a bind's marker has no
+    ///       marked node.
+    ///     - [`ResolveLengthError::Known`] when a resolved take sink conflicts
+    ///       with an existing known.
+    /// - [`RunDeferredError::Stalled`] when pending jobs remain but nothing
+    ///   progressed.
     pub(crate) fn run_deferred(
         &mut self,
+        hierarchy: &Hierarchy<'id>,
         tolerance: Tolerance<Float>,
     ) -> Result<(), RunDeferredError> {
         Self::bootstrap_knowns_from_seeds(&self.system, &mut self.known, tolerance)?;
         loop {
-            let known_progress = self.propagate_known();
+            let known_progress = self.propagate_known(hierarchy, tolerance)?;
             let queue: Vec<_> = self.jobs.drain().collect();
-
+            // Poll jobs while tracking delta.
             let mut job_progress = false;
             let mut pending = vec![];
             for mut job in queue {
@@ -173,21 +222,79 @@ impl<'id> LayoutStore<'id> {
                     Poll::Pending => pending.push(job),
                 }
             }
-
+            // If no jobs left, propagate further any knowns that may have been
+            // resolved by jobs.
             if pending.is_empty() {
-                // No jobs left, finish with any knowns that jobs may have
-                // resolved.
-                while self.propagate_known() {}
+                while self.propagate_known(hierarchy, tolerance)? {}
                 return Ok(());
             }
-
+            // Add back any remaining jobs onto the queue.
             self.jobs.extend_queued(pending);
-
+            // Stall if no delta. Pending jobs remain but nothing moved!
             if !(known_progress || job_progress) {
-                // Stall. Pending jobs remain but nothing moved.
                 return Err(RunDeferredError::Stalled);
             }
         }
+    }
+
+    /// Apply [`LengthBind`]s where we already know the pending take-aabb
+    /// coordinate.
+    ///
+    /// For each length bind:
+    /// 1. Read pending target -> slot from the known take-aabb table.
+    /// 2. If the coordinate exists, seed the sink with the computed value.
+    /// 3. If sink is a take slot, record known length fact in known table.
+    ///
+    /// Unresolved binds are skipped.
+    /// Resolved entries are removed from [`Self::length_binds`].
+    ///
+    /// # Returns
+    /// - `true` if at least one bind was resolved.
+    /// - `false` if all binds were skipped.
+    ///
+    /// # Errors
+    /// - [`ResolveLengthError::UnknownNode`] when a marker has no marked node.
+    /// - [`ResolveLengthError::Known`] when seeding a take `sink` conflicts
+    ///   with an existing known.
+    fn resolve_length_binds(
+        &mut self,
+        hierarchy: &Hierarchy<'id>,
+        tolerance: Tolerance<Float>,
+    ) -> Result<bool, ResolveLengthError> {
+        let mut progress = false;
+        // Incremented only when impossible to resolve.
+        let mut skipped = 0;
+        // Iterate until we skip all unresolvable.
+        while skipped < self.length_binds.len() {
+            // This is the next unskipped bind.
+            let LengthBind { sink, pending } = &self.length_binds[skipped];
+            let Some(target) = hierarchy.marked_node(pending.target) else {
+                return Err(ResolveLengthError::UnknownNode);
+            };
+            let aabb = self.known.take_aabb(target);
+            // Get known value or skip if not known.
+            let Some(known) = *pending.slot.coord_ref(&aabb) else {
+                skipped += 1;
+                continue; // Not known.
+            };
+            // Compute the seed value using the known coordinate.
+            let value = known * pending.coeff;
+            // Push a new seed to the system.
+            let seed = Seed::authorative(Var(*sink), value);
+            self.system.push(seed.into());
+            // Update known slot based on successful length bind resolve.
+            if let LayoutSlot::Protocol(ProtocolSlot::Take(slot)) = sink.slot {
+                self.known
+                    .set_known_slot(tolerance, sink.node, slot, value)?;
+            }
+            // Delete index `skipped` by moving the last element into `skipped`.
+            // Then shrinks length by 1. As such, must not increment `skipped`
+            // here! We can do this (getting O(1) for remove) since bind order
+            // is irrelevant.
+            self.length_binds.swap_remove(skipped);
+            progress = true;
+        }
+        Ok(progress)
     }
 }
 
@@ -224,8 +331,8 @@ pub trait LayoutPass<'id> {
     fn extend_jobs<J: LayoutJob<'id>>(&mut self, jobs: impl IntoIterator<Item = J>);
     /// Get a copy of the currently used [`SceneMetrics`].
     fn scene_metrics(&self) -> SceneMetrics;
-    /// Push a size bind onto the [`LayoutStore`].
-    fn push_size_bind(&mut self, size_bind: SizeBind<'id>);
+    /// Push a [`LengthBind`] onto the [`LayoutStore`].
+    fn push_length_bind(&mut self, length_bind: LengthBind<'id>);
 }
 
 impl<'id, H, D, E> LayoutPass<'id> for PassCx<'id, '_, '_, H, D, E>
@@ -263,9 +370,9 @@ where
         self.store().as_ref().scene_metrics
     }
 
-    fn push_size_bind(&mut self, size_bind: SizeBind<'id>) {
+    fn push_length_bind(&mut self, length_bind: LengthBind<'id>) {
         let layout = self.store_mut().as_mut();
-        layout.size_binds.push(size_bind);
+        layout.length_binds.push(length_bind);
     }
 }
 
@@ -273,7 +380,7 @@ where
 ///
 /// [`Length`]: crate::primitive::Length
 #[derive(Debug)]
-pub struct SizeBind<'id> {
+pub struct LengthBind<'id> {
     /// Variable that receives the resolved length.
     pub sink: LayoutVar<'id>,
     /// Dependency that must become known before the sink can be seeded.

@@ -66,7 +66,7 @@ impl Host for LayoutHost {
     ) -> Self::Output<'id, D, E>
 where {
         store.seed_take_origins_zero(hierarchy.roots());
-        store.run_deferred(self.tolerance)?;
+        store.run_deferred(&hierarchy, self.tolerance)?;
         let solution = store.system().solve(self.tolerance).expect("solved layout");
         decode_solution(solution)
             .into_iter()

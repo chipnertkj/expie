@@ -1,6 +1,6 @@
 //! Constraint-friendly [`Length`] type.
 
-use expie_elab::NodeId;
+use expie_elab::MarkerRef;
 
 use crate::{
     AabbSlot,
@@ -86,14 +86,15 @@ pub struct NodeLength<'a> {
     /// The coefficient of the length taken from the node.
     pub coeff: Float,
     /// The target node.
-    pub target: NodeId<'a>,
+    pub target: MarkerRef<'a>,
 }
 
 impl<'id> NodeLength<'id> {
     /// Create a new [`NodeLength`] with the given coefficient and target node.
     #[must_use = "constructor"]
-    pub fn new(coeff: impl Into<Value>, target: NodeId<'id>) -> Self {
+    pub fn new(coeff: impl Into<Value>, target: impl Into<MarkerRef<'id>>) -> Self {
         let coeff = coeff.into().to_float();
+        let target = target.into();
         Self { coeff, target }
     }
 }
@@ -169,7 +170,7 @@ impl<V: Into<Value>> From<V> for Length<'_> {
 #[error("length dependent on node {target}: {slot} x {coeff:.2}")]
 pub struct LengthPending<'id> {
     /// The node that this length is dependent on.
-    pub target: NodeId<'id>,
+    pub target: MarkerRef<'id>,
     /// The AABB slot that this length constraint refers to.
     pub slot: AabbSlot,
     /// The coefficient of the length taken from the node.
@@ -210,13 +211,13 @@ pub trait IntoLength<'id>: Sized {
     /// Convert to [`Length::Pixel`].
     fn px(self) -> Length<'id>;
     /// Convert to [`Length::NodeHpos`].
-    fn nx(self, target: NodeId<'id>) -> Length<'id>;
+    fn nx(self, target: impl Into<MarkerRef<'id>>) -> Length<'id>;
     /// Convert to [`Length::NodeVpos`].
-    fn ny(self, target: NodeId<'id>) -> Length<'id>;
+    fn ny(self, target: impl Into<MarkerRef<'id>>) -> Length<'id>;
     /// Convert to [`Length::NodeHsize`].
-    fn nw(self, target: NodeId<'id>) -> Length<'id>;
+    fn nw(self, target: impl Into<MarkerRef<'id>>) -> Length<'id>;
     /// Convert to [`Length::NodeVsize`].
-    fn nh(self, target: NodeId<'id>) -> Length<'id>;
+    fn nh(self, target: impl Into<MarkerRef<'id>>) -> Length<'id>;
     /// Convert to [`Length::Millimeter`].
     fn mm(self) -> Length<'id>;
     /// Convert to [`Length::Centimeter`].
@@ -236,19 +237,19 @@ impl<'id, T: Into<Value>> IntoLength<'id> for T {
         Length::Pixel(Pixel(self.into().to_int()))
     }
 
-    fn nx(self, target: NodeId<'id>) -> Length<'id> {
+    fn nx(self, target: impl Into<MarkerRef<'id>>) -> Length<'id> {
         Length::NodeHpos(NodeLength::new(self, target))
     }
 
-    fn ny(self, target: NodeId<'id>) -> Length<'id> {
+    fn ny(self, target: impl Into<MarkerRef<'id>>) -> Length<'id> {
         Length::NodeVpos(NodeLength::new(self, target))
     }
 
-    fn nw(self, target: NodeId<'id>) -> Length<'id> {
+    fn nw(self, target: impl Into<MarkerRef<'id>>) -> Length<'id> {
         Length::NodeHsize(NodeLength::new(self, target))
     }
 
-    fn nh(self, target: NodeId<'id>) -> Length<'id> {
+    fn nh(self, target: impl Into<MarkerRef<'id>>) -> Length<'id> {
         Length::NodeVsize(NodeLength::new(self, target))
     }
 

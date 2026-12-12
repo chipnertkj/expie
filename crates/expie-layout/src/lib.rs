@@ -9,7 +9,7 @@ mod var;
 
 pub use self::{
     host::LayoutHost,
-    store::{JobCx, LayoutPass, LayoutStore, SizeBind},
+    store::{JobCx, LayoutPass, LayoutStore, LengthBind},
     var::{AabbSlot, LayoutSlot, LayoutVar, LocalSlot, ProtocolSlot},
 };
 
@@ -17,6 +17,6 @@ pub use self::{
 pub mod error {
     pub use crate::{
         host::{DecodeError, LayoutError},
-        store::{JobError, KnownError, RunDeferredError},
+        store::{JobError, KnownError, ResolveLengthError, RunDeferredError},
     };
 }

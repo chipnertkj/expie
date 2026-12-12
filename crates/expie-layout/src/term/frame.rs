@@ -4,7 +4,7 @@ use expie_elab::{EffectDialect, Host, Marker, NodeId, PassCx, Term};
 use expie_solver::{LinearEq, LinearEqTerm, Seed, Var};
 
 use crate::{
-    LayoutPass, LayoutVar, SizeBind,
+    LayoutPass, LayoutVar, LengthBind,
     primitive::{AaSize, Float, Length},
 };
 
@@ -65,15 +65,15 @@ where
         D: EffectDialect,
     {
         cx.register(self.marker.take(), |cx, node| {
-            emit_size_take(cx, node, self.size);
-            cx.extend_constraints(equal_aabb_give_take(node));
+            bind_size_take(cx, node, self.size);
+            cx.extend_constraints(constrain_eq_aabb_give_take(node));
             self.child.lower(cx);
         });
     }
 }
 
-/// Emit length constraints for the take-aabb size of the given node.
-fn emit_size_take<'id, 'a, 'b, H, D, E>(
+/// Bind lengths for the take-aabb size of the given node.
+fn bind_size_take<'id, 'a, 'b, H, D, E>(
     cx: &mut PassCx<'id, 'a, 'b, H, D, E>,
     node: NodeId<'id>,
     size: AaSize<Length<'id>>,
@@ -85,13 +85,13 @@ fn emit_size_take<'id, 'a, 'b, H, D, E>(
     size.into_iter()
         .zip(LayoutVar::size_take(node))
         .for_each(|(length, sink)| {
-            size_bind_length(cx, length, sink);
+            bind_length(cx, length, sink);
         });
 }
 
 /// Bind a [`Length`] dependency to a [`LayoutVar`], if the [`Length`] is
 /// dependent on another node, or seed it directly if it can be derived.
-fn size_bind_length<'id, 'a, 'b, H, D, E>(
+fn bind_length<'id, 'a, 'b, H, D, E>(
     cx: &mut PassCx<'id, 'a, 'b, H, D, E>,
     length: Length<'id>,
     sink: LayoutVar<'id>,
@@ -103,13 +103,15 @@ fn size_bind_length<'id, 'a, 'b, H, D, E>(
     let result = length.to_layout(cx.scene_metrics());
     match result {
         Ok(length) => cx.push_constraint(Seed::authorative(Var(sink), length.raw())),
-        Err(pending) => cx.push_size_bind(SizeBind { sink, pending }),
+        Err(pending) => cx.push_length_bind(LengthBind { sink, pending }),
     }
 }
 
 /// Create linear equality constraints that enforce the take-aabb equals the
 /// give-aabb.
-fn equal_aabb_give_take(node: NodeId<'_>) -> impl Iterator<Item = LinearEq<LayoutVar<'_>, Float>> {
+fn constrain_eq_aabb_give_take(
+    node: NodeId<'_>,
+) -> impl Iterator<Item = LinearEq<LayoutVar<'_>, Float>> {
     LayoutVar::aabb_take(node)
         .into_iter()
         .zip(LayoutVar::aabb_give(node))
