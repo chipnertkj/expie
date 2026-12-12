@@ -11,7 +11,7 @@ use num_traits::real::Real;
 use crate::{
     Tolerance,
     solve::{
-        TrackedVarMap, VarMap,
+        TrackedVarMap,
         seed::{SeededForwardEq, SeededLinearEq, SeededSystem},
         watch_map::{EqWatchIndex, WatchMap},
     },
@@ -38,7 +38,7 @@ pub enum PropagateError<K, V> {
 /// [`propagate`]: SeededSystem::propagate
 pub(in crate::solve) struct Propagation<'s, K, V> {
     /// Working set of variable to value mappings with change tracking.
-    tracked_map: TrackedVarMap<&'s mut VarMap<K, V>, K, V>,
+    tracked_map: TrackedVarMap<'s, K, V>,
     /// Map of variables to the equations that depend on them.
     /// These lists filter work only to changes triggered by associated variable
     /// binds.
@@ -62,13 +62,21 @@ impl<K, V> SeededSystem<K, V> {
         K: Eq + Hash + Clone,
         V: Real,
     {
+        let Self {
+            var_map,
+            bind_log,
+            watching,
+            linear_eqs,
+            forward_eqs,
+            ..
+        } = self;
         Propagation {
-            tracked_map: self.var_map.track(),
-            watching: &self.watching,
+            tracked_map: var_map.track(bind_log),
+            watching,
             tolerance,
             bound_by: HashMap::new(),
         }
-        .run_to_fixpoint(&mut self.linear_eqs, &self.forward_eqs)
+        .run_to_fixpoint(linear_eqs, forward_eqs)
     }
 
     /// Converts a [`EqWatchIndex`] to the absolute index of the corresponding
@@ -167,16 +175,17 @@ impl<'s, K, V> Propagation<'s, K, V> {
     where
         K: Eq + Hash,
     {
-        for key in self.tracked_map.consume_delta() {
-            let binder = self.bound_by.remove(&key);
+        for key in self.tracked_map.log().pending_wake() {
+            let binder = self.bound_by.remove(key);
             work.extend(
                 self.watching
-                    .watches(&key)
+                    .watches(key)
                     .iter()
                     .copied()
                     .filter(|w| Some(*w) != binder),
             );
         }
+        self.tracked_map.log().advance_wake();
         self.bound_by.clear();
     }
 }

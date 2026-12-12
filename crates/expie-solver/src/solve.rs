@@ -9,6 +9,7 @@ use num_traits::real::Real;
 use self::var_map::{TrackedVarMap, VarMap};
 use crate::{Constraint, System, Tolerance, Var};
 
+mod bind_log;
 mod classify;
 mod propagate;
 mod seed;

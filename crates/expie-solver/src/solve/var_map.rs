@@ -2,7 +2,7 @@
 
 use std::{collections::HashMap, hash::Hash, marker::PhantomData};
 
-use crate::Var;
+use crate::{Var, solve::bind_log::BindLog};
 
 /// An error indicating that a variable is already bound to a different value.
 #[derive(thiserror::Error, Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,13 +56,12 @@ impl<K, V> Default for VarMap<K, V> {
 }
 
 impl<K, V> VarMap<K, V> {
-    /// Wraps `Self` in a [`TrackedVarMap`] that tracks variables assigned by
-    /// [`Self::bind`] calls.
+    /// Wraps `Self` in a [`TrackedVarMap`] that records binds into `log`.
     #[must_use = "constructor"]
-    pub const fn track(&mut self) -> TrackedVarMap<&mut Self, K, V> {
+    pub const fn track<'a>(&'a mut self, log: &'a mut BindLog<K>) -> TrackedVarMap<'a, K, V> {
         TrackedVarMap {
             inner: self,
-            delta: Vec::new(),
+            log,
             _marker: PhantomData,
         }
     }
@@ -124,70 +123,45 @@ impl<K, V> IntoIterator for VarMap<K, V> {
     }
 }
 
-/// A wrapper type that tracks changes to a [`VarMap`].
-///
-/// [`VarMap`]: crate::solve::VarMap
-pub(in crate::solve) struct TrackedVarMap<M, K, V> {
+/// A wrapper type that records [`VarMap`] binds into a shared [`BindLog`].
+pub(in crate::solve) struct TrackedVarMap<'a, K, V> {
     /// The underlying [`VarMap`].
-    inner: M,
-    /// A list of variables that have been bound since the last consumption.
-    delta: Vec<K>,
+    inner: &'a mut VarMap<K, V>,
+    /// Shared bind log for wake work and harvest.
+    log: &'a mut BindLog<K>,
     /// Needed for [`AsMut<VarMap<K, V>>`] impl.
     _marker: PhantomData<V>,
 }
 
-impl<M, K, V> AsRef<VarMap<K, V>> for TrackedVarMap<M, K, V>
-where
-    M: AsRef<VarMap<K, V>>,
-{
+impl<K, V> AsRef<VarMap<K, V>> for TrackedVarMap<'_, K, V> {
     fn as_ref(&self) -> &VarMap<K, V> {
-        self.inner.as_ref()
+        self.inner
     }
 }
 
-impl<K, V> TrackedVarMap<VarMap<K, V>, K, V> {
-    /// Creates a new [`TrackedVarMap`] from an empty [`VarMap`].
-    #[must_use = "constructor"]
-    pub(in crate::solve) fn new() -> Self {
-        Self {
-            inner: VarMap::new(),
-            delta: Vec::new(),
-            _marker: PhantomData,
-        }
+impl<K, V> AsMut<VarMap<K, V>> for TrackedVarMap<'_, K, V> {
+    fn as_mut(&mut self) -> &mut VarMap<K, V> {
+        self.inner
     }
 }
 
-impl<K, V> Default for TrackedVarMap<VarMap<K, V>, K, V> {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl<M: AsMut<VarMap<K, V>>, K, V> From<M> for TrackedVarMap<M, K, V> {
-    fn from(inner: M) -> Self {
-        Self {
-            inner,
-            delta: Vec::new(),
-            _marker: PhantomData,
-        }
-    }
-}
-
-impl<M, K, V> TrackedVarMap<M, K, V> {
+impl<K, V> TrackedVarMap<'_, K, V> {
     /// Returns the value assigned to a given variable.
     #[must_use = "getter"]
-    pub fn get<'a>(&'a self, var: &'_ Var<K>) -> Option<&'a V>
+    pub fn get<'b>(&'b self, var: &'_ Var<K>) -> Option<&'b V>
     where
-        M: AsRef<VarMap<K, V>>,
         K: Eq + Hash,
     {
-        self.inner.as_ref().get(var)
+        self.inner.get(var)
     }
 
-    /// Binds a value to a variable.
-    ///
-    /// This is equivalent to [`VarMap::bind`], but additionally adds the
-    /// variable to [`Self::delta`].
+    /// Shared bind log.
+    #[must_use = "getter"]
+    pub(in crate::solve) const fn log(&mut self) -> &mut BindLog<K> {
+        self.log
+    }
+
+    /// Binds a value to a variable and records the key in the bind log.
     ///
     /// # Errors
     ///
@@ -195,19 +169,11 @@ impl<M, K, V> TrackedVarMap<M, K, V> {
     /// returned.
     pub fn bind(&mut self, var: Var<K>, value: V) -> Result<(), BindError<K, V>>
     where
-        M: AsMut<VarMap<K, V>>,
         K: Eq + Hash + Clone,
         V: Clone,
     {
-        self.inner.as_mut().bind(var.clone(), value)?;
-        self.delta.push(var.into_key());
+        self.inner.bind(var.clone(), value)?;
+        self.log.record(var.into_key());
         Ok(())
-    }
-
-    /// Consumes the list of variables that have been bound using
-    /// [`Self::bind`].
-    #[must_use = "returns delta since last call to this method"]
-    pub fn consume_delta(&mut self) -> Vec<K> {
-        std::mem::take(&mut self.delta)
     }
 }

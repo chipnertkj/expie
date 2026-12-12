@@ -5,10 +5,10 @@
 use std::task::Poll;
 
 use expie_elab::{EffectDialect, Hierarchy, Host, NodeId, PassCx};
-use expie_solver::{Constraint, Seed, Tolerance, Var};
+use expie_solver::{Constraint, Seed, SolveSession, Tolerance, Var};
 
 use crate::{
-    LayoutSlot, LayoutVar, LocalSlot,
+    LayoutSlot, LayoutVar, LocalSlot, ProtocolSlot,
     primitive::{Float, LengthPending, SceneMetrics},
 };
 
@@ -98,6 +98,41 @@ impl<'id> LayoutStore<'id> {
     #[must_use = "getter"]
     pub fn system(&self) -> &[Constraint<LayoutVar<'id>, Float>] {
         &self.system
+    }
+
+    /// Known value for a protocol slot, if present.
+    #[must_use = "getter"]
+    pub fn known_slot(&self, node: NodeId<'id>, slot: ProtocolSlot) -> Option<Float> {
+        self.known.known_slot(node, slot)
+    }
+
+    /// Record protocol bindings drained from `session` into the known table.
+    ///
+    /// # Returns
+    /// - `true` if at least one protocol slot became newly known.
+    ///
+    /// # Errors
+    /// - [`KnownError`] when a harvested value conflicts with an existing
+    ///   known.
+    pub fn harvest_session(
+        &mut self,
+        session: &mut SolveSession<LayoutVar<'id>, Float>,
+        tolerance: Tolerance<Float>,
+    ) -> Result<bool, KnownError> {
+        let newly_bound: Vec<_> = session.drain_newly_bound().collect();
+        let mut progressed = false;
+        for var in newly_bound {
+            let LayoutSlot::Protocol(slot) = var.slot else {
+                continue;
+            };
+            let Some(&value) = session.get(Var(var)) else {
+                continue;
+            };
+            progressed |= self
+                .known
+                .set_known_slot(tolerance, var.node, slot, value)?;
+        }
+        Ok(progressed)
     }
 
     /// Seed take-origin coordinates of `nodes` to zero.

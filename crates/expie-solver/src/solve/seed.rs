@@ -25,6 +25,7 @@ use crate::{
     constraint::SeedProvenance,
     solve::{
         BindError, Solution, VarMap,
+        bind_log::BindLog,
         watch_map::{EqWatchIndex, WatchMap},
     },
 };
@@ -106,6 +107,8 @@ pub(in crate::solve) struct SeededSystem<K, V> {
     /// seeded. [`Self::push_seed`] takes the current value as
     /// [`SeedError::AlreadyBound::eq_index`] and increments afterward.
     next_eq_index: usize,
+    /// Keys bound by seeding and propagation since the last drain.
+    pub(in crate::solve) bind_log: BindLog<K>,
 }
 
 /// A [`LinearEq`] that has been [seeded].
@@ -159,6 +162,7 @@ impl<K, V> SeededSystem<K, V> {
             forward_eqs: Vec::new(),
             watching: WatchMap::new(),
             next_eq_index: 0,
+            bind_log: BindLog::default(),
         }
     }
 
@@ -339,7 +343,10 @@ impl<K, V> SeededSystem<K, V> {
         } = seed;
         match self.bind(target, value) {
             // First bind.
-            Ok(_) => Ok(()),
+            Ok(_) => {
+                self.bind_log.record(target.key().clone());
+                Ok(())
+            }
             // Bind conflict!
             Err(
                 source @ BindError {

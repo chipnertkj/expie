@@ -1,6 +1,6 @@
 //! Progressive [`SolveSession`] behavior.
 
-use std::assert_matches;
+use std::{assert_matches, collections::HashSet};
 
 use expie_solver::{
     LinearEq, LinearEqTerm, Seed, SolveSession, Tolerance, error::ClassifyError, vars,
@@ -56,4 +56,21 @@ fn session_push_seed_conflict() {
     let mut session = SolveSession::new([&seed_a], Tolerance::default()).expect("seed");
     let err = session.push_seed(&Seed::authorative(a, 2.), Tolerance::default());
     assert_matches!(err, Err(_));
+}
+
+/// Verifies bound vars aren't just seed but also include derived values like
+/// those computed via linear eqs.
+#[test]
+fn session_drain_newly_bound_includes_propagated() {
+    vars! { a: "a", b: "b" };
+    let seed_a = Seed::authorative(a, 100.).constraint();
+    let eq = LinearEq::zero_with([LinearEqTerm::new(a), -LinearEqTerm::new(b)]).constraint();
+
+    let mut session = SolveSession::new([&seed_a, &eq], Tolerance::default()).expect("seed");
+    session.propagate(Tolerance::default()).expect("propagate");
+
+    let bound: HashSet<_> = session.drain_newly_bound().collect();
+    assert!(bound.contains(a.key()));
+    assert!(bound.contains(b.key()));
+    assert!(session.drain_newly_bound().next().is_none());
 }

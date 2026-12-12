@@ -70,6 +70,11 @@ impl<K, V> SolveSession<K, V> {
         self.seeded.push_seed(seed, &tolerance)
     }
 
+    /// Drain variable keys bound since the last drain.
+    pub fn drain_newly_bound(&mut self) -> impl Iterator<Item = K> + '_ {
+        self.seeded.bind_log.drain()
+    }
+
     /// Get the value of a variable in the session.
     #[must_use = "getter"]
     pub fn get(&self, var: impl AsRef<Var<K>>) -> Option<&V>
