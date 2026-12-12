@@ -93,9 +93,7 @@ impl Pixel {
     }
 }
 
-/// A length in [`SceneUnit`]s.
-///
-/// [`SceneUnit`]: crate::primitive::Length::SceneUnit
+/// A length in scene units.
 ///
 /// Scene units are a logical unit of measurement, defined for the sake of
 /// reasoning about layout in an abstract manner, irrelevant of the
@@ -108,13 +106,13 @@ impl Pixel {
 ///
 /// Scene units are treated as having the same properties across the same
 /// elaboration pass.
-/// A scene length is convertible to [`LayoutLength`] by applying
+/// A scene-unit length is convertible to [`LayoutLength`] by applying
 /// [`SceneScale`].
 #[derive(derive_more::Display, Clone, Copy, Debug, PartialEq, PartialOrd)]
 #[display("{_0} su")]
-pub struct SceneLength(/** Actual value. */ pub Float);
+pub struct SceneUnit(/** Actual value. */ pub Float);
 
-impl SceneLength {
+impl SceneUnit {
     /// Convert a scene length to [`LayoutLength`].
     #[must_use = "result of a conversion"]
     pub const fn to_layout(self, metrics: SceneMetrics) -> LayoutLength {
@@ -218,36 +216,34 @@ mod tests {
 
     #[test]
     fn pixel_to_layout() {
-        assert_layout(3., 3., SceneMetrics::default(), |input, metrics| {
-            input.px().to_layout(metrics).expect("pure").raw()
+        assert_layout(3., 3., SceneMetrics::default(), |input, _| {
+            input.px().to_layout().raw()
         });
     }
 
     #[test]
     fn pixel_ignores_scene_scale() {
-        assert_layout(3., 3., METRICS, |input, metrics| {
-            input.px().to_layout(metrics).expect("pure").raw()
-        });
+        assert_layout(3., 3., METRICS, |input, _| input.px().to_layout().raw());
     }
 
     #[test]
     fn scene_uses_scene_scale() {
         assert_layout(3., 3. * SCALE, METRICS, |input, metrics| {
-            input.su().to_layout(metrics).expect("pure").raw()
+            input.su().to_layout(metrics).raw()
         });
     }
 
     #[test]
     fn scene_identity_at_default_scale() {
         assert_layout(3., 3., SceneMetrics::default(), |input, metrics| {
-            input.su().to_layout(metrics).expect("pure").raw()
+            input.su().to_layout(metrics).raw()
         });
     }
 
     #[test]
     fn inch_uses_ppi() {
         assert_layout(3., 3. * PPI, METRICS, |input, metrics| {
-            input.in_().to_layout(metrics).expect("pure").raw()
+            input.in_().to_layout(metrics).raw()
         });
     }
 
@@ -259,8 +255,8 @@ mod tests {
         };
         let scaled = METRICS;
         let length = 3.in_();
-        let a = length.to_layout(same_ppi).expect("pure").raw();
-        let b = length.to_layout(scaled).expect("pure").raw();
+        let a = length.to_layout(same_ppi).raw();
+        let b = length.to_layout(scaled).raw();
         assert!(
             TOLERANCE.eq_residual(a, b),
             "ppi-only conversion must match across scene_scale. unscaled={a}, scaled={b}"
@@ -270,14 +266,14 @@ mod tests {
     #[test]
     fn millimeter_to_layout() {
         assert_layout(3., 3. * PPI / MM_PER_IN, METRICS, |input, metrics| {
-            input.mm().to_layout(metrics).expect("pure").raw()
+            input.mm().to_layout(metrics).raw()
         });
     }
 
     #[test]
     fn millimeter_inch_equivalence() {
         assert_layout(MM_PER_IN, PPI, METRICS, |input, metrics| {
-            input.mm().to_layout(metrics).expect("pure").raw()
+            input.mm().to_layout(metrics).raw()
         });
     }
 
@@ -287,21 +283,21 @@ mod tests {
             3.,
             3. * PPI * MM_PER_CM / MM_PER_IN,
             METRICS,
-            |input, metrics| input.cm().to_layout(metrics).expect("pure").raw(),
+            |input, metrics| input.cm().to_layout(metrics).raw(),
         );
     }
 
     #[test]
     fn point_to_layout() {
         assert_layout(3., 3. * PPI / PT_PER_IN, METRICS, |input, metrics| {
-            input.pt().to_layout(metrics).expect("pure").raw()
+            input.pt().to_layout(metrics).raw()
         });
     }
 
     #[test]
     fn point_inch_equivalence() {
         assert_layout(PT_PER_IN, PPI, METRICS, |input, metrics| {
-            input.pt().to_layout(metrics).expect("pure").raw()
+            input.pt().to_layout(metrics).raw()
         });
     }
 }

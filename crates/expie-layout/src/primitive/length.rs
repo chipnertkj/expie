@@ -1,12 +1,13 @@
 //! Constraint-friendly [`Length`] type.
 
+use delegate_match::delegate_match;
 use expie_elab::MarkerRef;
 
 use crate::{
-    AabbSlot, LayoutSlot, ProtocolSlot,
+    AabbSlot, ProtocolSlot,
     primitive::{
-        Centimeter, Float, Inch, Int, LayoutLength, Millimeter, Pixel, Point, SceneLength,
-        SceneMetrics,
+        Centimeter, Float, Inch, Int, LayoutLength, Millimeter, Pixel, Point, SceneMetrics,
+        SceneUnit,
     },
 };
 
@@ -77,25 +78,27 @@ impl Value {
     }
 }
 
-/// A length that is dependent on a layout node.
-///
-/// The actual length source is not specified here.
+/// A length that is dependent on a layout node's protocol defined AABB-slot.
 #[derive(Clone, Copy, Debug, PartialEq, PartialOrd, derive_more::Display)]
-#[display("{target}x{coeff:.2}")]
-pub struct NodeLength<'a> {
+#[display("{slot} x{coeff:.2}")]
+pub struct ProtocolLength<'id> {
+    /// The target node.
+    pub target: MarkerRef<'id>,
+    /// The protocol slot to reference.
+    pub slot: ProtocolSlot,
     /// The coefficient of the length taken from the node.
     pub coeff: Float,
-    /// The target node.
-    pub target: MarkerRef<'a>,
 }
 
-impl<'id> NodeLength<'id> {
-    /// Create a new [`NodeLength`] with the given coefficient and target node.
-    #[must_use = "constructor"]
-    pub fn new(coeff: impl Into<Value>, target: impl Into<MarkerRef<'id>>) -> Self {
-        let coeff = coeff.into().to_float();
-        let target = target.into();
-        Self { coeff, target }
+impl<'id> ProtocolLength<'id> {
+    /// Convenience constructor for creating a [`ProtocolLength`] from any value
+    /// coercible to [`Value`].
+    pub fn new(coeff: impl Into<Value>, target: MarkerRef<'id>, slot: ProtocolSlot) -> Self {
+        ProtocolLength {
+            target,
+            slot,
+            coeff: coeff.into().to_float(),
+        }
     }
 }
 
@@ -117,55 +120,30 @@ impl<'id> NodeLength<'id> {
     PartialOrd,
 )]
 pub enum Length<'id> {
-    /// Logical, scaled unit of measurement. See [`SceneLength`].
-    SceneUnit(SceneLength),
-    /// Discrete unit of measurement that is never scaled. See [`Pixel`].
+    /// Logical, scaled unit of measurement.
+    SceneUnit(SceneUnit),
+    /// Discrete unit of measurement that is never scaled.
     Pixel(Pixel),
-    /// References the node's take horizontal position via [`NodeLength`].
-    #[display("{_0} tx")]
-    #[from(skip)]
-    TakeHpos(NodeLength<'id>),
-    /// References the node's take vertical position via [`NodeLength`].
-    #[display("{_0} ty")]
-    #[from(skip)]
-    TakeVpos(NodeLength<'id>),
-    /// References the node's take horizontal size via [`NodeLength`].
-    #[display("{_0} tw")]
-    #[from(skip)]
-    TakeHsize(NodeLength<'id>),
-    /// References the node's take vertical size via [`NodeLength`].
-    #[display("{_0} th")]
-    #[from(skip)]
-    TakeVsize(NodeLength<'id>),
-    /// References the node's give horizontal position via [`NodeLength`].
-    #[display("{_0} gx")]
-    #[from(skip)]
-    GiveHpos(NodeLength<'id>),
-    /// References the node's give vertical position via [`NodeLength`].
-    #[display("{_0} gy")]
-    #[from(skip)]
-    GiveVpos(NodeLength<'id>),
-    /// References the node's give horizontal size via [`NodeLength`].
-    #[display("{_0} gw")]
-    #[from(skip)]
-    GiveHsize(NodeLength<'id>),
-    /// References the node's give vertical size via [`NodeLength`].
-    #[display("{_0} gh")]
-    #[from(skip)]
-    GiveVsize(NodeLength<'id>),
-    /// Physical unit. See [`Millimeter`].
+    /// Protocol length.
+    Protocol(ProtocolLength<'id>),
+    /// Physical unit.
     Millimeter(Millimeter),
-    /// Physical unit. See [`Centimeter`].
+    /// Physical unit.
     Centimeter(Centimeter),
-    /// Physical unit. See [`Inch`].
+    /// Physical unit.
     Inch(Inch),
-    /// Physical unit. See [`Point`].
+    /// Physical unit.
     Point(Point),
 }
 
+/// Treat any value coercible to [`Value`] as a [`SceneUnit`] when
+/// converting to [`Length`].
+///
+/// This makes it so that functions which accept `impl Into<Length>` treat such
+/// values as [`SceneUnit`]s.
 impl<V: Into<Value>> From<V> for Length<'_> {
     fn from(value: V) -> Self {
-        value.into().su()
+        value.into().su().into()
     }
 }
 
@@ -173,15 +151,8 @@ impl<V: Into<Value>> From<V> for Length<'_> {
 /// this length can be computed.
 // TODO: this could be private with more encapsulated api
 #[derive(Debug, thiserror::Error)]
-#[error("length dependent on node {target}: {slot} x {coeff:.2}")]
-pub struct LengthPending<'id> {
-    /// The node that this length is dependent on.
-    pub target: MarkerRef<'id>,
-    /// The layout slot that this length constraint refers to.
-    pub slot: LayoutSlot,
-    /// The coefficient of the length taken from the node.
-    pub coeff: Float,
-}
+#[error("length dependent on node")]
+pub struct LengthPending<'id>(pub ProtocolLength<'id>);
 
 impl<'id> Length<'id> {
     /// Convert this [`Length`] to a [`LayoutLength`].
@@ -195,113 +166,89 @@ impl<'id> Length<'id> {
         self,
         metrics: SceneMetrics,
     ) -> Result<LayoutLength, LengthPending<'id>> {
-        delegate_match::delegate_match!(match self {
+        delegate_match!(match self {
             Self::Pixel(v) => Ok(v.to_layout()),
-            Self::{
-                SceneUnit, Millimeter, Centimeter, Inch, Point
-            }(v) => Ok(v.to_layout(metrics)),
-            Self::{
-                TakeHpos: Hpos, TakeVpos: Vpos, TakeHsize: Hsize, TakeVsize: Vsize
-            }(NodeLength { coeff, target }) => {
-                let slot = LayoutSlot::Protocol(ProtocolSlot::Take(AabbSlot::$assoc_ts));
-                Err(LengthPending { target, slot, coeff })
-            }
-            Self::{
-                GiveHpos: Hpos, GiveVpos: Vpos, GiveHsize: Hsize, GiveVsize: Vsize
-            }(NodeLength { coeff, target }) => {
-                let slot = LayoutSlot::Protocol(ProtocolSlot::Give(AabbSlot::$assoc_ts));
-                Err(LengthPending { target, slot, coeff })
-            },
+            Self::{ SceneUnit, Millimeter, Centimeter, Inch, Point }(v) => Ok(v.to_layout(metrics)),
+            Self::Protocol(v) => Err(LengthPending(v)),
         })
     }
 }
 
 /// An extension trait for converting from primitive types to [`Length`].
 pub trait IntoLength<'id>: Sized {
-    /// Convert to [`Length::SceneUnit`].
-    fn su(self) -> Length<'id>;
-    /// Convert to [`Length::Pixel`].
-    fn px(self) -> Length<'id>;
-    /// Convert to [`Length::TakeHpos`].
-    fn tx(self, target: impl Into<MarkerRef<'id>>) -> Length<'id>;
-    /// Convert to [`Length::TakeVpos`].
-    fn ty(self, target: impl Into<MarkerRef<'id>>) -> Length<'id>;
-    /// Convert to [`Length::TakeHsize`].
-    fn tw(self, target: impl Into<MarkerRef<'id>>) -> Length<'id>;
-    /// Convert to [`Length::TakeVsize`].
-    fn th(self, target: impl Into<MarkerRef<'id>>) -> Length<'id>;
-    /// Convert to [`Length::GiveHpos`].
-    fn gx(self, target: impl Into<MarkerRef<'id>>) -> Length<'id>;
-    /// Convert to [`Length::GiveVpos`].
-    fn gy(self, target: impl Into<MarkerRef<'id>>) -> Length<'id>;
-    /// Convert to [`Length::GiveHsize`].
-    fn gw(self, target: impl Into<MarkerRef<'id>>) -> Length<'id>;
-    /// Convert to [`Length::GiveVsize`].
-    fn gh(self, target: impl Into<MarkerRef<'id>>) -> Length<'id>;
-    /// Convert to [`Length::Millimeter`].
-    fn mm(self) -> Length<'id>;
-    /// Convert to [`Length::Centimeter`].
-    fn cm(self) -> Length<'id>;
-    /// Convert to [`Length::Inch`].
-    fn in_(self) -> Length<'id>;
-    /// Convert to [`Length::Point`].
-    fn pt(self) -> Length<'id>;
+    /// Convert to [`SceneUnit`].
+    fn su(self) -> SceneUnit;
+    /// Convert to [`Pixel`].
+    fn px(self) -> Pixel;
+    /// Convert to a [`ProtocolLength`] for take-AABB horizontal position
+    /// slot.
+    fn tx(self, target: MarkerRef<'id>) -> ProtocolLength<'id>;
+    /// Convert to a [`ProtocolLength`] for take-AABB vertical position slot.
+    fn ty(self, target: MarkerRef<'id>) -> ProtocolLength<'id>;
+    /// Convert to a [`ProtocolLength`] for take-AABB horizontal size slot.
+    fn tw(self, target: MarkerRef<'id>) -> ProtocolLength<'id>;
+    /// Convert to a [`ProtocolLength`] for take-AABB vertical size slot.
+    fn th(self, target: MarkerRef<'id>) -> ProtocolLength<'id>;
+    /// Convert to a [`ProtocolLength`] for give-AABB horizontal position
+    /// slot.
+    fn gx(self, target: MarkerRef<'id>) -> ProtocolLength<'id>;
+    /// Convert to a [`ProtocolLength`] for give-AABB vertical position slot.
+    fn gy(self, target: MarkerRef<'id>) -> ProtocolLength<'id>;
+    /// Convert to a [`ProtocolLength`] for give-AABB horizontal size slot.
+    fn gw(self, target: MarkerRef<'id>) -> ProtocolLength<'id>;
+    /// Convert to a [`ProtocolLength`] for give-AABB vertical size slot.
+    fn gh(self, target: MarkerRef<'id>) -> ProtocolLength<'id>;
+    /// Convert to [`Millimeter`].
+    fn mm(self) -> Millimeter;
+    /// Convert to [`Centimeter`].
+    fn cm(self) -> Centimeter;
+    /// Convert to [`Inch`].
+    fn in_(self) -> Inch;
+    /// Convert to [`Point`].
+    fn pt(self) -> Point;
 }
 
 impl<'id, T: Into<Value>> IntoLength<'id> for T {
-    fn su(self) -> Length<'id> {
-        Length::SceneUnit(SceneLength(self.into().to_float()))
+    fn su(self) -> SceneUnit {
+        SceneUnit(self.into().to_float())
     }
-
-    fn px(self) -> Length<'id> {
-        Length::Pixel(Pixel(self.into().to_int()))
+    fn px(self) -> Pixel {
+        Pixel(self.into().to_int())
     }
-
-    fn tx(self, target: impl Into<MarkerRef<'id>>) -> Length<'id> {
-        Length::TakeHpos(NodeLength::new(self, target))
+    fn tx(self, target: MarkerRef<'id>) -> ProtocolLength<'id> {
+        ProtocolLength::new(self, target, ProtocolSlot::Take(AabbSlot::Hpos))
     }
-
-    fn ty(self, target: impl Into<MarkerRef<'id>>) -> Length<'id> {
-        Length::TakeVpos(NodeLength::new(self, target))
+    fn ty(self, target: MarkerRef<'id>) -> ProtocolLength<'id> {
+        ProtocolLength::new(self, target, ProtocolSlot::Take(AabbSlot::Vpos))
     }
-
-    fn tw(self, target: impl Into<MarkerRef<'id>>) -> Length<'id> {
-        Length::TakeHsize(NodeLength::new(self, target))
+    fn tw(self, target: MarkerRef<'id>) -> ProtocolLength<'id> {
+        ProtocolLength::new(self, target, ProtocolSlot::Take(AabbSlot::Hsize))
     }
-
-    fn th(self, target: impl Into<MarkerRef<'id>>) -> Length<'id> {
-        Length::TakeVsize(NodeLength::new(self, target))
+    fn th(self, target: MarkerRef<'id>) -> ProtocolLength<'id> {
+        ProtocolLength::new(self, target, ProtocolSlot::Take(AabbSlot::Vsize))
     }
-
-    fn gx(self, target: impl Into<MarkerRef<'id>>) -> Length<'id> {
-        Length::GiveHpos(NodeLength::new(self, target))
+    fn gx(self, target: MarkerRef<'id>) -> ProtocolLength<'id> {
+        ProtocolLength::new(self, target, ProtocolSlot::Give(AabbSlot::Hpos))
     }
-
-    fn gy(self, target: impl Into<MarkerRef<'id>>) -> Length<'id> {
-        Length::GiveVpos(NodeLength::new(self, target))
+    fn gy(self, target: MarkerRef<'id>) -> ProtocolLength<'id> {
+        ProtocolLength::new(self, target, ProtocolSlot::Give(AabbSlot::Vpos))
     }
-
-    fn gw(self, target: impl Into<MarkerRef<'id>>) -> Length<'id> {
-        Length::GiveHsize(NodeLength::new(self, target))
+    fn gw(self, target: MarkerRef<'id>) -> ProtocolLength<'id> {
+        ProtocolLength::new(self, target, ProtocolSlot::Give(AabbSlot::Hsize))
     }
-
-    fn gh(self, target: impl Into<MarkerRef<'id>>) -> Length<'id> {
-        Length::GiveVsize(NodeLength::new(self, target))
+    fn gh(self, target: MarkerRef<'id>) -> ProtocolLength<'id> {
+        ProtocolLength::new(self, target, ProtocolSlot::Give(AabbSlot::Vsize))
     }
-
-    fn mm(self) -> Length<'id> {
-        Length::Millimeter(Millimeter(self.into().to_float()))
+    fn mm(self) -> Millimeter {
+        Millimeter(self.into().to_float())
     }
-
-    fn cm(self) -> Length<'id> {
-        Length::Centimeter(Centimeter(self.into().to_float()))
+    fn cm(self) -> Centimeter {
+        Centimeter(self.into().to_float())
     }
-
-    fn in_(self) -> Length<'id> {
-        Length::Inch(Inch(self.into().to_float()))
+    fn in_(self) -> Inch {
+        Inch(self.into().to_float())
     }
-
-    fn pt(self) -> Length<'id> {
-        Length::Point(Point(self.into().to_float()))
+    fn pt(self) -> Point {
+        Point(self.into().to_float())
     }
 }

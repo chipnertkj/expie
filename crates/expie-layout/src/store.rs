@@ -267,17 +267,15 @@ impl<'id> LayoutStore<'id> {
         // Iterate until we skip all unresolvable.
         while skipped < self.length_binds.len() {
             // This is the next unskipped bind.
-            let LengthBind { sink, pending } = &self.length_binds[skipped];
+            let LengthBind {
+                sink,
+                pending: LengthPending(pending),
+            } = &self.length_binds[skipped];
             let Some(target) = hierarchy.marked_node(pending.target) else {
                 return Err(ResolveLengthError::UnknownNode);
             };
-            // Local slots are not tracked in the known tables.
-            let LayoutSlot::Protocol(source) = pending.slot else {
-                skipped += 1;
-                continue;
-            };
             // Get known value or skip if not known.
-            let Some(known) = self.known.known_slot(target, source) else {
+            let Some(known) = self.known.known_slot(target, pending.slot) else {
                 skipped += 1;
                 continue; // Not known.
             };
