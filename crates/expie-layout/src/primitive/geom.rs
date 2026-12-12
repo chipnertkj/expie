@@ -211,6 +211,20 @@ pub const fn aa_edges<T>(left: T, right: T, top: T, bottom: T) -> AaEdges<T> {
     }
 }
 
+/// Build a [`AaEdges`] from a given length, where all edges have the same
+/// value.
+#[must_use = "constructor"]
+pub fn aa_edges_uniform<T: Clone>(length: T) -> AaEdges<T> {
+    aa_edges(length.clone(), length.clone(), length.clone(), length)
+}
+
+/// Build a [`AaEdges`] from a given length, where both of the horizontal and
+/// vertical edges have the same value.
+#[must_use = "constructor"]
+pub fn aa_edges_cross_uniform<T: Clone>(horizontal: T, vertical: T) -> AaEdges<T> {
+    aa_edges(horizontal.clone(), horizontal, vertical.clone(), vertical)
+}
+
 impl_primitive!([left, right, top, bottom] for AaEdges<T>);
 impl_primitive!(@into_iter [left, right, top, bottom; 4] for AaEdges<T>);
 impl_primitive!(@math [left, right, top, bottom] for AaEdges<T>);
