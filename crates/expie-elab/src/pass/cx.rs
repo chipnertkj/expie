@@ -1,6 +1,6 @@
 //! A context for mutating a [`Pass`] under a specific node.
 
-use crate::{Effects, Host, Marker, NodeId, Pass, effect::EffectDialect};
+use crate::{Effects, Host, Marker, MarkerRef, NodeId, Pass, effect::EffectDialect};
 
 /// A view of [`Pass`], targetting an existing node in the hierarchy.
 ///
@@ -156,6 +156,14 @@ impl<'id, 'host, 'pass, H: Host, D: EffectDialect, E> PassCx<'id, 'host, 'pass, 
     #[must_use = "getter"]
     pub const fn target_node(&self) -> Option<NodeId<'id>> {
         self.target_node
+    }
+
+    /// Retrieve the [`NodeId`] of a node referenced by a [`MarkerRef`].
+    ///
+    /// [`None`] if the original [`Marker`] was never registered.
+    #[must_use = "getter"]
+    pub fn marked_node(&mut self, marker_ref: MarkerRef<'id>) -> Option<NodeId<'id>> {
+        self.pass.hierarchy.marked_node(marker_ref)
     }
 
     /// Get a direct reference to the [`Host::Store`] of the [`Pass`].
