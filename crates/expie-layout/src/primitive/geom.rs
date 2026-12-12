@@ -8,7 +8,7 @@ use std::collections::HashMap;
 
 use expie_elab::NodeId;
 
-/// Implementation of primitive mapping methods for a given type.
+/// Implementation of common operations for a given primitive type.
 macro_rules! impl_primitive {
     ([$($field:ident),* $(,)?] for $ty:ident<$gen_ty:ident>) => {
         impl<$gen_ty> $ty<$gen_ty> {
@@ -184,6 +184,36 @@ impl_primitive!(@into_iter [
     size.horizontal, size.vertical;
     4
 ] for Aabb<T>);
+
+/// Axis-aligned edges primitive.
+///
+/// Describes values associated with the edges of an [`Aabb`].
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AaEdges<T> {
+    /// Value associated with the left edge.
+    pub left: T,
+    /// Value associated with the right edge.
+    pub right: T,
+    /// Value associated with the top edge.
+    pub top: T,
+    /// Value associated with the bottom edge.
+    pub bottom: T,
+}
+
+/// Build a [`AaEdges`] from a given set of values, in order.
+#[must_use = "constructor"]
+pub const fn aa_edges<T>(left: T, right: T, top: T, bottom: T) -> AaEdges<T> {
+    AaEdges {
+        left,
+        right,
+        top,
+        bottom,
+    }
+}
+
+impl_primitive!([left, right, top, bottom] for AaEdges<T>);
+impl_primitive!(@into_iter [left, right, top, bottom; 4] for AaEdges<T>);
+impl_primitive!(@math [left, right, top, bottom] for AaEdges<T>);
 
 /// This data structure represents a set of [`Aabb`]s, associated with
 /// [`NodeId`]s.
