@@ -8,7 +8,7 @@ use expie_elab::{EffectDialect, Hierarchy, Host, NodeId, PassCx};
 use expie_solver::{Constraint, Seed, Tolerance, Var};
 
 use crate::{
-    LayoutSlot, LayoutVar,
+    LayoutSlot, LayoutVar, LocalSlot,
     primitive::{Float, LengthPending, SceneMetrics},
 };
 
@@ -85,6 +85,10 @@ pub struct LayoutStore<'id> {
     scene_metrics: SceneMetrics,
     /// Recorded length binds to resolve.
     length_binds: Vec<LengthBind<'id>>,
+    /// Next identity for [`LocalSlot`] allocations during lowering.
+    ///
+    /// [`LocalSlot`]: crate::LocalSlot
+    next_local: usize,
 }
 
 impl<'id> LayoutStore<'id> {
@@ -335,6 +339,8 @@ pub trait LayoutPass<'id> {
     fn scene_metrics(&self) -> SceneMetrics;
     /// Push a [`LengthBind`] onto the [`LayoutStore`].
     fn push_length_bind(&mut self, length_bind: LengthBind<'id>);
+    /// Allocate a node-local layout variable for intermediate equations.
+    fn alloc_local(&mut self, node: NodeId<'id>, hint: &'static str) -> LayoutVar<'id>;
 }
 
 /// Implement [`LayoutPass`] for [`LayoutStore`].
@@ -364,6 +370,12 @@ impl<'id> LayoutPass<'id> for LayoutStore<'id> {
 
     fn push_length_bind(&mut self, length_bind: LengthBind<'id>) {
         self.length_binds.push(length_bind);
+    }
+
+    fn alloc_local(&mut self, node: NodeId<'id>, hint: &'static str) -> LayoutVar<'id> {
+        let identity = self.next_local;
+        self.next_local += 1;
+        LayoutVar::new(node, LocalSlot::new(identity, hint))
     }
 }
 
@@ -399,6 +411,10 @@ where
 
     fn push_length_bind(&mut self, length_bind: LengthBind<'id>) {
         self.store_mut().as_mut().push_length_bind(length_bind);
+    }
+
+    fn alloc_local(&mut self, node: NodeId<'id>, hint: &'static str) -> LayoutVar<'id> {
+        self.store_mut().as_mut().alloc_local(node, hint)
     }
 }
 
