@@ -6,8 +6,8 @@ use expie_elab::NodeId;
 use expie_solver::Tolerance;
 
 use crate::{
-    AabbSlot, LayoutStore,
-    primitive::{Aabb, Float},
+    LayoutStore, ProtocolSlot,
+    primitive::Float,
     store::{KnownError, KnownKey},
 };
 
@@ -143,31 +143,29 @@ pub struct JobCx<'id, 'store> {
 }
 
 impl<'id> JobCx<'id, '_> {
-    /// Get the known [`Take`]-AABB for a given node.
-    ///
-    /// [`Take`]: crate::ProtocolSlot::Take
+    /// Get the known value for a protocol slot, if present.
     #[must_use = "getter"]
-    pub fn take_aabb(&mut self, node: NodeId<'id>) -> Aabb<Option<Float>> {
-        self.store.known.take_aabb(node)
+    pub fn known_slot(&self, node: NodeId<'id>, slot: ProtocolSlot) -> Option<Float> {
+        self.store.known.known_slot(node, slot)
     }
 
     /// Wake current job when the known value for `node` and `slot` becomes set.
     ///
     /// Jobs should call this if they return [`Poll::Pending`] for a missing
     /// coordinate.
-    pub fn watch_slot(&mut self, node: NodeId<'id>, slot: AabbSlot) {
+    pub fn watch_slot(&mut self, node: NodeId<'id>, slot: ProtocolSlot) {
         let key = KnownKey { node, slot };
         self.store.deps.watch(key, self.current);
     }
 
-    /// Set a known take-axis value. Enqueues a known event on first bind.
+    /// Set a known protocol slot value. Enqueues a known event on first bind.
     ///
     /// # Errors
     /// - [`KnownError`] when the known value is already set.
     pub fn set_known_slot(
         &mut self,
         node: NodeId<'id>,
-        slot: AabbSlot,
+        slot: ProtocolSlot,
         value: Float,
     ) -> Result<bool, KnownError> {
         self.store

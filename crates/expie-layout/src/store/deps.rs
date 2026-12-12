@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use expie_elab::NodeId;
 
-use crate::{AabbSlot, store::job::JobId};
+use crate::{ProtocolSlot, store::job::JobId};
 
 /// Dependency key for a known coordinate fact.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -12,7 +12,7 @@ pub(in crate::store) struct KnownKey<'id> {
     /// The node to watch for known coordinate changes.
     pub node: NodeId<'id>,
     /// The target slot of the watched dependency.
-    pub slot: AabbSlot,
+    pub slot: ProtocolSlot,
 }
 
 /// Listeners that should wake when a known coordinate becomes set.

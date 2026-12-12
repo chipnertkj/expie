@@ -8,7 +8,7 @@ use expie_elab::{EffectDialect, Hierarchy, Host, NodeId, PassCx};
 use expie_solver::{Constraint, Seed, Tolerance, Var};
 
 use crate::{
-    LayoutSlot, LayoutVar, ProtocolSlot,
+    LayoutSlot, LayoutVar,
     primitive::{Float, LengthPending, SceneMetrics},
 };
 
@@ -154,9 +154,9 @@ impl<'id> LayoutStore<'id> {
         Ok(progressed)
     }
 
-    /// Copy concrete [`Seed`] values for [`ProtocolSlot::Take`] coords into the
-    /// known table.
-    /// TODO: Seeds for give/local slots are solver-only for now.
+    /// Copy concrete [`Seed`] values for protocol coords into the known table.
+    ///
+    /// TODO: Local-slot seeds are solver-only for now.
     ///
     /// [`Seed`]: expie_solver::Seed
     fn bootstrap_knowns_from_seeds<'c>(
@@ -174,9 +174,9 @@ impl<'id> LayoutStore<'id> {
                 let Constraint::Seed(seed) = constraint else {
                     return None;
                 };
-                // Look only for Take slots.
+                // Look only for protocol slots.
                 let var = seed.target.key();
-                let LayoutSlot::Protocol(ProtocolSlot::Take(slot)) = var.slot else {
+                let LayoutSlot::Protocol(slot) = var.slot else {
                     return None;
                 };
                 Some((var.node, slot, seed.value))
@@ -196,12 +196,12 @@ impl<'id> LayoutStore<'id> {
     ///
     /// # Errors
     /// - [`RunDeferredError::Known`] when bootstrap seeds disagree on the same
-    ///   take slot.
+    ///   protocol slot.
     /// - [`RunDeferredError::ResolveLength`]:
     ///     - [`ResolveLengthError::UnknownNode`] when a bind's marker has no
     ///       marked node.
-    ///     - [`ResolveLengthError::Known`] when a resolved take sink conflicts
-    ///       with an existing known.
+    ///     - [`ResolveLengthError::Known`] when a resolved protocol sink
+    ///       conflicts with an existing known.
     /// - [`RunDeferredError::Stalled`] when pending jobs remain but nothing
     ///   progressed.
     pub(crate) fn run_deferred(
@@ -271,9 +271,13 @@ impl<'id> LayoutStore<'id> {
             let Some(target) = hierarchy.marked_node(pending.target) else {
                 return Err(ResolveLengthError::UnknownNode);
             };
-            let aabb = self.known.take_aabb(target);
+            // Local slots are not tracked in the known tables.
+            let LayoutSlot::Protocol(source) = pending.slot else {
+                skipped += 1;
+                continue;
+            };
             // Get known value or skip if not known.
-            let Some(known) = *pending.slot.coord_ref(&aabb) else {
+            let Some(known) = self.known.known_slot(target, source) else {
                 skipped += 1;
                 continue; // Not known.
             };
@@ -283,9 +287,9 @@ impl<'id> LayoutStore<'id> {
             let seed = Seed::authorative(Var(*sink), value);
             self.system.push(seed.into());
             // Update known slot based on successful length bind resolve.
-            if let LayoutSlot::Protocol(ProtocolSlot::Take(slot)) = sink.slot {
+            if let LayoutSlot::Protocol(sink_slot) = sink.slot {
                 self.known
-                    .set_known_slot(tolerance, sink.node, slot, value)?;
+                    .set_known_slot(tolerance, sink.node, sink_slot, value)?;
             }
             // Delete index `skipped` by moving the last element into `skipped`.
             // Then shrinks length by 1. As such, must not increment `skipped`

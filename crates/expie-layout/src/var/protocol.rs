@@ -5,18 +5,20 @@ use crate::primitive::{AaOffset, AaSize, Aabb};
 /// A variable slot type for encoding the layout of primitive bounding box
 /// geometry.
 
-#[derive(Debug, Clone, Copy, PartialEq, Hash, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Hash, Eq, PartialOrd, Ord, derive_more::Display)]
 pub enum ProtocolSlot {
     /// An [`Aabb`] representing an area "taken" by a layout node.
     ///
     /// The `Take` AABB is a way for a layout node to declare to its parent how
     /// much space it actually "takes". It is also to be interpreted as a layout
     /// node's real size.
+    #[display("take-{_0}")]
     Take(AabbSlot),
     /// An [`Aabb`] representing an area "given" by a layout node.
     ///
     /// The `Give` AABB is used to inform the layout children of the node, on
     /// where it expects the layout children to place themselves.
+    #[display("give-{_0}")]
     Give(AabbSlot),
 }
 

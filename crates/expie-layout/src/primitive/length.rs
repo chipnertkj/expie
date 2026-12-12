@@ -3,7 +3,7 @@
 use expie_elab::MarkerRef;
 
 use crate::{
-    AabbSlot,
+    AabbSlot, LayoutSlot, ProtocolSlot,
     primitive::{
         Centimeter, Float, Inch, Int, LayoutLength, Millimeter, Pixel, Point, SceneLength,
         SceneMetrics,
@@ -117,43 +117,49 @@ impl<'id> NodeLength<'id> {
     PartialOrd,
 )]
 pub enum Length<'id> {
-    /// Logical, scaled unit of measurement.
-    /// See [`SceneLength`].
+    /// Logical, scaled unit of measurement. See [`SceneLength`].
     SceneUnit(SceneLength),
-    /// Discrete unit of measurement that is never scaled.
-    /// See [`Pixel`].
+    /// Discrete unit of measurement that is never scaled. See [`Pixel`].
     Pixel(Pixel),
-    /// References the node's horizontal position.
-    /// See [`NodeLength`].
-    #[display("{_0} nx")]
+    /// References the node's take horizontal position via [`NodeLength`].
+    #[display("{_0} tx")]
     #[from(skip)]
-    NodeHpos(NodeLength<'id>),
-    /// References the node's vertical position.
-    /// See [`NodeLength`].
-    #[display("{_0} ny")]
+    TakeHpos(NodeLength<'id>),
+    /// References the node's take vertical position via [`NodeLength`].
+    #[display("{_0} ty")]
     #[from(skip)]
-    NodeVpos(NodeLength<'id>),
-    /// References the node's horizontal size.
-    /// See [`NodeLength`].
-    #[display("{_0} nw")]
+    TakeVpos(NodeLength<'id>),
+    /// References the node's take horizontal size via [`NodeLength`].
+    #[display("{_0} tw")]
     #[from(skip)]
-    NodeHsize(NodeLength<'id>),
-    /// References the node's vertical size.
-    /// See [`NodeLength`].
-    #[display("{_0} nh")]
+    TakeHsize(NodeLength<'id>),
+    /// References the node's take vertical size via [`NodeLength`].
+    #[display("{_0} th")]
     #[from(skip)]
-    NodeVsize(NodeLength<'id>),
-    /// Physical unit.
-    /// See [`Millimeter`].
+    TakeVsize(NodeLength<'id>),
+    /// References the node's give horizontal position via [`NodeLength`].
+    #[display("{_0} gx")]
+    #[from(skip)]
+    GiveHpos(NodeLength<'id>),
+    /// References the node's give vertical position via [`NodeLength`].
+    #[display("{_0} gy")]
+    #[from(skip)]
+    GiveVpos(NodeLength<'id>),
+    /// References the node's give horizontal size via [`NodeLength`].
+    #[display("{_0} gw")]
+    #[from(skip)]
+    GiveHsize(NodeLength<'id>),
+    /// References the node's give vertical size via [`NodeLength`].
+    #[display("{_0} gh")]
+    #[from(skip)]
+    GiveVsize(NodeLength<'id>),
+    /// Physical unit. See [`Millimeter`].
     Millimeter(Millimeter),
-    /// Physical unit.
-    /// See [`Centimeter`].
+    /// Physical unit. See [`Centimeter`].
     Centimeter(Centimeter),
-    /// Physical unit.
-    /// See [`Inch`].
+    /// Physical unit. See [`Inch`].
     Inch(Inch),
-    /// Physical unit.
-    /// See [`Point`].
+    /// Physical unit. See [`Point`].
     Point(Point),
 }
 
@@ -171,8 +177,8 @@ impl<V: Into<Value>> From<V> for Length<'_> {
 pub struct LengthPending<'id> {
     /// The node that this length is dependent on.
     pub target: MarkerRef<'id>,
-    /// The AABB slot that this length constraint refers to.
-    pub slot: AabbSlot,
+    /// The layout slot that this length constraint refers to.
+    pub slot: LayoutSlot,
     /// The coefficient of the length taken from the node.
     pub coeff: Float,
 }
@@ -195,11 +201,17 @@ impl<'id> Length<'id> {
                 SceneUnit, Millimeter, Centimeter, Inch, Point
             }(v) => Ok(v.to_layout(metrics)),
             Self::{
-                NodeHpos: AabbSlot::Hpos,
-                NodeVpos: AabbSlot::Vpos,
-                NodeHsize: AabbSlot::Hsize,
-                NodeVsize: AabbSlot::Vsize
-            }(NodeLength { coeff, target }) => Err(LengthPending { target, slot: $assoc_ts, coeff }),
+                TakeHpos: Hpos, TakeVpos: Vpos, TakeHsize: Hsize, TakeVsize: Vsize
+            }(NodeLength { coeff, target }) => {
+                let slot = LayoutSlot::Protocol(ProtocolSlot::Take(AabbSlot::$assoc_ts));
+                Err(LengthPending { target, slot, coeff })
+            }
+            Self::{
+                GiveHpos: Hpos, GiveVpos: Vpos, GiveHsize: Hsize, GiveVsize: Vsize
+            }(NodeLength { coeff, target }) => {
+                let slot = LayoutSlot::Protocol(ProtocolSlot::Give(AabbSlot::$assoc_ts));
+                Err(LengthPending { target, slot, coeff })
+            },
         })
     }
 }
@@ -210,14 +222,22 @@ pub trait IntoLength<'id>: Sized {
     fn su(self) -> Length<'id>;
     /// Convert to [`Length::Pixel`].
     fn px(self) -> Length<'id>;
-    /// Convert to [`Length::NodeHpos`].
-    fn nx(self, target: impl Into<MarkerRef<'id>>) -> Length<'id>;
-    /// Convert to [`Length::NodeVpos`].
-    fn ny(self, target: impl Into<MarkerRef<'id>>) -> Length<'id>;
-    /// Convert to [`Length::NodeHsize`].
-    fn nw(self, target: impl Into<MarkerRef<'id>>) -> Length<'id>;
-    /// Convert to [`Length::NodeVsize`].
-    fn nh(self, target: impl Into<MarkerRef<'id>>) -> Length<'id>;
+    /// Convert to [`Length::TakeHpos`].
+    fn tx(self, target: impl Into<MarkerRef<'id>>) -> Length<'id>;
+    /// Convert to [`Length::TakeVpos`].
+    fn ty(self, target: impl Into<MarkerRef<'id>>) -> Length<'id>;
+    /// Convert to [`Length::TakeHsize`].
+    fn tw(self, target: impl Into<MarkerRef<'id>>) -> Length<'id>;
+    /// Convert to [`Length::TakeVsize`].
+    fn th(self, target: impl Into<MarkerRef<'id>>) -> Length<'id>;
+    /// Convert to [`Length::GiveHpos`].
+    fn gx(self, target: impl Into<MarkerRef<'id>>) -> Length<'id>;
+    /// Convert to [`Length::GiveVpos`].
+    fn gy(self, target: impl Into<MarkerRef<'id>>) -> Length<'id>;
+    /// Convert to [`Length::GiveHsize`].
+    fn gw(self, target: impl Into<MarkerRef<'id>>) -> Length<'id>;
+    /// Convert to [`Length::GiveVsize`].
+    fn gh(self, target: impl Into<MarkerRef<'id>>) -> Length<'id>;
     /// Convert to [`Length::Millimeter`].
     fn mm(self) -> Length<'id>;
     /// Convert to [`Length::Centimeter`].
@@ -237,20 +257,36 @@ impl<'id, T: Into<Value>> IntoLength<'id> for T {
         Length::Pixel(Pixel(self.into().to_int()))
     }
 
-    fn nx(self, target: impl Into<MarkerRef<'id>>) -> Length<'id> {
-        Length::NodeHpos(NodeLength::new(self, target))
+    fn tx(self, target: impl Into<MarkerRef<'id>>) -> Length<'id> {
+        Length::TakeHpos(NodeLength::new(self, target))
     }
 
-    fn ny(self, target: impl Into<MarkerRef<'id>>) -> Length<'id> {
-        Length::NodeVpos(NodeLength::new(self, target))
+    fn ty(self, target: impl Into<MarkerRef<'id>>) -> Length<'id> {
+        Length::TakeVpos(NodeLength::new(self, target))
     }
 
-    fn nw(self, target: impl Into<MarkerRef<'id>>) -> Length<'id> {
-        Length::NodeHsize(NodeLength::new(self, target))
+    fn tw(self, target: impl Into<MarkerRef<'id>>) -> Length<'id> {
+        Length::TakeHsize(NodeLength::new(self, target))
     }
 
-    fn nh(self, target: impl Into<MarkerRef<'id>>) -> Length<'id> {
-        Length::NodeVsize(NodeLength::new(self, target))
+    fn th(self, target: impl Into<MarkerRef<'id>>) -> Length<'id> {
+        Length::TakeVsize(NodeLength::new(self, target))
+    }
+
+    fn gx(self, target: impl Into<MarkerRef<'id>>) -> Length<'id> {
+        Length::GiveHpos(NodeLength::new(self, target))
+    }
+
+    fn gy(self, target: impl Into<MarkerRef<'id>>) -> Length<'id> {
+        Length::GiveVpos(NodeLength::new(self, target))
+    }
+
+    fn gw(self, target: impl Into<MarkerRef<'id>>) -> Length<'id> {
+        Length::GiveHsize(NodeLength::new(self, target))
+    }
+
+    fn gh(self, target: impl Into<MarkerRef<'id>>) -> Length<'id> {
+        Length::GiveVsize(NodeLength::new(self, target))
     }
 
     fn mm(self) -> Length<'id> {

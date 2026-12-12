@@ -52,7 +52,7 @@ fn frame_relative_size() {
         let (rel, rel_ref) = pass.marker(); // relative to abs
         let (abs, rel) = pass.cx(&mut effects, |mut cx| {
             let abs = frame(240, 120).mark(abs);
-            let rel = frame(0.5.nw(abs_ref), 0.5.nh(abs_ref)).mark(rel);
+            let rel = frame(0.5.tw(abs_ref), 0.5.th(abs_ref)).mark(rel);
             [abs, rel].lower(&mut cx);
             let abs = cx.marked_node(abs_ref).expect("abs");
             let rel = cx.marked_node(rel_ref).expect("rel");
@@ -99,7 +99,7 @@ fn frame_child_relative_size() {
         let (parent, parent_ref) = pass.marker();
         let (child, child_ref) = pass.marker();
         let (parent, child) = pass.cx(&mut effects, |mut cx| {
-            let child = frame(0.5.nw(parent_ref), 0.5.nh(parent_ref)).mark(child);
+            let child = frame(0.5.tw(parent_ref), 0.5.th(parent_ref)).mark(child);
             let parent = frame(240, 120).mark(parent).child(child);
             parent.lower(&mut cx);
             let parent = cx.marked_node(parent_ref).expect("parent");

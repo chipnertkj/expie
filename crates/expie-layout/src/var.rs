@@ -85,10 +85,23 @@ impl<'id> LayoutVar<'id> {
 /// A [`System`] variable kind representable in the layout engine.
 ///
 /// [`System`]: expie_solver::System
-#[derive(Debug, Clone, Copy, PartialEq, Hash, Eq, PartialOrd, Ord, derive_more::From)]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Hash,
+    Eq,
+    PartialOrd,
+    Ord,
+    derive_more::From,
+    derive_more::Display,
+)]
 pub enum LayoutSlot {
     /// Build-in layout variable.
+    #[display("{_0}")]
     Protocol(ProtocolSlot),
     /// Implementation-defined scoped variable.
+    #[display("local")]
     Local(LocalSlot),
 }

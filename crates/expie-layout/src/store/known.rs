@@ -2,11 +2,12 @@
 
 use std::collections::{HashMap, VecDeque};
 
+use delegate_match::delegate_match;
 use expie_elab::{ErasedNodeId, NodeId};
 use expie_solver::Tolerance;
 
 use crate::{
-    AabbSlot,
+    ProtocolSlot,
     primitive::{Aabb, Float},
     store::KnownKey,
 };
@@ -19,6 +20,11 @@ pub struct Known<'id> {
     ///
     /// [`Take`]: crate::ProtocolSlot::Take
     take_aabbs: HashMap<NodeId<'id>, Aabb<Option<Float>>>,
+    /// A collection of known [`Give`] [`Aabb`]s for each node, progressively
+    /// updated by propagation.
+    ///
+    /// [`Give`]: crate::ProtocolSlot::Give
+    give_aabbs: HashMap<NodeId<'id>, Aabb<Option<Float>>>,
     /// A collection of events signalling that a known value has been set.
     events: VecDeque<KnownEvent<'id>>,
 }
@@ -28,8 +34,8 @@ pub struct Known<'id> {
 pub(in crate::store) struct KnownEvent<'id> {
     /// The node whose known value has been set.
     node: NodeId<'id>,
-    /// The slot of the [`Aabb`] that was affected.
-    slot: AabbSlot,
+    /// The protocol slot that was affected.
+    slot: ProtocolSlot,
 }
 
 impl<'id> From<KnownEvent<'id>> for KnownKey<'id> {
@@ -51,7 +57,7 @@ pub struct KnownError {
     /// The node whose known slot is being reassigned.
     pub node: ErasedNodeId,
     /// The slot to which the known value is being reassigned.
-    pub slot: AabbSlot,
+    pub slot: ProtocolSlot,
     /// The current known value.
     pub has: Float,
     /// The new value that was attempted.
@@ -59,17 +65,36 @@ pub struct KnownError {
 }
 
 impl<'id> Known<'id> {
-    /// Get the known [`Take`] coordinates for a given node.
+    /// Known [`Take`] AABB for `node`, or default if none recorded.
     ///
     /// [`Take`]: crate::ProtocolSlot::Take
-    #[must_use = "getter"]
-    pub(in crate::store) fn take_aabb(&self, node: NodeId<'id>) -> Aabb<Option<Float>> {
+    fn take_aabb(&self, node: NodeId<'id>) -> Aabb<Option<Float>> {
         self.take_aabbs.get(&node).copied().unwrap_or_default()
     }
 
-    /// Set the known [`Take`] coordinate for a given node and slot.
+    /// Known [`Give`] AABB for `node`, or default if none recorded.
     ///
-    /// [`Take`]: crate::ProtocolSlot::Take
+    /// [`Give`]: crate::ProtocolSlot::Give
+    fn give_aabb(&self, node: NodeId<'id>) -> Aabb<Option<Float>> {
+        self.give_aabbs.get(&node).copied().unwrap_or_default()
+    }
+
+    /// Get the known value for a protocol slot, if present.
+    #[must_use = "getter"]
+    pub(in crate::store) fn known_slot(
+        &self,
+        node: NodeId<'id>,
+        slot: ProtocolSlot,
+    ) -> Option<Float> {
+        delegate_match!(match slot {
+            ProtocolSlot::{ Take: take_aabb, Give: give_aabb }(aabb_slot) => {
+                let aabb = self.$assoc_ts(node);
+                *aabb_slot.coord_ref(&aabb)
+            },
+        })
+    }
+
+    /// Set the known protocol coordinate for a given node and slot.
     ///
     /// # Errors
     /// - The new value is not within [`Tolerance`] of the current known value.
@@ -77,11 +102,15 @@ impl<'id> Known<'id> {
         &mut self,
         tolerance: Tolerance<Float>,
         node: NodeId<'id>,
-        slot: AabbSlot,
+        slot: ProtocolSlot,
         value: Float,
     ) -> Result<bool, KnownError> {
-        let entry = self.take_aabbs.entry(node).or_default();
-        let coord_slot = slot.coord_mut(entry);
+        let coord_slot = delegate_match!(match slot {
+            ProtocolSlot::{ Take: take_aabbs, Give: give_aabbs }(aabb_slot) => {
+                let entry = self.$assoc_ts.entry(node).or_default();
+                aabb_slot.coord_mut(entry)
+            },
+        });
         if let Some(coord) = coord_slot {
             if tolerance.eq_residual(*coord, value) {
                 Ok(false)
