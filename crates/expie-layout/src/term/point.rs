@@ -41,9 +41,8 @@ where
         D: EffectDialect,
     {
         cx.register(Some(self.marker), |cx, node| {
-            let size = aa_size(0.px(), 0.px());
-            helpers::bind_size_take(cx, node, size);
-            cx.extend_constraints(helpers::constrain_eq_aabb_give_take(node));
+            helpers::bind_take_to_size(cx, node, aa_size(0.px(), 0.px()));
+            helpers::bind_give_to_take(cx, node);
         });
     }
 }

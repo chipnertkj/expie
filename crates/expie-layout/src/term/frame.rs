@@ -80,12 +80,11 @@ where
         D: EffectDialect,
     {
         cx.register(self.marker.take(), |cx, node| {
-            helpers::bind_size_take(cx, node, self.size);
-            cx.extend_constraints(helpers::constrain_eq_aabb_give_take(node));
+            helpers::bind_take_to_size(cx, node, self.size);
+            helpers::bind_give_to_take(cx, node);
             self.child.lower(cx);
             let (store, hierarchy, ..) = cx.split_borrow();
-            let pin_children = helpers::constrain_eq_pin_children_to_give(hierarchy, node);
-            store.as_mut().extend_constraints(pin_children);
+            helpers::pin_children_to_give(store.as_mut(), hierarchy, node);
         });
     }
 }
