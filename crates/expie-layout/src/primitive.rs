@@ -8,7 +8,8 @@ mod unit;
 pub use self::{
     geom::{
         AaEdges, AaOffset, AaSize, Aabb, Layout, aa_edges, aa_edges_cross_uniform,
-        aa_edges_uniform, aa_offset, aa_size, aabb, aabb_from_parts,
+        aa_edges_uniform, aa_offset, aa_offset_uniform, aa_size, aa_size_uniform, aabb,
+        aabb_from_parts,
     },
     length::{IntoLength, Length, LengthPending, ProtocolLength, Value},
     unit::{

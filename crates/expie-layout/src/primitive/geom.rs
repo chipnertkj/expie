@@ -127,6 +127,13 @@ pub const fn aa_offset<T>(horizontal: T, vertical: T) -> AaOffset<T> {
     }
 }
 
+/// Build a [`AaOffset`] with uniform length for both horizontal and vertical
+/// axes.
+#[must_use = "constructor"]
+pub fn aa_offset_uniform<T: Clone>(length: T) -> AaOffset<T> {
+    aa_offset(length.clone(), length)
+}
+
 impl_primitive!([horizontal, vertical] for AaOffset<T>);
 impl_primitive!(@into_iter [horizontal, vertical; 2] for AaOffset<T>);
 impl_primitive!(@math [horizontal, vertical] for AaOffset<T>);
@@ -148,6 +155,13 @@ pub const fn aa_size<T>(horizontal: T, vertical: T) -> AaSize<T> {
         horizontal,
         vertical,
     }
+}
+
+/// Build a [`AaSize`] with uniform length for both horizontal and vertical
+/// axes.
+#[must_use = "constructor"]
+pub fn aa_size_uniform<T: Clone>(length: T) -> AaSize<T> {
+    aa_size(length.clone(), length)
 }
 
 impl_primitive!([horizontal, vertical] for AaSize<T>);
