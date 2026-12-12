@@ -58,6 +58,14 @@ pub fn frame<'id>(width: impl Into<Length<'id>>, height: impl Into<Length<'id>>)
     }
 }
 
+/// Build a [`Frame`] with the supplied length for both width and height.
+///
+/// See [`frame`] for more details.
+#[must_use = "constructor"]
+pub fn frame_square<'id>(length: impl Into<Length<'id>> + Clone) -> Frame<'id, ()> {
+    frame(length.clone(), length)
+}
+
 impl<'id, H, D, E, C> Term<'id, H, D, E> for Frame<'id, C>
 where
     H: Host,

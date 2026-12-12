@@ -7,6 +7,6 @@ mod frame;
 mod point;
 
 pub use self::{
-    frame::{Frame, frame},
+    frame::{Frame, frame, frame_square},
     point::{Point, point},
 };
