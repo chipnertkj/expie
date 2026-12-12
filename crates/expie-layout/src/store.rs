@@ -335,6 +335,37 @@ pub trait LayoutPass<'id> {
     fn push_length_bind(&mut self, length_bind: LengthBind<'id>);
 }
 
+/// Implement [`LayoutPass`] for [`LayoutStore`].
+impl<'id> LayoutPass<'id> for LayoutStore<'id> {
+    fn push_constraint(&mut self, constraint: impl Into<Constraint<LayoutVar<'id>, Float>>) {
+        self.system.push(constraint.into());
+    }
+
+    fn extend_constraints(
+        &mut self,
+        constraints: impl IntoIterator<Item = impl Into<Constraint<LayoutVar<'id>, Float>>>,
+    ) {
+        self.system.extend(constraints.into_iter().map(Into::into));
+    }
+
+    fn push_job<J: LayoutJob<'id>>(&mut self, job: J) {
+        self.jobs.push(job);
+    }
+
+    fn extend_jobs<J: LayoutJob<'id>>(&mut self, jobs: impl IntoIterator<Item = J>) {
+        self.jobs.extend(jobs);
+    }
+
+    fn scene_metrics(&self) -> SceneMetrics {
+        self.scene_metrics
+    }
+
+    fn push_length_bind(&mut self, length_bind: LengthBind<'id>) {
+        self.length_binds.push(length_bind);
+    }
+}
+
+/// Forward [`LayoutPass`] calls to the contained [`LayoutStore`].
 impl<'id, H, D, E> LayoutPass<'id> for PassCx<'id, '_, '_, H, D, E>
 where
     H: Host,
@@ -342,37 +373,30 @@ where
     <H as Host>::Store<'id>: AsMut<LayoutStore<'id>> + AsRef<LayoutStore<'id>>,
 {
     fn push_constraint(&mut self, constraint: impl Into<Constraint<LayoutVar<'id>, Float>>) {
-        let layout = self.store_mut().as_mut();
-        let system = &mut layout.system;
-        system.push(constraint.into());
+        self.store_mut().as_mut().push_constraint(constraint);
     }
 
     fn extend_constraints(
         &mut self,
         constraints: impl IntoIterator<Item = impl Into<Constraint<LayoutVar<'id>, Float>>>,
     ) {
-        let layout = self.store_mut().as_mut();
-        let system = &mut layout.system;
-        system.extend(constraints.into_iter().map(Into::into));
+        self.store_mut().as_mut().extend_constraints(constraints);
     }
 
     fn push_job<J: LayoutJob<'id>>(&mut self, job: J) {
-        let layout = self.store_mut().as_mut();
-        layout.jobs.push(job);
+        self.store_mut().as_mut().push_job(job);
     }
 
     fn extend_jobs<J: LayoutJob<'id>>(&mut self, jobs: impl IntoIterator<Item = J>) {
-        let layout = self.store_mut().as_mut();
-        layout.jobs.extend(jobs);
+        self.store_mut().as_mut().extend_jobs(jobs);
     }
 
     fn scene_metrics(&self) -> SceneMetrics {
-        self.store().as_ref().scene_metrics
+        self.store().as_ref().scene_metrics()
     }
 
     fn push_length_bind(&mut self, length_bind: LengthBind<'id>) {
-        let layout = self.store_mut().as_mut();
-        layout.length_binds.push(length_bind);
+        self.store_mut().as_mut().push_length_bind(length_bind);
     }
 }
 

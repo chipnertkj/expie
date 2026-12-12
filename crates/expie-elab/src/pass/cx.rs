@@ -1,6 +1,6 @@
 //! A context for mutating a [`Pass`] under a specific node.
 
-use crate::{Effects, Host, Marker, MarkerRef, NodeId, Pass, effect::EffectDialect};
+use crate::{Effects, Hierarchy, Host, Marker, MarkerRef, NodeId, Pass, effect::EffectDialect};
 
 /// A view of [`Pass`], targetting an existing node in the hierarchy.
 ///
@@ -182,5 +182,18 @@ impl<'id, 'host, 'pass, H: Host, D: EffectDialect, E> PassCx<'id, 'host, 'pass, 
     #[must_use = "getter"]
     pub const fn store_mut(&mut self) -> &mut H::Store<'id> {
         &mut self.pass.store
+    }
+
+    /// Split the borrow of the [`PassCx`] into a tuple of, in order:
+    /// - *Mutable* reference of [`Host::Store`],
+    /// - *Shared* reference of [`Hierarchy`],
+    /// - *Mutable* reference of [`Effects`].
+    ///
+    /// This is useful for operations that might not play nicely with borrow
+    /// aliasing caused by a borrow of [`PassCx`].
+    pub const fn split_borrow(
+        &mut self,
+    ) -> (&mut H::Store<'id>, &Hierarchy<'id>, &mut Effects<'id, D, E>) {
+        (&mut self.pass.store, &self.pass.hierarchy, self.effects)
     }
 }
