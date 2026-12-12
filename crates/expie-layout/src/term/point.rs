@@ -16,7 +16,15 @@ pub struct Point<'id> {
     pub marker: Marker<'id>,
 }
 
-/// Build a [`Point`].
+/// Build a [`Point`], taking a mandatory [`Marker`].
+///
+/// # Point
+/// A layout [`Term`] that has no size, i.e. its take-AABB and give-AABB are
+/// both zero-sized.
+///
+/// A point must be supplied with a [`Marker`] for identification.
+/// The primary use of a point is referencing a dynamically calculated position
+/// for use in another term's calculations.
 #[must_use = "constructor"]
 pub const fn point(marker: Marker<'_>) -> Point<'_> {
     Point { marker }

@@ -40,7 +40,15 @@ impl<'id, C> Frame<'id, C> {
 }
 
 /// Build a [`Frame`] with the supplied width and height.
-// TODO: user-facing doc
+///
+/// # Frame
+/// A layout [`Term`] that takes a fixed size and pins its children against its
+/// top-left origin.
+///
+/// The take-AABB and give-AABB of this term are equal to each other.
+///
+/// A frame may be supplied with a [`Marker`] (via [`Frame::mark`]) for
+/// identification while constructing a term tree.
 #[must_use = "constructor"]
 pub fn frame<'id>(width: impl Into<Length<'id>>, height: impl Into<Length<'id>>) -> Frame<'id, ()> {
     Frame {
