@@ -172,6 +172,18 @@ impl<'id, 'host, 'pass, H: Host, D: EffectDialect, E> PassCx<'id, 'host, 'pass, 
         self.pass.hierarchy.children_of(node)
     }
 
+    /// Get the number of children under `node`.
+    #[must_use = "length check"]
+    pub fn children_len(&self, node: NodeId<'id>) -> usize {
+        self.pass.hierarchy.children_len(node)
+    }
+
+    /// Get the `n`th child of `node` in allocation order, if present.
+    #[must_use = "getter"]
+    pub fn child_at(&self, node: NodeId<'id>, n: usize) -> Option<NodeId<'id>> {
+        self.pass.hierarchy.child_at(node, n)
+    }
+
     /// Get a direct reference to the [`Host::Store`] of the [`Pass`].
     #[must_use = "getter"]
     pub const fn store(&self) -> &H::Store<'id> {

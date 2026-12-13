@@ -100,4 +100,16 @@ impl<'id> Hierarchy<'id> {
     pub fn children_of(&self, node: NodeId<'id>) -> impl Iterator<Item = NodeId<'id>> + '_ {
         self.node(node).children.iter().copied()
     }
+
+    /// Get the number of children under `node`.
+    #[must_use = "length check"]
+    pub fn children_len(&self, node: NodeId<'id>) -> usize {
+        self.node(node).children.len()
+    }
+
+    /// Get the `n`th child of `node` in allocation order, if present.
+    #[must_use = "getter"]
+    pub fn child_at(&self, node: NodeId<'id>, n: usize) -> Option<NodeId<'id>> {
+        self.node(node).children.get(n).copied()
+    }
 }
