@@ -5,10 +5,12 @@
 
 mod frame;
 mod inset;
+mod margin;
 mod point;
 
 pub use self::{
     frame::{Frame, frame, frame_square},
     inset::{Inset, inset, inset_horizontal, inset_uniform, inset_vertical},
+    margin::{Margin, margin, margin_horizontal, margin_uniform, margin_vertical},
     point::{Point, point},
 };
