@@ -111,6 +111,55 @@ pub fn conflict(n: usize) -> Vec<Constraint<usize, f64>> {
     out
 }
 
+/// Seed `0..n`, then one linear `sum(x_i) = n` (many terms in a single eq).
+///
+/// Stresses fat residual absorb / like-term gather.
+///
+/// # Panics
+/// If `n < 1`.
+#[must_use]
+pub fn fat_linear(n: usize) -> Vec<Constraint<usize, f64>> {
+    assert!(n >= 1, "fat_linear needs at least one variable");
+    let mut out = Vec::with_capacity(n + 1);
+    (0..n)
+        .map(|i| Seed::authorative(Var(i), 1.0).constraint())
+        .for_each(|c| out.push(c));
+    // Bench sizes stay well below the f64 mantissa limit.
+    #[allow(clippy::cast_precision_loss)]
+    let sum = n as f64;
+    let terms = (0..n).map(|i| LinearEqTerm::new(Var(i)));
+    out.push(LinearEq::new(sum, terms).constraint());
+    out
+}
+
+/// Seed `x0`, pairwise-chain `x_i = x_(i-1)`, and one fat linear
+/// `y = sum(x_0..x_(n-1))` with `y = Var(n)`.
+///
+/// The fat equation starts with many unknowns and shrinks on each chain wake
+/// until it unit-propagates `y`.
+///
+/// # Panics
+/// If `n < 1`.
+#[must_use]
+pub fn fat_shrink(n: usize) -> Vec<Constraint<usize, f64>> {
+    assert!(n >= 1, "fat_shrink needs at least one summand");
+    let mut out = Vec::with_capacity(n + 1);
+    out.push(Seed::authorative(Var(0), 1.0).constraint());
+    // 0 = x_(i-1) - x_i => x_i = x_(i-1)
+    (1..n)
+        .map(|i| {
+            let t1 = LinearEqTerm::new(Var(i - 1));
+            let t2 = LinearEqTerm::scaled(Var(i), -1.0);
+            LinearEq::new(0.0, [t1, t2]).constraint()
+        })
+        .for_each(|c| out.push(c));
+    // 0 = sum(x_i) - y
+    let mut terms: Vec<_> = (0..n).map(|i| LinearEqTerm::new(Var(i))).collect();
+    terms.push(LinearEqTerm::scaled(Var(n), -1.0));
+    out.push(LinearEq::zero_with(terms).constraint());
+    out
+}
+
 /// A named profile builder.
 type Profile = (&'static str, ProfileBuilder);
 
@@ -124,5 +173,7 @@ pub fn profiles() -> &'static [Profile] {
         ("underdetermined", underdetermined),
         ("forward_mix", forward_mix),
         ("conflict", conflict),
+        ("fat_linear", fat_linear),
+        ("fat_shrink", fat_shrink),
     ]
 }
