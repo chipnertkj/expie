@@ -6,7 +6,7 @@ use std::task::Poll;
 
 use expie_elab::{EffectDialect, Hierarchy, Host, NodeId, PassCx};
 use expie_solver::{
-    Constraint, Seed, SolveSession, Tolerance,
+    Constraint, Seed, SeedProvenance, SolveSession, Tolerance,
     error::{PropagateError, SeedError},
 };
 
@@ -315,6 +315,7 @@ impl<'id> LayoutStore<'id> {
             let LengthBind {
                 sink,
                 pending: LengthPending(pending),
+                provenance,
             } = &self.length_binds[skipped];
             let Some(target) = hierarchy.marked_node(pending.target) else {
                 return Err(ResolveLengthError::UnknownNode);
@@ -328,7 +329,7 @@ impl<'id> LayoutStore<'id> {
             let value = known * pending.coeff;
             let sink = *sink;
             // Push a new seed into the progressive session.
-            let seed = Seed::authorative(sink, value);
+            let seed = Seed::new(sink, value, *provenance);
             session
                 .push_seed(seed, tolerance)
                 .map_err(EraseLayoutKeys::erased)?;
@@ -471,4 +472,6 @@ pub struct LengthBind<'id> {
     pub sink: LayoutVar<'id>,
     /// Dependency that must become known before the sink can be seeded.
     pub pending: LengthPending<'id>,
+    /// Provenance of the seed once the pending length is resolved.
+    pub provenance: SeedProvenance,
 }

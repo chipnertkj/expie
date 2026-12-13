@@ -1,6 +1,7 @@
 //! Fixed-size layout container [`Term`].
 
 use expie_elab::{EffectDialect, Host, Marker, PassCx, Term};
+use expie_solver::SeedProvenance;
 
 use crate::{
     LayoutPass, LayoutStore, helpers,
@@ -80,7 +81,7 @@ where
         D: EffectDialect,
     {
         cx.register(self.marker.take(), |cx, node| {
-            helpers::bind_take_to_size(cx, node, self.size);
+            helpers::bind_take_to_size(cx, node, self.size, SeedProvenance::Authorative);
             helpers::bind_give_to_take(cx, node);
             self.child.lower(cx);
             let (store, hierarchy, ..) = cx.split_borrow();

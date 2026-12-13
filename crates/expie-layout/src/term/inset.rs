@@ -1,6 +1,7 @@
 //! Give-AABB inset layout container [`Term`].
 
 use expie_elab::{EffectDialect, Host, Marker, PassCx, Term};
+use expie_solver::SeedProvenance;
 
 use crate::{
     LayoutPass, LayoutStore, LayoutVar, helpers,
@@ -104,7 +105,14 @@ where
             // Inset the take-AABB by the edges.
             let take = LayoutVar::aabb_take(node);
             let give = LayoutVar::aabb_give(node);
-            helpers::inset_aabb(cx, node, take, give, self.edges);
+            helpers::inset_aabb(
+                cx,
+                node,
+                take,
+                give,
+                self.edges,
+                SeedProvenance::Authorative,
+            );
             // Pin children to the give origin.
             self.child.lower(cx);
             let (store, hierarchy, ..) = cx.split_borrow();

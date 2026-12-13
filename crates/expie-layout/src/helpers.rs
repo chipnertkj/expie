@@ -1,7 +1,7 @@
 ﻿//! Common operations for lowering layout terms.
 
 use expie_elab::{Hierarchy, NodeId};
-use expie_solver::{LinearEq, Seed};
+use expie_solver::{LinearEq, Seed, SeedProvenance};
 
 use crate::{
     LayoutPass, LayoutVar, LengthBind,
@@ -17,11 +17,12 @@ pub fn bind_take_to_size<'id>(
     cx: &mut impl LayoutPass<'id>,
     node: NodeId<'id>,
     size: AaSize<impl Into<Length<'id>>>,
+    provenance: SeedProvenance,
 ) {
     size.into_iter()
         .zip(LayoutVar::size_take(node))
         .for_each(|(length, sink)| {
-            bind_length(cx, length.into(), sink);
+            bind_length(cx, length.into(), sink, provenance);
         });
 }
 
@@ -31,11 +32,16 @@ pub fn bind_length<'id>(
     cx: &mut impl LayoutPass<'id>,
     length: impl Into<Length<'id>>,
     sink: LayoutVar<'id>,
+    provenance: SeedProvenance,
 ) {
     let result = length.into().to_layout(cx.scene_metrics());
     match result {
-        Ok(length) => cx.push_constraint(Seed::authorative(sink, length.raw())),
-        Err(pending) => cx.push_length_bind(LengthBind { sink, pending }),
+        Ok(length) => cx.push_constraint(Seed::new(sink, length.raw(), provenance)),
+        Err(pending) => cx.push_length_bind(LengthBind {
+            sink,
+            pending,
+            provenance,
+        }),
     }
 }
 
@@ -45,10 +51,11 @@ pub fn bind_aabb<'id>(
     cx: &mut impl LayoutPass<'id>,
     aabb: Aabb<impl Into<Length<'id>>>,
     sink: Aabb<LayoutVar<'id>>,
+    provenance: SeedProvenance,
 ) {
     aabb.into_iter()
         .zip(sink)
-        .for_each(|(length, sink)| bind_length(cx, length, sink));
+        .for_each(|(length, sink)| bind_length(cx, length, sink, provenance));
 }
 
 /// Equality constraints which enforce that the take-aabb of a node equals its
@@ -103,6 +110,7 @@ pub fn inset_aabb<'id>(
     outer: Aabb<LayoutVar<'id>>,
     inner: Aabb<LayoutVar<'id>>,
     edges: AaEdges<impl Into<Length<'id>>>,
+    provenance: SeedProvenance,
 ) {
     // Allocate edge length variables.
     let edge_vars = AaEdges {
@@ -113,7 +121,9 @@ pub fn inset_aabb<'id>(
     }
     .map(|s| cx.alloc_local(owner, s));
     // Bind edge lengths as variables.
-    edges.merge(edge_vars, |length, sink| bind_length(cx, length, sink));
+    edges.merge(edge_vars, |length, sink| {
+        bind_length(cx, length, sink, provenance);
+    });
     // Build constraints for each edge of the inner AABB.
     let AaEdges {
         left,

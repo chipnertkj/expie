@@ -3,7 +3,7 @@
 use std::task::Poll;
 
 use expie_elab::{Hierarchy, NodeId};
-use expie_solver::{LinearEq, Seed};
+use expie_solver::{LinearEq, Seed, SeedProvenance};
 
 use crate::{
     JobCx, LayoutPass, LayoutVar,
@@ -35,7 +35,7 @@ impl<'id> HugChildrenJob<'id> {
 impl<'id> LayoutJob<'id> for HugChildrenJob<'id> {
     fn poll(&mut self, cx: &mut JobCx<'id, '_>) -> Result<Poll<()>, JobError> {
         if let Poll::Ready(hugged) = hug_takes(cx, self.node) {
-            cx.seed_aabb(self.target, hugged)?;
+            cx.seed_aabb(self.target, hugged, SeedProvenance::Computed)?;
             Ok(Poll::Ready(()))
         } else {
             Ok(Poll::Pending)

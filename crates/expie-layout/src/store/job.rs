@@ -3,7 +3,7 @@
 use std::{fmt::Debug, task::Poll};
 
 use expie_elab::{Hierarchy, NodeId};
-use expie_solver::{Seed, SolveSession, Tolerance, error::SeedError};
+use expie_solver::{Seed, SeedProvenance, SolveSession, Tolerance, error::SeedError};
 
 use crate::{
     ErasedLayoutVar, LayoutSlot, LayoutStore, LayoutVar, ProtocolSlot,
@@ -258,11 +258,12 @@ impl<'id> JobCx<'id, '_> {
         &mut self,
         target: Aabb<LayoutVar<'id>>,
         values: Aabb<Float>,
+        provenance: SeedProvenance,
     ) -> Result<(), JobError> {
         target
             .into_iter()
             .zip(values)
-            .try_for_each(|(var, value)| self.push_seed(Seed::authorative(var, value)))
+            .try_for_each(|(var, value)| self.push_seed(Seed::new(var, value, provenance)))
     }
 }
 

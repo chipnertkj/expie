@@ -1,6 +1,7 @@
 //! Zero-sized layout primitive for positioning.
 
 use expie_elab::{EffectDialect, Host, Marker, PassCx, Term};
+use expie_solver::SeedProvenance;
 
 use crate::{
     LayoutPass, helpers,
@@ -41,7 +42,12 @@ where
         D: EffectDialect,
     {
         cx.register(Some(self.marker), |cx, node| {
-            helpers::bind_take_to_size(cx, node, aa_size(0.px(), 0.px()));
+            helpers::bind_take_to_size(
+                cx,
+                node,
+                aa_size(0.px(), 0.px()),
+                SeedProvenance::Authorative,
+            );
             helpers::bind_give_to_take(cx, node);
         });
     }
