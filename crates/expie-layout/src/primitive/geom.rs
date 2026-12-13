@@ -127,11 +127,13 @@ pub const fn aa_offset<T>(horizontal: T, vertical: T) -> AaOffset<T> {
     }
 }
 
-/// Build a [`AaOffset`] with uniform length for both horizontal and vertical
-/// axes.
-#[must_use = "constructor"]
-pub fn aa_offset_uniform<T: Clone>(length: T) -> AaOffset<T> {
-    aa_offset(length.clone(), length)
+impl<T: Clone> AaOffset<T> {
+    /// Build a [`AaOffset`] with uniform length for both horizontal and
+    /// vertical axes.
+    #[must_use = "constructor"]
+    pub fn uniform(length: T) -> Self {
+        aa_offset(length.clone(), length)
+    }
 }
 
 impl_primitive!([horizontal, vertical] for AaOffset<T>);
@@ -157,11 +159,13 @@ pub const fn aa_size<T>(horizontal: T, vertical: T) -> AaSize<T> {
     }
 }
 
-/// Build a [`AaSize`] with uniform length for both horizontal and vertical
-/// axes.
-#[must_use = "constructor"]
-pub fn aa_size_uniform<T: Clone>(length: T) -> AaSize<T> {
-    aa_size(length.clone(), length)
+impl<T: Clone> AaSize<T> {
+    /// Build a [`AaSize`] with uniform length for both horizontal and vertical
+    /// axes.
+    #[must_use = "constructor"]
+    pub fn uniform(length: T) -> Self {
+        aa_size(length.clone(), length)
+    }
 }
 
 impl_primitive!([horizontal, vertical] for AaSize<T>);
@@ -180,16 +184,18 @@ pub struct Aabb<T> {
     pub size: AaSize<T>,
 }
 
-/// Build a [`Aabb`] from a given origin and size.
-#[must_use = "constructor"]
-pub const fn aabb_from_parts<T>(origin: AaOffset<T>, size: AaSize<T>) -> Aabb<T> {
-    Aabb { origin, size }
+impl<T> Aabb<T> {
+    /// Build a [`Aabb`] from a given origin and size.
+    #[must_use = "constructor"]
+    pub const fn from_parts(origin: AaOffset<T>, size: AaSize<T>) -> Self {
+        Self { origin, size }
+    }
 }
 
 /// Build a [`Aabb`] from its raw components.
 #[must_use = "constructor"]
 pub const fn aabb<T>(hpos: T, vpos: T, hsize: T, vsize: T) -> Aabb<T> {
-    aabb_from_parts(aa_offset(hpos, vpos), aa_size(hsize, vsize))
+    Aabb::from_parts(aa_offset(hpos, vpos), aa_size(hsize, vsize))
 }
 
 impl_primitive!(@via [origin, size] for Aabb<T>);
@@ -214,7 +220,7 @@ pub struct AaEdges<T> {
     pub bottom: T,
 }
 
-/// Build a [`AaEdges`] from a given set of values, in order.
+/// Build an [`AaEdges`] primitive from a given set of values, in order.
 #[must_use = "constructor"]
 pub const fn aa_edges<T>(left: T, right: T, top: T, bottom: T) -> AaEdges<T> {
     AaEdges {
@@ -225,18 +231,20 @@ pub const fn aa_edges<T>(left: T, right: T, top: T, bottom: T) -> AaEdges<T> {
     }
 }
 
-/// Build a [`AaEdges`] from a given length, where all edges have the same
-/// value.
-#[must_use = "constructor"]
-pub fn aa_edges_uniform<T: Clone>(length: T) -> AaEdges<T> {
-    aa_edges(length.clone(), length.clone(), length.clone(), length)
-}
+impl<T: Clone> AaEdges<T> {
+    /// Build an [`AaEdges`] primitive from a given length, where all edges have
+    /// the same value.
+    #[must_use = "constructor"]
+    pub fn uniform(length: T) -> Self {
+        aa_edges(length.clone(), length.clone(), length.clone(), length)
+    }
 
-/// Build a [`AaEdges`] from a given length, where both of the horizontal and
-/// vertical edges have the same value.
-#[must_use = "constructor"]
-pub fn aa_edges_cross_uniform<T: Clone>(horizontal: T, vertical: T) -> AaEdges<T> {
-    aa_edges(horizontal.clone(), horizontal, vertical.clone(), vertical)
+    /// Build an [`AaEdges`] primitive from a given length, where both of the
+    /// horizontal and vertical edges have the same value.
+    #[must_use = "constructor"]
+    pub fn cross_uniform(horizontal: T, vertical: T) -> Self {
+        aa_edges(horizontal.clone(), horizontal, vertical.clone(), vertical)
+    }
 }
 
 impl_primitive!([left, right, top, bottom] for AaEdges<T>);

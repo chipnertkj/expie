@@ -4,7 +4,7 @@ use expie_elab::{EffectDialect, Host, Marker, PassCx, Term};
 
 use crate::{
     LayoutPass, LayoutStore, LayoutVar, helpers,
-    primitive::{AaEdges, IntoLength as _, Length, aa_edges_cross_uniform, aa_edges_uniform},
+    primitive::{AaEdges, IntoLength as _, Length},
 };
 
 /// Give-AABB inset layout container [`Term`].
@@ -64,7 +64,7 @@ pub fn inset<'id>(edges: AaEdges<impl Into<Length<'id>>>) -> Inset<'id, ()> {
 /// See [`inset`] for more details.
 #[must_use = "constructor"]
 pub fn inset_horizontal<'id>(length: impl Into<Length<'id>>) -> Inset<'id, ()> {
-    inset(aa_edges_cross_uniform(length.into(), 0.px().into()))
+    inset(AaEdges::cross_uniform(length.into(), 0.px().into()))
 }
 
 /// Build an [`Inset`] with the supplied length for both of the vertical edges.
@@ -73,7 +73,7 @@ pub fn inset_horizontal<'id>(length: impl Into<Length<'id>>) -> Inset<'id, ()> {
 /// See [`inset`] for more details.
 #[must_use = "constructor"]
 pub fn inset_vertical<'id>(length: impl Into<Length<'id>>) -> Inset<'id, ()> {
-    inset(aa_edges_cross_uniform(0.px().into(), length.into()))
+    inset(AaEdges::cross_uniform(0.px().into(), length.into()))
 }
 
 /// Build an [`Inset`] with the supplied length set uniformly for all four
@@ -82,7 +82,7 @@ pub fn inset_vertical<'id>(length: impl Into<Length<'id>>) -> Inset<'id, ()> {
 /// See [`inset`] for more details.
 #[must_use = "constructor"]
 pub fn inset_uniform<'id>(length: impl Into<Length<'id>>) -> Inset<'id, ()> {
-    inset(aa_edges_uniform(length.into()))
+    inset(AaEdges::uniform(length.into()))
 }
 
 impl<'id, H, D, E, C> Term<'id, H, D, E> for Inset<'id, C>

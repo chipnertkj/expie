@@ -6,11 +6,7 @@ mod length;
 mod unit;
 
 pub use self::{
-    geom::{
-        AaEdges, AaOffset, AaSize, Aabb, Layout, aa_edges, aa_edges_cross_uniform,
-        aa_edges_uniform, aa_offset, aa_offset_uniform, aa_size, aa_size_uniform, aabb,
-        aabb_from_parts,
-    },
+    geom::{AaEdges, AaOffset, AaSize, Aabb, Layout, aa_edges, aa_offset, aa_size, aabb},
     length::{IntoLength, Length, LengthPending, ProtocolLength, Value},
     unit::{
         Centimeter, Inch, LayoutLength, Millimeter, Pixel, Point, Ppi, SceneMetrics, SceneScale,
