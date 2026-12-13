@@ -23,7 +23,7 @@ fn harvest_give_from_take_eq() {
                 // 0 = take - give
                 cx.push_constraint(LinearEq::zero_with([
                     LinearEqTerm::new(take),
-                    LinearEqTerm::scaled(give, -1.),
+                    -LinearEqTerm::new(give),
                 ]));
 
                 let store = cx.store_mut();

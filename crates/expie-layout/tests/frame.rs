@@ -3,32 +3,7 @@
 use std::assert_matches;
 
 use expie_elab::{NoEffects, trait_prelude::*};
-use expie_layout::{
-    LayoutHost,
-    primitive::{AaOffset, AaSize, Aabb, IntoLength as _},
-    term::frame,
-};
-
-/// Assert that an [`Aabb`] matches the given values.
-///
-/// Coordinates are in the order of `[hpos, vpos, hsize, vsize]`.
-macro_rules! assert_matches_aabb {
-    ($left:expr => [$hpos:expr, $vpos:expr, $hsize:expr, $vsize:expr $(,)?]) => {
-        assert_matches!(
-            $left,
-            Some(Aabb {
-                origin: AaOffset {
-                    horizontal: $hpos,
-                    vertical: $vpos
-                },
-                size: AaSize {
-                    horizontal: $hsize,
-                    vertical: $vsize
-                },
-            })
-        );
-    };
-}
+use expie_layout::{LayoutHost, assert_matches_aabb, primitive::IntoLength as _, term::frame};
 
 /// Test absolute-sized frame.
 #[test]
@@ -90,7 +65,7 @@ fn frame_child_pinned_to_parent_origin() {
     });
 }
 
-/// Test child frame relative-sized to parent frame.
+/// Test child frame relative-sized to parent take and give sizes.
 ///
 /// This also requires parent to pin children to its origin.
 #[test]
@@ -99,7 +74,7 @@ fn frame_child_relative_size() {
         let (parent, parent_ref) = pass.marker();
         let (child, child_ref) = pass.marker();
         let (parent, child) = pass.cx(&mut effects, |mut cx| {
-            let child = frame(0.5.tw(parent_ref), 0.5.th(parent_ref)).mark(child);
+            let child = frame(0.5.tw(parent_ref), 0.5.gh(parent_ref)).mark(child);
             let parent = frame(240, 120).mark(parent).child(child);
             parent.lower(&mut cx);
             let parent = cx.marked_node(parent_ref).expect("parent");

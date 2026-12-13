@@ -4,6 +4,7 @@ pub mod helpers;
 pub mod primitive;
 pub mod term;
 
+mod assert;
 mod host;
 mod store;
 mod var;
@@ -11,7 +12,7 @@ mod var;
 pub use self::{
     host::LayoutHost,
     store::{JobCx, LayoutPass, LayoutStore, LengthBind},
-    var::{AabbSlot, LayoutSlot, LayoutVar, LocalSlot, ProtocolSlot},
+    var::{AabbSlot, ErasedLayoutVar, LayoutSlot, LayoutVar, LocalSlot, ProtocolSlot},
 };
 
 /// Error types defined in this crate.

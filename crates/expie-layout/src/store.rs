@@ -5,11 +5,15 @@
 use std::task::Poll;
 
 use expie_elab::{EffectDialect, Hierarchy, Host, NodeId, PassCx};
-use expie_solver::{Constraint, Seed, SolveSession, Tolerance, Var};
+use expie_solver::{
+    Constraint, Seed, SolveSession, Tolerance, Var,
+    error::{PropagateError, SeedError},
+};
 
 use crate::{
-    LayoutSlot, LayoutVar, LocalSlot, ProtocolSlot,
+    ErasedLayoutVar, LayoutSlot, LayoutVar, LocalSlot, ProtocolSlot,
     primitive::{Float, LengthPending, SceneMetrics},
+    var::EraseLayoutKeys,
 };
 
 mod deps;
@@ -31,14 +35,20 @@ pub use self::{
 #[error("unable to run deferred layout")]
 pub enum RunDeferredError {
     /// Conflicting known take-axis fact.
-    #[error("during known phase")]
+    #[error("conflicting known layout coordinate")]
     Known(#[from] KnownError),
     /// Unable to resolve length binds.
     #[error("unable to resolve length binds")]
     ResolveLength(#[from] ResolveLengthError),
-    /// Job phase error.
-    #[error("during job fixpoint phase")]
+    /// A deferred layout job failed while polling.
+    #[error("deferred layout job failed")]
     Job(#[from] JobError),
+    /// Conflicting seed while building or extending the layout solve.
+    #[error("unable to seed layout constraints")]
+    Seed(#[from] SeedError<ErasedLayoutVar, Float>),
+    /// Layout constraint propagation failed.
+    #[error("unable to propagate layout constraints")]
+    Propagate(#[from] PropagateError<ErasedLayoutVar, Float>),
     /// Unable to make progress while jobs remain [`Poll::Pending`].
     // TODO: MUST include useful information like job ids, debug labels, job constraint labels,
     // owner node etc.
@@ -57,6 +67,9 @@ pub enum ResolveLengthError {
     /// Seeding a sink conflicts with an existing known.
     #[error("seeding sink conflicts with existing known")]
     Known(#[from] KnownError),
+    /// Seeding a sink conflicts with an existing session bind.
+    #[error("seeding sink conflicts with session bind")]
+    Seed(#[from] SeedError<ErasedLayoutVar, Float>),
 }
 
 /// Mutable state for the layout [`Pass`].
@@ -145,112 +158,94 @@ impl<'id> LayoutStore<'id> {
         }
     }
 
-    /// Drain [`KnownEvent`]s until the queue is quiet.
+    /// Run a fixpoint loop that grows the known table from pending
+    /// [`LengthBind`]s and `session`.
+    ///
+    /// Each round:
+    /// - drains [`KnownEvent`]s for dependency listeners;
+    /// - resolves length binds whose pending slots are already known, seeding
+    ///   their sinks into `session`;
+    /// - propagates `session` and harvests new protocol binds into knowns.
+    ///
+    /// The loop continues while a round resolves at least one length bind.
     ///
     /// [`KnownEvent`]: self::Known::drain_events
     ///
     /// # Returns
-    /// - `true` if any known event was drained or any length bind was applied.
-    /// - `false` if the known event queue was empty and no length binds could
-    ///   be resolved.
+    /// - `true` if at least one length bind was resolved.
+    /// - `false` if every remaining bind still awaits a known pending slot.
     ///
     /// # Errors
     /// - From [`Self::resolve_length_binds`].
+    /// - [`RunDeferredError::Propagate`] when session propagation fails.
+    /// - [`RunDeferredError::Known`] when harvest conflicts.
     pub(crate) fn propagate_known(
         &mut self,
         hierarchy: &Hierarchy<'id>,
         tolerance: Tolerance<Float>,
-    ) -> Result<bool, ResolveLengthError> {
-        // Track overall delta.
+        session: &mut SolveSession<LayoutVar<'id>, Float>,
+    ) -> Result<bool, RunDeferredError> {
         let mut progressed = false;
-        // Fixpoint propagation loop.
         loop {
-            // Track iteration delta.
-            let mut delta = false;
             for event in self.known.drain_events() {
-                // Any received event counts as iteration progress.
                 let key = KnownKey::from(event);
-                delta = true;
                 for _listener in self.deps.listeners(key) {
                     // TODO: wake JobIds in deps.listeners(key) once the job
                     // queue tracks ready vs sleeping.
                     // Until then run_deferred polls all jobs.
                 }
             }
-            // If we can resolve binds from knowns, count as iteration progress.
-            if self.resolve_length_binds(hierarchy, tolerance)? {
-                delta = true;
-            }
-            // If delta is true, we made progress during fixpoint run.
-            if delta {
-                progressed = true;
-            } else {
-                // No progress means we've reached a fixpoint.
+            if !self.resolve_length_binds(hierarchy, tolerance, session)? {
                 break;
             }
+            session
+                .propagate(tolerance)
+                .map_err(EraseLayoutKeys::erased)?;
+            self.harvest_session(session, tolerance)?;
+            progressed = true;
         }
-        // Return if any change occured whatsoever.
         Ok(progressed)
     }
 
-    /// Copy concrete [`Seed`] values for protocol coords into the known table.
+    /// Seed a [`SolveSession`] from the stored system and run it to a deferred
+    /// fixpoint, then return the session.
     ///
-    /// TODO: Local-slot seeds are solver-only for now.
+    /// Starts by propagating the session and harvesting protocol binds into
+    /// knowns. Each later round:
+    /// - runs [`Self::propagate_known`]
+    /// - polls every queued job once ([`Poll::Ready`] jobs are dropped,
+    ///   [`Poll::Pending`] jobs stay queued)
     ///
-    /// [`Seed`]: expie_solver::Seed
-    fn bootstrap_knowns_from_seeds<'c>(
-        system: impl IntoIterator<Item = &'c Constraint<LayoutVar<'id>, Float>>,
-        known: &mut Known<'id>,
-        tolerance: Tolerance<Float>,
-    ) -> Result<(), KnownError>
-    where
-        'id: 'c,
-    {
-        system
-            .into_iter()
-            .filter_map(|constraint| {
-                // Look only for Seed constraints.
-                let Constraint::Seed(seed) = constraint else {
-                    return None;
-                };
-                // Look only for protocol slots.
-                let var = seed.target.key();
-                let LayoutSlot::Protocol(slot) = var.slot else {
-                    return None;
-                };
-                Some((var.node, slot, seed.value))
-            })
-            .try_for_each(|(node, slot, value)| {
-                known.set_known_slot(tolerance, node, slot, value)?;
-                Ok(())
-            })
-    }
-
-    /// Bootstrap knowns from seeds, then alternate known drain and job polls
-    /// until the job queue is empty or a round makes no progress.
-    ///
-    /// Polls every job once per round:
-    /// - [`Poll::Pending`] jobs are sent back on the queue.
-    /// - [`Poll::Ready`] jobs are consumed.
+    /// Stops when the job queue is empty, or when a round leaves pending jobs
+    /// with no known or job progress.
     ///
     /// # Errors
-    /// - [`RunDeferredError::Known`] when bootstrap seeds disagree on the same
+    /// - [`RunDeferredError::Seed`] when the initial session seed conflicts.
+    /// - [`RunDeferredError::Propagate`] when session propagation fails.
+    /// - [`RunDeferredError::Known`] when harvested binds disagree on the same
     ///   protocol slot.
     /// - [`RunDeferredError::ResolveLength`]:
     ///     - [`ResolveLengthError::UnknownNode`] when a bind's marker has no
     ///       marked node.
     ///     - [`ResolveLengthError::Known`] when a resolved protocol sink
     ///       conflicts with an existing known.
+    ///     - [`ResolveLengthError::Seed`] when a resolved sink conflicts with a
+    ///       session bind.
     /// - [`RunDeferredError::Stalled`] when pending jobs remain but nothing
     ///   progressed.
     pub(crate) fn run_deferred(
         &mut self,
         hierarchy: &Hierarchy<'id>,
         tolerance: Tolerance<Float>,
-    ) -> Result<(), RunDeferredError> {
-        Self::bootstrap_knowns_from_seeds(&self.system, &mut self.known, tolerance)?;
+    ) -> Result<SolveSession<LayoutVar<'id>, Float>, RunDeferredError> {
+        let mut session =
+            SolveSession::new(&self.system, tolerance).map_err(EraseLayoutKeys::erased)?;
+        session
+            .propagate(tolerance)
+            .map_err(EraseLayoutKeys::erased)?;
+        self.harvest_session(&mut session, tolerance)?;
         loop {
-            let known_progress = self.propagate_known(hierarchy, tolerance)?;
+            let known_progress = self.propagate_known(hierarchy, tolerance, &mut session)?;
             let queue: Vec<_> = self.jobs.drain().collect();
             // Poll jobs while tracking delta.
             let mut job_progress = false;
@@ -264,8 +259,8 @@ impl<'id> LayoutStore<'id> {
             // If no jobs left, propagate further any knowns that may have been
             // resolved by jobs.
             if pending.is_empty() {
-                while self.propagate_known(hierarchy, tolerance)? {}
-                return Ok(());
+                while self.propagate_known(hierarchy, tolerance, &mut session)? {}
+                return Ok(session);
             }
             // Add back any remaining jobs onto the queue.
             self.jobs.extend_queued(pending);
@@ -295,10 +290,12 @@ impl<'id> LayoutStore<'id> {
     /// - [`ResolveLengthError::UnknownNode`] when a marker has no marked node.
     /// - [`ResolveLengthError::Known`] when seeding a take `sink` conflicts
     ///   with an existing known.
+    /// - [`ResolveLengthError::Seed`] when `session.push_seed` conflicts.
     fn resolve_length_binds(
         &mut self,
         hierarchy: &Hierarchy<'id>,
         tolerance: Tolerance<Float>,
+        session: &mut SolveSession<LayoutVar<'id>, Float>,
     ) -> Result<bool, ResolveLengthError> {
         let mut progress = false;
         // Incremented only when impossible to resolve.
@@ -320,9 +317,12 @@ impl<'id> LayoutStore<'id> {
             };
             // Compute the seed value using the known coordinate.
             let value = known * pending.coeff;
-            // Push a new seed to the system.
-            let seed = Seed::authorative(Var(*sink), value);
-            self.system.push(seed.into());
+            let sink = *sink;
+            // Push a new seed into the progressive session.
+            let seed = Seed::authorative(Var(sink), value);
+            session
+                .push_seed(&seed, tolerance)
+                .map_err(EraseLayoutKeys::erased)?;
             // Update known slot based on successful length bind resolve.
             if let LayoutSlot::Protocol(sink_slot) = sink.slot {
                 self.known

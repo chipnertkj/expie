@@ -3,12 +3,13 @@
 use std::collections::HashMap;
 
 use expie_elab::{EffectDialect, Effects, ErasedNodeId, Hierarchy, Host, NodeId};
-use expie_solver::{Solution, System as _, Tolerance};
+use expie_solver::{Solution, Tolerance, error::ClassifyError};
 
 use crate::{
-    LayoutSlot, LayoutStore, LayoutVar, ProtocolSlot,
+    ErasedLayoutVar, LayoutSlot, LayoutStore, LayoutVar, ProtocolSlot,
     error::RunDeferredError,
     primitive::{Aabb, Float, Layout},
+    var::EraseLayoutKeys,
 };
 
 /// Error that may occur when decoding a layout solution.
@@ -27,6 +28,9 @@ pub enum LayoutError {
     /// Deferred known/job fixpoint failed.
     #[error("during deferred phase")]
     Deferred(#[from] RunDeferredError),
+    /// Classification found undetermined layout variables.
+    #[error("layout left undetermined variables")]
+    Classify(#[from] ClassifyError<ErasedLayoutVar>),
     /// Decoding the solution failed.
     #[error("during decode phase")]
     Decode(#[from] DecodeError),
@@ -66,8 +70,9 @@ impl Host for LayoutHost {
     ) -> Self::Output<'id, D, E>
 where {
         store.seed_take_origins_zero(hierarchy.roots());
-        store.run_deferred(&hierarchy, self.tolerance)?;
-        let solution = store.system().solve(self.tolerance).expect("solved layout");
+        let session = store.run_deferred(&hierarchy, self.tolerance)?;
+        session.classify().map_err(EraseLayoutKeys::erased)?;
+        let solution = session.finish();
         decode_solution(solution)
             .into_iter()
             .map(|(node, aabb)| {

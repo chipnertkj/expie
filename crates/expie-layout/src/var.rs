@@ -1,12 +1,14 @@
 //! Layout variable protocol.
 
-use expie_elab::NodeId;
+use expie_elab::{ErasedNodeId, NodeId};
 
 use crate::primitive::{AaOffset, AaSize, Aabb};
 
+mod erase;
 mod local;
 mod protocol;
 
+pub(crate) use self::erase::EraseLayoutKeys;
 pub use self::{
     local::LocalSlot,
     protocol::{AabbSlot, ProtocolSlot},
@@ -24,6 +26,15 @@ pub struct LayoutVar<'id> {
     pub slot: LayoutSlot,
 }
 
+/// Lifetime-erased [`LayoutVar`] for `'static` error payloads.
+#[derive(Debug, Clone, Copy, PartialEq, Hash, Eq, PartialOrd, Ord)]
+pub struct ErasedLayoutVar {
+    /// Erased node identity.
+    pub node: ErasedNodeId,
+    /// The slot that this variable refers to.
+    pub slot: LayoutSlot,
+}
+
 impl<'id> LayoutVar<'id> {
     /// Create a new layout variable for a given node from a layout variable
     /// slot.
@@ -31,6 +42,15 @@ impl<'id> LayoutVar<'id> {
     pub fn new(node: NodeId<'id>, slot: impl Into<LayoutSlot>) -> Self {
         let slot = slot.into();
         Self { node, slot }
+    }
+
+    /// Erase the generative `'id` lifetime from this variable.
+    #[must_use = "conversion"]
+    pub const fn erased(self) -> ErasedLayoutVar {
+        ErasedLayoutVar {
+            node: self.node.erased(),
+            slot: self.slot,
+        }
     }
 
     /// Create an [`AaOffset`] of layout variable slots for [`Take`].
