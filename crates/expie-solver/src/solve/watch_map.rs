@@ -19,7 +19,7 @@ use crate::Var;
 ///
 /// [`Constraint`]: crate::Constraint
 /// [`System`]: crate::System
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(in crate::solve) enum EqWatchIndex {
     /// An index into the [`SeededSystem::linear_eqs`] list.
     ///
@@ -32,6 +32,7 @@ pub(in crate::solve) enum EqWatchIndex {
 }
 
 /// A map between variables and the equations that depend on them.
+#[derive(derive_more::Debug)]
 pub(in crate::solve) struct WatchMap<K> {
     /// A [`HashMap`] is used to record the relationship.
     inner: HashMap<K, Vec<EqWatchIndex>>,

@@ -120,6 +120,7 @@ pub(in crate::solve) struct SeededSystem<K, V> {
 ///
 /// [`System`]: crate::System
 /// [seeded]: self
+#[derive(derive_more::Debug)]
 pub(in crate::solve) struct SeededLinearEq<K, V> {
     /// The index of the [`LinearEq`] in the source [`System`].
     ///
@@ -136,6 +137,7 @@ pub(in crate::solve) struct SeededLinearEq<K, V> {
 ///
 /// [`System`]: crate::System
 /// [seeded]: self
+#[derive(derive_more::Debug)]
 pub(in crate::solve) struct SeededForwardEq<K, V> {
     /// The [`ForwardEq`] that has been seeded.
     pub(in crate::solve) inner: ForwardEq<K, V>,

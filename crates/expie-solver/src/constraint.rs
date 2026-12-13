@@ -37,7 +37,7 @@ impl<K, V> AsRef<Self> for Constraint<K, V> {
 /// A forward constraint is one-directional – knowing the target value and other
 /// input values does not allow for inference of a remaining unknown input
 /// value.
-#[derive(derive_more::From)]
+#[derive(derive_more::Debug, derive_more::From)]
 pub(crate) enum ForwardEq<K, V> {
     /// Compute the absolute difference between two variables, scaled by a
     /// coefficient.
