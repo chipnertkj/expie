@@ -7,7 +7,7 @@ use std::hash::Hash;
 use num_traits::real::Real;
 
 use self::var_map::{TrackedVarMap, VarMap};
-use crate::{Constraint, System, Tolerance, Var};
+use crate::{Constraint, System, Tolerance};
 
 mod bind_log;
 mod classify;
@@ -52,11 +52,11 @@ pub struct Solution<K, V> {
 
 impl<K, V> Solution<K, V> {
     /// Get the value of a variable in the solution.
-    pub fn get(&self, var: impl AsRef<Var<K>>) -> Option<&V>
+    pub fn get(&self, var: &K) -> Option<&V>
     where
         K: Eq + Hash,
     {
-        self.var_map.get(var.as_ref())
+        self.var_map.get(var)
     }
 
     /// Iterate over all variable-value tuples in the solution.
@@ -73,15 +73,12 @@ impl<K, V> IntoIterator for Solution<K, V> {
     }
 }
 
-impl<'s, I, K, V, C> System<'s, K, V> for I
+impl<I, K, V> System<K, V> for I
 where
-    I: IntoIterator<Item = &'s C>,
-    C: AsRef<Constraint<K, V>> + 's,
-    K: Hash + Clone + Ord + 's,
-    V: Real + 's,
+    I: IntoIterator<Item = Constraint<K, V>>,
+    K: Hash + Clone + Ord,
+    V: Real,
 {
-    type Constraint = C;
-
     fn solve(self, tolerance: Tolerance<V>) -> SolverOutput<K, V> {
         let mut session = SolveSession::new(self, tolerance)?;
         session.propagate(tolerance)?;

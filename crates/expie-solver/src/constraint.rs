@@ -87,7 +87,7 @@ pub enum SeedProvenance {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Seed<K, V> {
     /// The variable to seed.
-    pub target: Var<K>,
+    pub target: K,
     /// A known value.
     pub value: V,
     /// The provenance of the seed.
@@ -97,9 +97,9 @@ pub struct Seed<K, V> {
 impl<K, V> Seed<K, V> {
     /// Creates a new [`Seed`] constraint with a specified provenance.
     #[must_use = "constructor"]
-    pub fn new(target: impl Into<Var<K>>, value: V, provenance: SeedProvenance) -> Self {
+    pub const fn new(target: K, value: V, provenance: SeedProvenance) -> Self {
         Self {
-            target: target.into(),
+            target,
             value,
             provenance,
         }
@@ -107,13 +107,13 @@ impl<K, V> Seed<K, V> {
 
     /// Creates a new [`Seed`] constraint with authorative [`SeedProvenance`].
     #[must_use = "constructor"]
-    pub fn authorative(target: impl Into<Var<K>>, value: V) -> Self {
+    pub const fn authorative(target: K, value: V) -> Self {
         Self::new(target, value, SeedProvenance::Authorative)
     }
 
     /// Creates a new [`Seed`] constraint with computed [`SeedProvenance`].
     #[must_use = "constructor"]
-    pub fn computed(target: impl Into<Var<K>>, value: V) -> Self {
+    pub const fn computed(target: K, value: V) -> Self {
         Self::new(target, value, SeedProvenance::Computed)
     }
 
@@ -131,7 +131,7 @@ impl<K, V> Seed<K, V> {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct LinearEqTerm<K, V> {
     /// The variable associated with this term.
-    pub target: Var<K>,
+    pub target: K,
     /// The coefficient, by which the `target` is multiplied.
     pub coeff: V,
 }
@@ -178,24 +178,22 @@ where
 impl<K, V> LinearEqTerm<K, V> {
     /// Creates a new [`LinearEqTerm`] with a coefficient of 1.
     #[must_use = "constructor"]
-    pub fn new(target: impl Into<Var<K>>) -> Self
+    pub fn new(target: K) -> Self
     where
         V: One,
     {
-        let target = target.into();
         let coeff = V::one();
         Self { target, coeff }
     }
 
     /// Creates a new [`LinearEqTerm`] with a specified coefficient.
     #[must_use = "constructor"]
-    pub fn scaled(target: impl Into<Var<K>>, coeff: V) -> Self {
-        let target = target.into();
+    pub const fn scaled(target: K, coeff: V) -> Self {
         Self { target, coeff }
     }
 
     /// Returns the target variable of this term.
-    pub const fn target(&self) -> &Var<K> {
+    pub const fn target(&self) -> &K {
         &self.target
     }
 }
@@ -238,6 +236,27 @@ impl<K, V> LinearEq<K, V> {
         Self::new(V::zero(), terms)
     }
 
+    /// Creates a new [`LinearEq`] constraint representing an equality between
+    /// two variables.
+    #[must_use = "constructor"]
+    pub fn between(lhs: K, rhs: K) -> Self
+    where
+        V: Zero + One + Neg<Output = V>,
+    {
+        Self::zero_with([LinearEqTerm::new(lhs), -LinearEqTerm::new(rhs)])
+    }
+
+    /// Create a new [`LinearEq`] constraint enforcing an equality between the
+    /// left-hand side variable and the sum of the addends.
+    pub fn eq_sum(lhs: K, addends: impl IntoIterator<Item = K>) -> Self
+    where
+        V: Zero + One + Neg<Output = V>,
+    {
+        let terms = std::iter::once(LinearEqTerm::new(lhs))
+            .chain(addends.into_iter().map(|a| -LinearEqTerm::new(a)));
+        Self::zero_with(terms)
+    }
+
     /// Wrap `Self` into a [`Constraint`].
     #[must_use = "constructor"]
     pub fn constraint(self) -> Constraint<K, V> {
@@ -246,7 +265,7 @@ impl<K, V> LinearEq<K, V> {
 
     /// Returns an iterator over the input variables that this constraint
     /// depends on.
-    pub fn wake_on(&self) -> impl IntoIterator<Item = &Var<K>>
+    pub fn wake_on(&self) -> impl Iterator<Item = &K>
     where
         K: Clone,
     {
@@ -254,7 +273,7 @@ impl<K, V> LinearEq<K, V> {
     }
 
     /// Returns an iterator over all variables referenced by this constraint.
-    pub fn vars(&self) -> impl IntoIterator<Item = &Var<K>>
+    pub fn vars(&self) -> impl Iterator<Item = &K>
     where
         K: Clone,
     {
@@ -274,11 +293,11 @@ impl<K, V> LinearEq<K, V> {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct AbsDiff<K, V> {
     /// This variable receives the computed value.
-    pub target: Var<K>,
+    pub target: K,
     /// Left-hand side variable.
-    pub lhs: Var<K>,
+    pub lhs: K,
     /// Right-hand side variable.
-    pub rhs: Var<K>,
+    pub rhs: K,
     /// Coefficient applied to `lhs` and `rhs` before taking the absolute
     /// value.
     pub coeff: V,
@@ -293,13 +312,13 @@ impl<K, V> AbsDiff<K, V> {
 
     /// Returns an iterator over the input variables that this constraint
     /// depends on.
-    pub fn wake_on(&self) -> impl IntoIterator<Item = &Var<K>> {
-        [&self.lhs, &self.rhs]
+    pub fn wake_on(&self) -> impl Iterator<Item = &K> {
+        [&self.lhs, &self.rhs].into_iter()
     }
 
     /// Returns an iterator over all variables referenced by this constraint.
-    pub fn vars(&self) -> impl IntoIterator<Item = &Var<K>> {
-        [&self.target, &self.lhs, &self.rhs]
+    pub fn vars(&self) -> impl Iterator<Item = &K> {
+        [&self.target, &self.lhs, &self.rhs].into_iter()
     }
 }
 
@@ -317,8 +336,8 @@ impl<K, V> AbsDiff<K, V> {
 #[derive(Debug, Clone)]
 pub struct VarDiff<K>(pub K, pub K);
 
-impl<K> From<(Var<K>, Var<K>)> for VarDiff<K> {
-    fn from((Var(lhs), Var(rhs)): (Var<K>, Var<K>)) -> Self {
+impl<K> From<(K, K)> for VarDiff<K> {
+    fn from((lhs, rhs): (K, K)) -> Self {
         Self(lhs, rhs)
     }
 }
@@ -345,22 +364,24 @@ impl<K> Var<K> {
     /// [`VarDiff`] may be constructed using the [`Sub`] operator.
     ///
     /// ```
-    /// # use expie_solver::{vars, Var, VarDiff, AbsDiff};
+    /// # use expie_solver::{Var, VarDiff, AbsDiff};
     /// # use std::assert_matches;
-    /// vars! { target: 1, lhs: 2, rhs: 3 };
-    /// let abs_diff = target.abs_of(lhs - rhs);
+    /// let target = "target";
+    /// let lhs = "lhs";
+    /// let rhs = "rhs";
+    /// let abs_diff = Var(target).abs_of(Var(lhs) - Var(rhs));
     /// assert_matches!(abs_diff, AbsDiff {
-    ///     target: Var(target),
-    ///     lhs: Var(lhs),
-    ///     rhs: Var(rhs),
+    ///     target,
+    ///     lhs,
+    ///     rhs,
     ///     coeff: 1.,
     /// });
     /// ```
     pub fn abs_of<V: One>(self, VarDiff(lhs, rhs): VarDiff<K>) -> AbsDiff<K, V> {
         AbsDiff {
-            target: self,
-            lhs: Self(lhs),
-            rhs: Self(rhs),
+            target: self.into_key(),
+            lhs,
+            rhs,
             coeff: V::one(),
         }
     }
@@ -372,22 +393,24 @@ impl<K> Var<K> {
     /// [`VarDiff`] may be constructed using the [`Sub`] operator.
     ///
     /// ```
-    /// # use expie_solver::{vars, Var, VarDiff, AbsDiff};
+    /// # use expie_solver::{Var, VarDiff, AbsDiff};
     /// # use std::assert_matches;
-    /// vars! { target: 1, lhs: 2, rhs: 3 };
-    /// let abs_diff = target.abs_scaled(2., lhs - rhs);
+    /// let target = "target";
+    /// let lhs = "lhs";
+    /// let rhs = "rhs";
+    /// let abs_diff = Var(target).abs_scaled(2., Var(lhs) - Var(rhs));
     /// assert_matches!(abs_diff, AbsDiff {
-    ///     target: Var(target),
-    ///     lhs: Var(lhs),
-    ///     rhs: Var(rhs),
+    ///     target,
+    ///     lhs,
+    ///     rhs,
     ///     coeff: 2.,
     /// });
     /// ```
     pub fn abs_scaled<V>(self, coeff: V, VarDiff(lhs, rhs): VarDiff<K>) -> AbsDiff<K, V> {
         AbsDiff {
-            target: self,
-            lhs: Self(lhs),
-            rhs: Self(rhs),
+            target: self.into_key(),
+            lhs,
+            rhs,
             coeff,
         }
     }
@@ -398,11 +421,11 @@ impl<K> Var<K> {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Min<K> {
     /// This variable receives the computed value.
-    pub target: Var<K>,
+    pub target: K,
     /// Left-hand side variable.
-    pub lhs: Var<K>,
+    pub lhs: K,
     /// Right-hand side variable.
-    pub rhs: Var<K>,
+    pub rhs: K,
 }
 
 impl<K> Min<K> {
@@ -413,13 +436,13 @@ impl<K> Min<K> {
 
     /// Returns an iterator over the input variables that this constraint
     /// depends on.
-    pub fn wake_on(&self) -> impl IntoIterator<Item = &Var<K>> {
-        [&self.lhs, &self.rhs]
+    pub fn wake_on(&self) -> impl Iterator<Item = &K> {
+        [&self.lhs, &self.rhs].into_iter()
     }
 
     /// Returns an iterator over all variables referenced by this constraint.
-    pub fn vars(&self) -> impl IntoIterator<Item = &Var<K>> {
-        [&self.target, &self.lhs, &self.rhs]
+    pub fn vars(&self) -> impl Iterator<Item = &K> {
+        [&self.target, &self.lhs, &self.rhs].into_iter()
     }
 }
 
@@ -428,11 +451,11 @@ impl<K> Min<K> {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Max<K> {
     /// This variable receives the computed value.
-    pub target: Var<K>,
+    pub target: K,
     /// Left-hand side variable.
-    pub lhs: Var<K>,
+    pub lhs: K,
     /// Right-hand side variable.
-    pub rhs: Var<K>,
+    pub rhs: K,
 }
 
 impl<K> Max<K> {
@@ -443,13 +466,13 @@ impl<K> Max<K> {
 
     /// Returns an iterator over the input variables that this constraint
     /// depends on.
-    pub fn wake_on(&self) -> impl IntoIterator<Item = &Var<K>> {
-        [&self.lhs, &self.rhs]
+    pub fn wake_on(&self) -> impl Iterator<Item = &K> {
+        [&self.lhs, &self.rhs].into_iter()
     }
 
     /// Returns an iterator over all variables referenced by this constraint.
-    pub fn vars(&self) -> impl IntoIterator<Item = &Var<K>> {
-        [&self.target, &self.lhs, &self.rhs]
+    pub fn vars(&self) -> impl Iterator<Item = &K> {
+        [&self.target, &self.lhs, &self.rhs].into_iter()
     }
 }
 
@@ -457,18 +480,18 @@ impl<K> Var<K> {
     /// Creates a new [`Min`] constraint, pointing at the target variable
     /// `self`.
     pub fn min_of(self, lhs: impl Into<Self>, rhs: impl Into<Self>) -> Min<K> {
-        let lhs = lhs.into();
-        let rhs = rhs.into();
-        let target = self;
+        let lhs = lhs.into().into_key();
+        let rhs = rhs.into().into_key();
+        let Self(target) = self;
         Min { target, lhs, rhs }
     }
 
     /// Creates a new [`Max`] constraint, pointing at the target variable
     /// `self`.
     pub fn max_of(self, lhs: impl Into<Self>, rhs: impl Into<Self>) -> Max<K> {
-        let lhs = lhs.into();
-        let rhs = rhs.into();
-        let target = self;
+        let lhs = lhs.into().into_key();
+        let rhs = rhs.into().into_key();
+        let Self(target) = self;
         Max { target, lhs, rhs }
     }
 }

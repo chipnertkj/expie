@@ -3,14 +3,13 @@
 use std::assert_matches;
 
 use expie_solver::{
-    Seed, System, Tolerance, Var,
+    Seed, System, Tolerance,
     error::{BindError, SeedError, SolveError},
-    vars,
 };
 
 #[test]
 fn double_seed_conflict() {
-    vars! { x: "x" };
+    let x = "x";
     // x = -1
     let seed_1 = Seed::authorative(x, -1.);
     // x = 1 != x
@@ -22,7 +21,7 @@ fn double_seed_conflict() {
         Err(SolveError::Seed(SeedError::AlreadyBound {
             eq_index: 1,
             source: BindError {
-                target: Var("x"),
+                target: "x",
                 has: -1.,
                 tried: 1.,
             },

@@ -22,7 +22,7 @@ impl EraseLayoutKeys for BindError<LayoutVar<'_>, Float> {
 
     fn erased(self) -> Self::Erased {
         BindError {
-            target: self.target.map(LayoutVar::erased),
+            target: self.target.erased(),
             has: self.has,
             tried: self.tried,
         }
@@ -71,7 +71,7 @@ impl EraseLayoutKeys for Undetermined<LayoutVar<'_>> {
 
     fn erased(self) -> Self::Erased {
         Undetermined {
-            target: self.target.map(LayoutVar::erased),
+            target: self.target.erased(),
             eqs: self.eqs,
         }
     }

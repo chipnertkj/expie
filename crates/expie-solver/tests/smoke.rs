@@ -5,24 +5,24 @@ use std::assert_matches;
 use expie_solver::{
     LinearEq, LinearEqTerm, Seed, System, Tolerance, assert_solution,
     error::{LinearPropagateError, PropagateError, SolveError},
-    vars,
 };
 
 #[test]
 fn smoke_linear_eq() {
-    vars! { x: "x", y: "y" };
+    let x = "x";
+    let y = "y";
     // x = 1
     let seed_x = Seed::authorative(x, 1.);
     // 3 = x + y => y = 2
     let linear_eq = LinearEq::new(3., [LinearEqTerm::new(x), LinearEqTerm::new(y)]);
     // verify
     let solution = [seed_x.constraint(), linear_eq.constraint()].solve(Tolerance::default());
-    assert_solution!(solution, [x, y], [Some(1.), Some(2.)]);
+    assert_solution!(solution, &[x, y], [Some(1.), Some(2.)]);
 }
 
 #[test]
 fn unsatisfied_linear_basic() {
-    vars! { x: "x" };
+    let x = "x";
     // x = 1
     let seed_x = Seed::authorative(x, 1.);
     // 0 = x != x

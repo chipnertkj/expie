@@ -2,14 +2,14 @@
 
 use std::{collections::HashMap, hash::Hash, marker::PhantomData};
 
-use crate::{Var, solve::bind_log::BindLog};
+use crate::solve::bind_log::BindLog;
 
 /// An error indicating that a variable is already bound to a different value.
 #[derive(thiserror::Error, Debug, Clone, Copy, PartialEq, Eq)]
 #[error("variable `{target:?}` is already bound to `{has}`, tried binding to `{tried}`")]
 pub struct BindError<K, V> {
     /// The variable that is already bound.
-    pub target: Var<K>,
+    pub target: K,
     /// The value currently assigned to the variable.
     pub has: V,
     /// The value used in the attempted re-bind.
@@ -68,20 +68,11 @@ impl<K, V> VarMap<K, V> {
 
     /// Returns the value assigned to a given variable.
     #[must_use = "getter"]
-    pub fn get<'a>(&'a self, var: &'_ Var<K>) -> Option<&'a V>
+    pub fn get<'a>(&'a self, var: &'_ K) -> Option<&'a V>
     where
         K: Eq + Hash,
     {
-        self.inner.get(var.key())
-    }
-
-    /// Returns the value assigned to a given key.
-    #[must_use = "getter"]
-    pub(crate) fn get_by_key<'a>(&'a self, key: &'a K) -> Option<&'a V>
-    where
-        K: Eq + Hash,
-    {
-        self.inner.get(key)
+        self.inner.get(var)
     }
 
     /// Returns an iterator over the variable-value tuple pairs in the
@@ -96,7 +87,7 @@ impl<K, V> VarMap<K, V> {
     ///
     /// If the variable is already bound to a different value, an error is
     /// returned.
-    pub fn bind(&mut self, var: Var<K>, value: V) -> Result<(), BindError<K, V>>
+    pub fn bind(&mut self, var: K, value: V) -> Result<(), BindError<K, V>>
     where
         K: Eq + Hash,
         V: Clone,
@@ -108,7 +99,7 @@ impl<K, V> VarMap<K, V> {
                 tried: value,
             })
         } else {
-            self.inner.insert(var.into_key(), value);
+            self.inner.insert(var, value);
             Ok(())
         }
     }
@@ -148,7 +139,7 @@ impl<K, V> AsMut<VarMap<K, V>> for TrackedVarMap<'_, K, V> {
 impl<K, V> TrackedVarMap<'_, K, V> {
     /// Returns the value assigned to a given variable.
     #[must_use = "getter"]
-    pub fn get<'b>(&'b self, var: &'_ Var<K>) -> Option<&'b V>
+    pub fn get<'b>(&'b self, var: &'_ K) -> Option<&'b V>
     where
         K: Eq + Hash,
     {
@@ -167,13 +158,13 @@ impl<K, V> TrackedVarMap<'_, K, V> {
     ///
     /// If the variable is already bound to a different value, an error is
     /// returned.
-    pub fn bind(&mut self, var: Var<K>, value: V) -> Result<(), BindError<K, V>>
+    pub fn bind(&mut self, var: K, value: V) -> Result<(), BindError<K, V>>
     where
         K: Eq + Hash + Clone,
         V: Clone,
     {
         self.inner.bind(var.clone(), value)?;
-        self.log.record(var.into_key());
+        self.log.record(var);
         Ok(())
     }
 }

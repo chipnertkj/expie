@@ -3,9 +3,8 @@
 use std::assert_matches;
 
 use expie_solver::{
-    LinearEq, LinearEqTerm, Seed, System, Tolerance, Undetermined,
+    LinearEq, LinearEqTerm, Seed, System, Tolerance, Undetermined, Var,
     error::{ClassifyError, SolveError},
-    vars,
 };
 
 macro_rules! assert_stalled {
@@ -22,7 +21,9 @@ macro_rules! assert_stalled {
 
 #[test]
 fn undetermined_linear() {
-    vars! { a: "a", b: "b", c: "c" };
+    let a = "a";
+    let b = "b";
+    let c = "c";
     // c = 1 => self-sufficient
     let seed_c = Seed::authorative(c, 1.);
     // a + b = 5 => both unknown
@@ -37,9 +38,11 @@ fn undetermined_linear() {
 
 #[test]
 fn undetermined_forward() {
-    vars! { a: "a", b: "b", out: "out" };
+    let a = "a";
+    let b = "b";
+    let out = "out";
     // out = |(a - b) * 1| => none known
-    let abs_diff = out.abs_of(a - b);
+    let abs_diff = Var(out).abs_of(Var(a) - Var(b));
     // verify
     let solution = [abs_diff.constraint()].solve(Tolerance::<f64>::default());
     assert_stalled!(solution,

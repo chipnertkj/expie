@@ -5,7 +5,7 @@ use std::hash::Hash;
 use num_traits::real::Real;
 
 use crate::{
-    Seed, Solution, System, Tolerance, Var,
+    Constraint, Seed, Solution, System, Tolerance,
     error::{ClassifyError, PropagateError, SeedError},
     solve::seed::SeededSystem,
 };
@@ -31,11 +31,11 @@ impl<K, V> SolveSession<K, V> {
     ///
     /// # Errors
     /// - [`SeedError`] when initial seeds conflict.
-    pub fn new<'s, S>(system: S, tolerance: Tolerance<V>) -> Result<Self, SeedError<K, V>>
+    pub fn new<S>(system: S, tolerance: Tolerance<V>) -> Result<Self, SeedError<K, V>>
     where
-        S: System<'s, K, V> + IntoIterator<Item = &'s S::Constraint>,
-        K: 's + Eq + Hash + Clone,
-        V: 's + Real,
+        S: System<K, V> + IntoIterator<Item = Constraint<K, V>>,
+        K: Eq + Hash + Clone,
+        V: Real,
     {
         let seeded = SeededSystem::seed(system, tolerance)?;
         Ok(Self { seeded })
@@ -60,14 +60,14 @@ impl<K, V> SolveSession<K, V> {
     /// - [`SeedError`] when the seed conflicts with an existing bind.
     pub fn push_seed(
         &mut self,
-        seed: &Seed<K, V>,
+        seed: Seed<K, V>,
         tolerance: Tolerance<V>,
     ) -> Result<(), SeedError<K, V>>
     where
         K: Eq + Hash + Clone,
         V: Real,
     {
-        self.seeded.push_seed(seed, &tolerance)
+        self.seeded.push_seed(seed, tolerance)
     }
 
     /// Drain variable keys bound since the last drain.
@@ -77,11 +77,11 @@ impl<K, V> SolveSession<K, V> {
 
     /// Get the value of a variable in the session.
     #[must_use = "getter"]
-    pub fn get(&self, var: impl AsRef<Var<K>>) -> Option<&V>
+    pub fn get(&self, var: &K) -> Option<&V>
     where
         K: Eq + Hash,
     {
-        self.seeded.var_map.get(var.as_ref())
+        self.seeded.var_map.get(var)
     }
 
     /// Iterate over all variable-value tuples in the session.

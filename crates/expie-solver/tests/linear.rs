@@ -2,26 +2,27 @@
 
 use std::assert_matches;
 
-use expie_solver::{LinearEq, LinearEqTerm, Seed, System, Tolerance, assert_solution, vars};
+use expie_solver::{LinearEq, LinearEqTerm, Seed, System, Tolerance, assert_solution};
 
 #[test]
 fn like_terms_double_var_binds() {
-    vars! { a: "a" };
+    let a = "a";
     // 5 = a + a => a = 2.5
     let linear_eq = LinearEq::new(5., [LinearEqTerm::new(a), LinearEqTerm::new(a)]);
     // verify
     let solution = [linear_eq.constraint()].solve(Tolerance::default());
-    assert_solution!(solution, [a], [Some(2.5)]);
+    assert_solution!(solution, &[a], [Some(2.5)]);
 }
 
 #[test]
 fn reverse_scale_binds_rhs() {
-    vars! { a: "a", b: "b" };
+    let a = "a";
+    let b = "b";
     // a = 100
     let seed_a = Seed::authorative(a, 100.);
     // 0 = a - 2b => 50 = b
     let linear_eq = LinearEq::new(0., [LinearEqTerm::new(a), LinearEqTerm::scaled(b, -2.)]);
     // verify
     let solution = [seed_a.constraint(), linear_eq.constraint()].solve(Tolerance::default());
-    assert_solution!(solution, [a, b], [Some(100.), Some(50.)]);
+    assert_solution!(solution, &[a, b], [Some(100.), Some(50.)]);
 }

@@ -21,7 +21,7 @@ use delegate_match::delegate_match;
 use num_traits::real::Real;
 
 use crate::{
-    AbsDiff, Constraint, ForwardEq, LinearEq, LinearEqTerm, Max, Min, Seed, Tolerance, Var,
+    AbsDiff, Constraint, ForwardEq, LinearEq, LinearEqTerm, Max, Min, Seed, Tolerance,
     constraint::SeedProvenance,
     solve::{
         BindError, Solution, VarMap,
@@ -177,7 +177,7 @@ impl<K, V> SeededSystem<K, V> {
 
     /// Registers a [`Constraint`], identified by an [`EqWatchIndex`], as
     /// dependent on a variable.
-    fn watch(&mut self, var: &Var<K>, index: EqWatchIndex)
+    fn watch(&mut self, var: K, index: EqWatchIndex)
     where
         K: Eq + Hash + Clone,
     {
@@ -186,10 +186,10 @@ impl<K, V> SeededSystem<K, V> {
 
     /// Registers a [`Constraint`], identified by an [`EqWatchIndex`], as
     /// dependent on a list of variables.
-    fn watch_all<'a, I>(&mut self, vars: I, index: EqWatchIndex) -> &mut Self
+    fn watch_all<I>(&mut self, vars: I, index: EqWatchIndex) -> &mut Self
     where
-        I: IntoIterator<Item = &'a Var<K>>,
-        K: 'a + Eq + Hash + Clone,
+        I: IntoIterator<Item = K>,
+        K: Eq + Hash + Clone,
     {
         vars.into_iter().for_each(|var| self.watch(var, index));
         self
@@ -197,7 +197,7 @@ impl<K, V> SeededSystem<K, V> {
 
     /// Registers a [`Constraint`], identified by an [`EqWatchIndex`], as
     /// mentioning a variable.
-    fn record(&mut self, var: &Var<K>, index: EqWatchIndex)
+    fn record(&mut self, var: K, index: EqWatchIndex)
     where
         K: Eq + Hash + Clone,
     {
@@ -206,10 +206,10 @@ impl<K, V> SeededSystem<K, V> {
 
     /// Registers a [`Constraint`], identified by an [`EqWatchIndex`], as
     /// mentioning a list of variables.
-    fn record_all<'a, I>(&mut self, vars: I, index: EqWatchIndex) -> &mut Self
+    fn record_all<I>(&mut self, vars: I, index: EqWatchIndex) -> &mut Self
     where
-        I: IntoIterator<Item = &'a Var<K>>,
-        K: 'a + Eq + Hash + Clone,
+        I: IntoIterator<Item = K>,
+        K: Eq + Hash + Clone,
     {
         vars.into_iter().for_each(|var| self.record(var, index));
         self
@@ -218,12 +218,12 @@ impl<K, V> SeededSystem<K, V> {
     /// Binds a value to a variable.
     ///
     /// See [`VarMap::bind`] for more information.
-    fn bind(&mut self, var: &Var<K>, value: &V) -> Result<&mut Self, BindError<K, V>>
+    fn bind(&mut self, var: K, value: V) -> Result<&mut Self, BindError<K, V>>
     where
         K: Eq + Hash + Clone,
         V: Clone,
     {
-        self.var_map.bind(var.clone(), value.clone()).map(|()| self)
+        self.var_map.bind(var, value).map(|()| self)
     }
 
     /// Pushes a [`LinearEq`] to the [`SeededSystem`].
@@ -233,15 +233,15 @@ impl<K, V> SeededSystem<K, V> {
     /// [`System`]: crate::System
     fn push_linear_eq(
         &mut self,
-        linear_eq: &LinearEq<K, V>,
+        linear_eq: LinearEq<K, V>,
         eq_index: usize,
-        tolerance: &Tolerance<V>,
+        tolerance: Tolerance<V>,
     ) -> &mut Self
     where
         K: Eq + Hash + Clone,
         V: Real,
     {
-        let seeded = SeededLinearEq::from_linear(linear_eq, eq_index, &self.var_map, *tolerance);
+        let seeded = SeededLinearEq::from_linear(linear_eq, eq_index, &self.var_map, tolerance);
         self.linear_eqs.push(seeded);
         self
     }
@@ -251,12 +251,12 @@ impl<K, V> SeededSystem<K, V> {
     /// [`System`]).
     ///
     /// [`System`]: crate::System
-    fn push_forward_eq<I>(&mut self, forward_eq: &I, eq_index: usize) -> &mut Self
+    fn push_forward_eq<I>(&mut self, forward_eq: I, eq_index: usize) -> &mut Self
     where
         I: Into<ForwardEq<K, V>> + Clone,
         K: Clone,
     {
-        let inner = forward_eq.clone().into();
+        let inner = forward_eq.into();
         let seeded = SeededForwardEq { inner, eq_index };
         self.forward_eqs.push(seeded);
         self
@@ -268,25 +268,20 @@ impl<K, V> SeededSystem<K, V> {
     ///
     /// See [`seed`](self) for general information about the seeding phase.
     #[must_use = "constructor, performs solver seeding"]
-    pub(in crate::solve) fn seed<'a, I, C>(
+    pub(in crate::solve) fn seed<I>(
         constraints: I,
         tolerance: Tolerance<V>,
     ) -> SeedResult<Self, K, V>
     where
-        I: IntoIterator<Item = &'a C>,
-        K: 'a + Eq + Hash + Clone,
-        V: 'a + Real,
-        C: AsRef<Constraint<K, V>> + 'a,
+        I: IntoIterator<Item = Constraint<K, V>>,
+        K: Eq + Hash + Clone,
+        V: Real,
     {
         let mut seeded = Self::new();
-        constraints
-            .into_iter()
-            .map(AsRef::as_ref)
-            .enumerate()
-            .try_for_each(|(i, c)| {
-                seeded.next_eq_index = i.saturating_add(1);
-                seeded.seed_constraint(c, i, &tolerance)
-            })?;
+        constraints.into_iter().enumerate().try_for_each(|(i, c)| {
+            seeded.next_eq_index = i.saturating_add(1);
+            seeded.seed_constraint(c, i, tolerance)
+        })?;
         Ok(seeded)
     }
 
@@ -297,9 +292,9 @@ impl<K, V> SeededSystem<K, V> {
     /// [`System`]: crate::System
     fn seed_constraint(
         &mut self,
-        constraint: &Constraint<K, V>,
+        constraint: Constraint<K, V>,
         eq_index: usize,
-        tolerance: &Tolerance<V>,
+        tolerance: Tolerance<V>,
     ) -> SeedResult<(), K, V>
     where
         K: Eq + Hash + Clone,
@@ -330,9 +325,9 @@ impl<K, V> SeededSystem<K, V> {
     /// provenance kind.
     pub(in crate::solve) fn seed_value(
         &mut self,
-        seed: &Seed<K, V>,
+        seed: Seed<K, V>,
         eq_index: usize,
-        tolerance: &Tolerance<V>,
+        tolerance: Tolerance<V>,
     ) -> SeedResult<(), K, V>
     where
         K: Eq + Hash + Clone,
@@ -343,10 +338,10 @@ impl<K, V> SeededSystem<K, V> {
             value,
             provenance,
         } = seed;
-        match self.bind(target, value) {
+        match self.bind(target.clone(), value) {
             // First bind.
             Ok(_) => {
-                self.bind_log.record(target.key().clone());
+                self.bind_log.record(target);
                 Ok(())
             }
             // Bind conflict!
@@ -356,11 +351,11 @@ impl<K, V> SeededSystem<K, V> {
                     tried: _,
                     target: _,
                 },
-            ) => match *provenance {
+            ) => match provenance {
                 // Authorative values must match exactly.
-                SeedProvenance::Authorative if *value == has => Ok(()),
+                SeedProvenance::Authorative if value == has => Ok(()),
                 // Computed values are allowed to differ by residual error.
-                SeedProvenance::Computed if tolerance.eq_residual(*value, has) => Ok(()),
+                SeedProvenance::Computed if tolerance.eq_residual(value, has) => Ok(()),
                 // Otherwise, the variable is already bound to a different
                 // value.
                 _ => Err(SeedError::AlreadyBound { source, eq_index }),
@@ -373,8 +368,8 @@ impl<K, V> SeededSystem<K, V> {
     /// Assigns a fresh constraint index continuing from the initial system.
     pub(in crate::solve) fn push_seed(
         &mut self,
-        seed: &Seed<K, V>,
-        tolerance: &Tolerance<V>,
+        seed: Seed<K, V>,
+        tolerance: Tolerance<V>,
     ) -> SeedResult<(), K, V>
     where
         K: Eq + Hash + Clone,
@@ -397,16 +392,16 @@ impl<K, V> SeededSystem<K, V> {
     /// [`LinearEqTerm`]: crate::LinearEqTerm
     fn seed_linear_eq(
         &mut self,
-        linear_eq: &LinearEq<K, V>,
+        linear_eq: LinearEq<K, V>,
         eq_index: usize,
-        tolerance: &Tolerance<V>,
+        tolerance: Tolerance<V>,
     ) where
         K: Eq + Hash + Clone,
         V: Real,
     {
         let ix = EqWatchIndex::Linear(self.linear_eqs.len());
-        self.watch_all(linear_eq.wake_on(), ix)
-            .record_all(linear_eq.vars(), ix)
+        self.watch_all(linear_eq.wake_on().cloned(), ix)
+            .record_all(linear_eq.vars().cloned(), ix)
             .push_linear_eq(linear_eq, eq_index, tolerance);
     }
 
@@ -418,14 +413,14 @@ impl<K, V> SeededSystem<K, V> {
     /// [`AbsDiff::rhs`].
     ///
     /// [`System`]: crate::System
-    fn seed_abs_diff(&mut self, abs_diff: &AbsDiff<K, V>, eq_index: usize)
+    fn seed_abs_diff(&mut self, abs_diff: AbsDiff<K, V>, eq_index: usize)
     where
         K: Eq + Hash + Clone,
         V: Clone,
     {
         let ix = EqWatchIndex::Forward(self.forward_eqs.len());
-        self.watch_all(abs_diff.wake_on(), ix)
-            .record_all(abs_diff.vars(), ix)
+        self.watch_all(abs_diff.wake_on().cloned(), ix)
+            .record_all(abs_diff.vars().cloned(), ix)
             .push_forward_eq(abs_diff, eq_index);
     }
 
@@ -437,13 +432,13 @@ impl<K, V> SeededSystem<K, V> {
     /// [`Min::rhs`].
     ///
     /// [`System`]: crate::System
-    fn seed_min(&mut self, min: &Min<K>, eq_index: usize)
+    fn seed_min(&mut self, min: Min<K>, eq_index: usize)
     where
         K: Eq + Hash + Clone,
     {
         let ix = EqWatchIndex::Forward(self.forward_eqs.len());
-        self.watch_all(min.wake_on(), ix)
-            .record_all(min.vars(), ix)
+        self.watch_all(min.wake_on().cloned(), ix)
+            .record_all(min.vars().cloned(), ix)
             .push_forward_eq(min, eq_index);
     }
 
@@ -455,13 +450,13 @@ impl<K, V> SeededSystem<K, V> {
     /// [`Max::rhs`].
     ///
     /// [`System`]: crate::System
-    fn seed_max(&mut self, max: &Max<K>, eq_index: usize)
+    fn seed_max(&mut self, max: Max<K>, eq_index: usize)
     where
         K: Eq + Hash + Clone,
     {
         let ix = EqWatchIndex::Forward(self.forward_eqs.len());
-        self.watch_all(max.wake_on(), ix)
-            .record_all(max.vars(), ix)
+        self.watch_all(max.wake_on().cloned(), ix)
+            .record_all(max.vars().cloned(), ix)
             .push_forward_eq(max, eq_index);
     }
 }
@@ -476,19 +471,22 @@ impl<K, V> Default for SeededSystem<K, V> {
 mod tests {
     use super::EqWatchIndex;
     use crate::{
-        Constraint, LinearEq, LinearEqTerm, Seed, Tolerance, solve::seed::SeededSystem, vars,
+        Constraint, LinearEq, LinearEqTerm, Seed, Tolerance, Var, solve::seed::SeededSystem,
     };
 
     // Regression test.
     #[test]
     fn registers_expected_watches() {
-        vars! { lhs: 1, rhs: 2, s: 3, target: 4 };
+        let lhs = 1;
+        let rhs = 2;
+        let s = 3;
+        let target = 4;
 
         let seed = Seed::authorative(s, 1.);
         let linear_eq = LinearEq::zero_with([LinearEqTerm::new(s)]);
-        let abs_diff = target.abs_of(lhs - rhs);
-        let min = target.min_of(lhs, rhs);
-        let max = target.max_of(lhs, rhs);
+        let abs_diff = Var(target).abs_of(Var(lhs) - Var(rhs));
+        let min = Var(target).min_of(Var(lhs), Var(rhs));
+        let max = Var(target).max_of(Var(lhs), Var(rhs));
 
         let system: Vec<Constraint<_, _>> = vec![
             seed.into(),
@@ -499,19 +497,17 @@ mod tests {
         ];
 
         let tolerance = Tolerance::default();
-        let seeded = SeededSystem::seed(&system, tolerance).expect("seeded system");
+        let seeded = SeededSystem::seed(system, tolerance).expect("seeded system");
 
         // Verify an equation mentions the variables it watches.
         macro_rules! assert_watch {
             ($yes:expr, !$no:expr, $index:expr) => {
                 for v in $yes {
-                    let key = v.key();
-                    let watches = seeded.watching.watches(key);
+                    let watches = seeded.watching.watches(&v);
                     assert!(watches.contains(&$index));
                 }
                 for v in $no {
-                    let key = v.key();
-                    let watches = seeded.watching.watches(key);
+                    let watches = seeded.watching.watches(&v);
                     assert!(!watches.contains(&$index));
                 }
             };
@@ -526,15 +522,15 @@ mod tests {
     // Regression test.
     #[test]
     fn never_creates_dangling_watch() {
-        vars! { a: "a", b: "b", out: "out" };
-
+        let a = "a";
+        let b = "b";
+        let out = "out";
         let linear_eq = LinearEq::zero_with([LinearEqTerm::new(a)]);
-        let abs_diff = out.abs_of(a - b);
+        let abs_diff = Var(out).abs_of(Var(a) - Var(b));
 
-        let constraints: Vec<Constraint<_, _>> = vec![linear_eq.into(), abs_diff.into()];
-
+        let system: Vec<Constraint<_, _>> = vec![linear_eq.into(), abs_diff.into()];
         let tolerance = Tolerance::<f64>::default();
-        let seeded = SeededSystem::seed(&constraints, tolerance).expect("seeded system");
+        let seeded = SeededSystem::seed(system, tolerance).expect("seeded system");
 
         for key in seeded.watching.keys() {
             for watch in seeded.watching.watches(key) {

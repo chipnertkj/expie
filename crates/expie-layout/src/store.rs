@@ -6,7 +6,7 @@ use std::task::Poll;
 
 use expie_elab::{EffectDialect, Hierarchy, Host, NodeId, PassCx};
 use expie_solver::{
-    Constraint, Seed, SolveSession, Tolerance, Var,
+    Constraint, Seed, SolveSession, Tolerance,
     error::{PropagateError, SeedError},
 };
 
@@ -138,7 +138,7 @@ impl<'id> LayoutStore<'id> {
             let LayoutSlot::Protocol(slot) = var.slot else {
                 continue;
             };
-            let Some(&value) = session.get(Var(var)) else {
+            let Some(&value) = session.get(&var) else {
                 continue;
             };
             progressed |= self
@@ -152,7 +152,7 @@ impl<'id> LayoutStore<'id> {
     pub(crate) fn seed_take_origins_zero(&mut self, nodes: impl IntoIterator<Item = NodeId<'id>>) {
         for node in nodes {
             for var in LayoutVar::position_take(node) {
-                let seed = Seed::authorative(Var(var), 0.);
+                let seed = Seed::authorative(var, 0.);
                 self.system.push(seed.into());
             }
         }
@@ -238,8 +238,8 @@ impl<'id> LayoutStore<'id> {
         hierarchy: &Hierarchy<'id>,
         tolerance: Tolerance<Float>,
     ) -> Result<SolveSession<LayoutVar<'id>, Float>, RunDeferredError> {
-        let mut session =
-            SolveSession::new(&self.system, tolerance).map_err(EraseLayoutKeys::erased)?;
+        let mut session = SolveSession::new(std::mem::take(&mut self.system), tolerance)
+            .map_err(EraseLayoutKeys::erased)?;
         session
             .propagate(tolerance)
             .map_err(EraseLayoutKeys::erased)?;
@@ -251,10 +251,19 @@ impl<'id> LayoutStore<'id> {
             let mut job_progress = false;
             let mut pending = vec![];
             for mut job in queue {
-                match job.poll(&mut self.job_cx(job.id(), tolerance))? {
+                let mut cx = self.job_cx(job.id(), tolerance, hierarchy, &mut session);
+                match job.poll(&mut cx)? {
                     Poll::Ready(()) => job_progress = true,
                     Poll::Pending => pending.push(job),
                 }
+            }
+            // Jobs may have pushed seeds.
+            // Fold them into knowns before the next known/length-bind round.
+            if job_progress {
+                session
+                    .propagate(tolerance)
+                    .map_err(EraseLayoutKeys::erased)?;
+                self.harvest_session(&mut session, tolerance)?;
             }
             // If no jobs left, propagate further any knowns that may have been
             // resolved by jobs.
@@ -319,9 +328,9 @@ impl<'id> LayoutStore<'id> {
             let value = known * pending.coeff;
             let sink = *sink;
             // Push a new seed into the progressive session.
-            let seed = Seed::authorative(Var(sink), value);
+            let seed = Seed::authorative(sink, value);
             session
-                .push_seed(&seed, tolerance)
+                .push_seed(seed, tolerance)
                 .map_err(EraseLayoutKeys::erased)?;
             // Update known slot based on successful length bind resolve.
             if let LayoutSlot::Protocol(sink_slot) = sink.slot {

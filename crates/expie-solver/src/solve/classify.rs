@@ -2,14 +2,14 @@
 
 use std::hash::Hash;
 
-use crate::{Var, solve::seed::SeededSystem};
+use crate::solve::seed::SeededSystem;
 
 /// An error indicating that a variable's value cannot be determined.
 #[derive(thiserror::Error, Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 #[error("undetermined variable `{target:?}`")]
 pub struct Undetermined<K> {
     /// The variable whose value could not be determined.
-    pub target: Var<K>,
+    pub target: K,
     /// Indices of the constraints that reference this variable.
     pub eqs: Vec<usize>,
 }
@@ -17,8 +17,7 @@ pub struct Undetermined<K> {
 impl<K> Undetermined<K> {
     /// Creates a new [`Undetermined`] error.
     #[must_use = "constructor"]
-    pub fn new(target: impl Into<Var<K>>, eqs: impl IntoIterator<Item = usize>) -> Self {
-        let target = target.into();
+    pub fn new(target: K, eqs: impl IntoIterator<Item = usize>) -> Self {
         let eqs = eqs.into_iter().collect();
         Self { target, eqs }
     }
@@ -74,9 +73,9 @@ impl<K, V> SeededSystem<K, V> {
         let mut undetermined: Vec<_> = self
             .recorded
             .keys()
-            .filter(|k| self.var_map.get_by_key(k).is_none())
+            .filter(|k| self.var_map.get(k).is_none())
             .map(|k| Undetermined {
-                target: Var(k.clone()),
+                target: k.clone(),
                 eqs: self.associated_eqs(k),
             })
             .collect();

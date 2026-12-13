@@ -6,7 +6,7 @@ use delegate_match::delegate_match;
 use num_traits::real::Real;
 
 use crate::{
-    AbsDiff, ForwardEq, Max, Min, Var,
+    AbsDiff, ForwardEq, Max, Min,
     solve::{BindError, propagate::Propagation, seed::SeededForwardEq},
 };
 
@@ -61,7 +61,7 @@ impl<'s, K, V> Propagation<'s, K, V> {
     ///
     /// # Panics
     /// If called when the target variable is already bound.
-    fn bind_expected(&mut self, target: Var<K>, expected: V, eq_index: usize)
+    fn bind_expected(&mut self, target: K, expected: V, eq_index: usize)
     where
         K: Eq + Hash + Clone,
         V: Real,
@@ -84,7 +84,7 @@ impl<'s, K, V> Propagation<'s, K, V> {
     ///   with the existing value.
     fn should_bind(
         &self,
-        target: Var<K>,
+        target: K,
         expected: V,
         eq_index: usize,
     ) -> Result<bool, ForwardPropagateError<K, V>>
@@ -114,7 +114,7 @@ impl<'s, K, V> Propagation<'s, K, V> {
     /// Delegate forward equation evaluation to the appropriate method.
     ///
     /// Returns [`None`] if there are unknown inputs remaining.
-    fn eval_forward(&self, forward_eq: &'s ForwardEq<K, V>) -> Option<(Var<K>, V)>
+    fn eval_forward(&self, forward_eq: &'s ForwardEq<K, V>) -> Option<(K, V)>
     where
         K: Eq + Hash + Clone,
         V: Real,
@@ -124,16 +124,16 @@ impl<'s, K, V> Propagation<'s, K, V> {
                 AbsDiff: eval_abs_diff,
                 Min: eval_min,
                 Max: eval_max
-            }(c) => self.$assoc_ts(c),
+            }(c) => self.$assoc_ts(c.clone()),
         })
     }
 
     /// Evaluate an absolute difference equation.
     ///
     /// Returns [`None`] if there are unknown inputs remaining.
-    fn eval_abs_diff(&self, abs_diff: &AbsDiff<K, V>) -> Option<(Var<K>, V)>
+    fn eval_abs_diff(&self, abs_diff: AbsDiff<K, V>) -> Option<(K, V)>
     where
-        K: Eq + Hash + Clone,
+        K: Eq + Hash,
         V: Real,
     {
         let AbsDiff {
@@ -142,40 +142,37 @@ impl<'s, K, V> Propagation<'s, K, V> {
             rhs,
             coeff,
         } = abs_diff;
-        let coeff = *coeff;
-        let left = *self.tracked_map.get(lhs)?;
-        let right = *self.tracked_map.get(rhs)?;
+        let left = *self.tracked_map.get(&lhs)?;
+        let right = *self.tracked_map.get(&rhs)?;
         let v = ((left - right) * coeff).abs();
-        Some((target.clone(), v))
+        Some((target, v))
     }
 
     /// Evaluate a minimum equation.
     ///
     /// Returns [`None`] if there are unknown inputs remaining.
-    fn eval_min(&self, min: &Min<K>) -> Option<(Var<K>, V)>
+    fn eval_min(&self, min: Min<K>) -> Option<(K, V)>
     where
-        K: Eq + Hash + Clone,
+        K: Eq + Hash,
         V: Real,
     {
-        let Min { target, lhs, rhs } = min;
-        let left = *self.tracked_map.get(lhs)?;
-        let right = *self.tracked_map.get(rhs)?;
+        let left = *self.tracked_map.get(&min.lhs)?;
+        let right = *self.tracked_map.get(&min.rhs)?;
         let v = left.min(right);
-        Some((target.clone(), v))
+        Some((min.target, v))
     }
 
     /// Evaluate a maximum equation.
     ///
     /// Returns [`None`] if there are unknown inputs remaining.
-    fn eval_max(&self, max: &Max<K>) -> Option<(Var<K>, V)>
+    fn eval_max(&self, max: Max<K>) -> Option<(K, V)>
     where
-        K: Eq + Hash + Clone,
+        K: Eq + Hash,
         V: Real,
     {
-        let Max { target, lhs, rhs } = max;
-        let left = *self.tracked_map.get(lhs)?;
-        let right = *self.tracked_map.get(rhs)?;
+        let left = *self.tracked_map.get(&max.lhs)?;
+        let right = *self.tracked_map.get(&max.rhs)?;
         let v = left.max(right);
-        Some((target.clone(), v))
+        Some((max.target, v))
     }
 }

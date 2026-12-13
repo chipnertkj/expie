@@ -5,7 +5,7 @@ use std::{collections::HashMap, hash::Hash};
 use num_traits::real::Real;
 
 use crate::{
-    LinearEq, LinearEqTerm, Tolerance, Var,
+    LinearEq, LinearEqTerm, Tolerance,
     solve::{VarMap, propagate::Propagation, seed::SeededLinearEq, watch_map::EqWatchIndex},
 };
 
@@ -30,7 +30,7 @@ impl<K, V> SeededLinearEq<K, V> {
     /// Build working residual/unknowns from a [`LinearEq`], folding anything
     /// already present in `var_map`.
     pub(in crate::solve) fn from_linear(
-        linear_eq: &LinearEq<K, V>,
+        linear_eq: LinearEq<K, V>,
         eq_index: usize,
         var_map: &VarMap<K, V>,
         tolerance: Tolerance<V>,
@@ -39,17 +39,20 @@ impl<K, V> SeededLinearEq<K, V> {
         K: Eq + Hash + Clone,
         V: Real,
     {
-        let mut residual = linear_eq.const_term;
+        let LinearEq {
+            terms,
+            const_term: mut residual,
+        } = linear_eq;
         let mut coefficients = HashMap::new();
         // Fold known terms into the residual. Gather the rest by target.
         // PERF: Layout eqs almost never have like terms, but combining once at
         // seed is cheap compared to doing it on every wake.
-        for t in linear_eq.terms() {
+        for t in terms {
             match var_map.get(&t.target) {
                 Some(v) => residual = residual - t.coeff * (*v),
                 None => {
                     coefficients
-                        .entry(t.target.clone())
+                        .entry(t.target)
                         .and_modify(|coeff| *coeff = *coeff + t.coeff)
                         .or_insert(t.coeff);
                 }
@@ -151,7 +154,7 @@ impl<K, V> Propagation<'_, K, V> {
     ///
     /// # Panics
     /// If `target` is already bound.
-    fn bind_from(&mut self, watch: EqWatchIndex, target: Var<K>, value: V, eq_index: usize)
+    fn bind_from(&mut self, watch: EqWatchIndex, target: K, value: V, eq_index: usize)
     where
         K: Eq + Hash + Clone,
         V: Clone,
@@ -160,6 +163,6 @@ impl<K, V> Propagation<'_, K, V> {
             self.tracked_map.bind(target.clone(), value).is_ok(),
             "attempted to rebind var while propagating linear eq `{eq_index}`"
         );
-        self.bound_by.insert(target.into_key(), watch);
+        self.bound_by.insert(target, watch);
     }
 }

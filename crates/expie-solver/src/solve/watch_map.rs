@@ -2,8 +2,6 @@
 
 use std::{collections::HashMap, hash::Hash};
 
-use crate::Var;
-
 /// An index into the lists of [`LinearEq`]s or [`ForwardEq`]s in a
 /// [`SeededSystem`].
 ///
@@ -51,13 +49,13 @@ impl<K> WatchMap<K> {
     /// This does not perform deduplication – multiple calls for the same
     /// variable in the same equation lead to equal number of entries in the
     /// map.
-    pub(in crate::solve) fn mention(&mut self, var: &Var<K>, index: EqWatchIndex)
+    pub(in crate::solve) fn mention(&mut self, var: K, index: EqWatchIndex)
     where
         K: Eq + Hash + Clone,
     {
         // Note we don't perform deduplication.
         self.inner
-            .entry(var.key().clone())
+            .entry(var)
             .and_modify(|indices| indices.push(index))
             .or_insert_with(|| vec![index]);
     }

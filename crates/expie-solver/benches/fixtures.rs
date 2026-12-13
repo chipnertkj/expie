@@ -16,12 +16,12 @@ pub type ProfileBuilder = fn(usize) -> Vec<Constraint<usize, f64>>;
 pub fn chain(n: usize) -> Vec<Constraint<usize, f64>> {
     assert!(n >= 1, "chain needs at least one variable");
     let mut out = Vec::with_capacity(n);
-    out.push(Seed::authorative(Var(0), 1.0).constraint());
+    out.push(Seed::authorative(0, 1.0).constraint());
     // 0 = x_(i-1) - x_i => x_i = x_(i-1)
     (1..n)
         .map(|i| {
-            let t1 = LinearEqTerm::new(Var(i - 1));
-            let t2 = LinearEqTerm::scaled(Var(i), -1.0);
+            let t1 = LinearEqTerm::new(i - 1);
+            let t2 = LinearEqTerm::scaled(i, -1.0);
             LinearEq::new(0.0, [t1, t2]).constraint()
         })
         .for_each(|c| out.push(c));
@@ -31,14 +31,14 @@ pub fn chain(n: usize) -> Vec<Constraint<usize, f64>> {
 /// Seed hub `0`, then `x_i = hub` for each `i in 1..=n` (bind fanout).
 #[must_use]
 pub fn wide(n: usize) -> Vec<Constraint<usize, f64>> {
-    let hub = Var(0);
+    let hub = 0;
     let mut out = Vec::with_capacity(n + 1);
     out.push(Seed::authorative(hub, 1.0).constraint());
     // 0 = hub - x_i => x_i = hub
     (1..=n)
         .map(|i| {
             let t1 = LinearEqTerm::new(hub);
-            let t2 = LinearEqTerm::scaled(Var(i), -1.0);
+            let t2 = LinearEqTerm::scaled(i, -1.0);
             LinearEq::new(0.0, [t1, t2]).constraint()
         })
         .for_each(|c| out.push(c));
@@ -53,8 +53,8 @@ pub fn already_bound(n: usize) -> Vec<Constraint<usize, f64>> {
     // 1 = x_i
     (0..n)
         .map(|i| {
-            let seed = Seed::authorative(Var(i), 1.0).constraint();
-            let term = LinearEqTerm::new(Var(i));
+            let seed = Seed::authorative(i, 1.0).constraint();
+            let term = LinearEqTerm::new(i);
             let eq = LinearEq::new(1.0, [term]).constraint();
             [seed, eq]
         })
@@ -66,8 +66,8 @@ pub fn already_bound(n: usize) -> Vec<Constraint<usize, f64>> {
 #[must_use]
 pub fn underdetermined(n: usize) -> Vec<Constraint<usize, f64>> {
     Vec::from_fn(n, |i| {
-        let a = Var(2 * i);
-        let b = Var(2 * i + 1);
+        let a = 2 * i;
+        let b = 2 * i + 1;
         LinearEq::new(5.0, [LinearEqTerm::new(a), LinearEqTerm::new(b)]).constraint()
     })
 }
@@ -86,15 +86,15 @@ pub fn forward_mix(n: usize) -> Vec<Constraint<usize, f64>> {
             // Bench sizes stay well below the f64 mantissa limit.
             #[allow(clippy::cast_precision_loss)]
             let value = (i + 1) as f64;
-            Seed::authorative(Var(i), value).constraint()
+            Seed::authorative(i, value).constraint()
         })
         .for_each(|c| out.push(c));
     (1..n)
         .map(|i| {
-            let lhs = Var(i - 1);
-            let rhs = Var(i);
+            let lhs = i - 1;
+            let rhs = i;
             let target = Var(n + i - 1);
-            target.abs_of(lhs - rhs).constraint()
+            target.abs_of(Var(lhs) - Var(rhs)).constraint()
         })
         .for_each(|c| out.push(c));
     out
@@ -107,7 +107,7 @@ pub fn conflict(n: usize) -> Vec<Constraint<usize, f64>> {
     // conflict.
     let mut out = already_bound(n.max(1));
     // Force unsatisfied: 0 = x_0 while x_0 was seeded to 1.
-    out.push(LinearEq::new(0.0, [LinearEqTerm::new(Var(0))]).constraint());
+    out.push(LinearEq::new(0.0, [LinearEqTerm::new(0)]).constraint());
     out
 }
 
@@ -122,12 +122,12 @@ pub fn fat_linear(n: usize) -> Vec<Constraint<usize, f64>> {
     assert!(n >= 1, "fat_linear needs at least one variable");
     let mut out = Vec::with_capacity(n + 1);
     (0..n)
-        .map(|i| Seed::authorative(Var(i), 1.0).constraint())
+        .map(|i| Seed::authorative(i, 1.0).constraint())
         .for_each(|c| out.push(c));
     // Bench sizes stay well below the f64 mantissa limit.
     #[allow(clippy::cast_precision_loss)]
     let sum = n as f64;
-    let terms = (0..n).map(|i| LinearEqTerm::new(Var(i)));
+    let terms = (0..n).map(LinearEqTerm::new);
     out.push(LinearEq::new(sum, terms).constraint());
     out
 }
@@ -144,18 +144,18 @@ pub fn fat_linear(n: usize) -> Vec<Constraint<usize, f64>> {
 pub fn fat_shrink(n: usize) -> Vec<Constraint<usize, f64>> {
     assert!(n >= 1, "fat_shrink needs at least one summand");
     let mut out = Vec::with_capacity(n + 1);
-    out.push(Seed::authorative(Var(0), 1.0).constraint());
+    out.push(Seed::authorative(0, 1.0).constraint());
     // 0 = x_(i-1) - x_i => x_i = x_(i-1)
     (1..n)
         .map(|i| {
-            let t1 = LinearEqTerm::new(Var(i - 1));
-            let t2 = LinearEqTerm::scaled(Var(i), -1.0);
+            let t1 = LinearEqTerm::new(i - 1);
+            let t2 = LinearEqTerm::scaled(i, -1.0);
             LinearEq::new(0.0, [t1, t2]).constraint()
         })
         .for_each(|c| out.push(c));
     // 0 = sum(x_i) - y
-    let mut terms: Vec<_> = (0..n).map(|i| LinearEqTerm::new(Var(i))).collect();
-    terms.push(LinearEqTerm::scaled(Var(n), -1.0));
+    let mut terms: Vec<_> = (0..n).map(LinearEqTerm::new).collect();
+    terms.push(LinearEqTerm::scaled(n, -1.0));
     out.push(LinearEq::zero_with(terms).constraint());
     out
 }
