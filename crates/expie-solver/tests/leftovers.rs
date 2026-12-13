@@ -3,7 +3,7 @@
 use std::assert_matches;
 
 use expie_solver::{
-    LinearEq, LinearEqTerm, Seed, System, Tolerance, Undetermined, Var,
+    AbsDiff, LinearEq, LinearEqTerm, Seed, System, Tolerance, Undetermined,
     error::{ClassifyError, SolveError},
 };
 
@@ -42,7 +42,7 @@ fn undetermined_forward() {
     let b = "b";
     let out = "out";
     // out = |(a - b) * 1| => none known
-    let abs_diff = Var(out).abs_of(Var(a) - Var(b));
+    let abs_diff = AbsDiff::new(out, a, b);
     // verify
     let solution = [abs_diff.constraint()].solve(Tolerance::<f64>::default());
     assert_stalled!(solution,

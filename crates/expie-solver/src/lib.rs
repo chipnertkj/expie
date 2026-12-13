@@ -7,11 +7,9 @@ mod tolerance;
 
 pub(crate) use self::constraint::ForwardEq;
 pub use self::{
-    constraint::{
-        AbsDiff, Constraint, LinearEq, LinearEqTerm, Max, Min, Seed, SeedProvenance, VarDiff,
-    },
+    constraint::{AbsDiff, Constraint, LinearEq, LinearEqTerm, Max, Min, Seed, SeedProvenance},
     solve::{Solution, SolveSession, SolverOutput, Undetermined},
-    system::{System, Var},
+    system::System,
     tolerance::Tolerance,
 };
 

@@ -3,7 +3,6 @@
 use crate::{SolverOutput, Tolerance};
 
 /// A *system* is simply a collection of [`Constraint`]s.
-/// It is the core abstraction of this crate.
 ///
 /// [`Constraint`]: crate::Constraint
 ///
@@ -11,10 +10,9 @@ use crate::{SolverOutput, Tolerance};
 /// of *variables* are related to each other via algebraic
 /// constraints.
 ///
-/// Variables are labels `K` (see newtype wrapper [`Var`]) derived from
-/// constraints, that uniquely identify an algebraic term – each must resolve to
-/// some value `V`. Constraints are generic over both `K` and `V`, and model the
-/// relationships between them.
+/// Variables are labels `K` derived from constraints, that uniquely identify an
+/// algebraic term – each must resolve to some value `V`. Constraints are
+/// generic over both `K` and `V`, and model the relationships between them.
 pub trait System<K, V> {
     /// Attempts to assign a value to every variable constrained by the system.
     /// Returns a [`SolverOutput`] containing the solution if successful.
@@ -71,46 +69,4 @@ pub trait System<K, V> {
     ///
     /// [`HashMap`]: std::collections::HashMap
     fn solve(self, tolerance: Tolerance<V>) -> SolverOutput<K, V>;
-}
-
-/// Newtype wrapper around a key used as a [`System`] variable.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, derive_more::Display)]
-#[display("var:{_0}")]
-pub struct Var<K>(pub K);
-
-/// For conveniently borrowing the inner key.
-impl<K> AsRef<K> for Var<K> {
-    fn as_ref(&self) -> &K {
-        self.key()
-    }
-}
-
-/// For usage of `Self` in [`AsRef<Self>`].
-impl<K> AsRef<Self> for Var<K> {
-    fn as_ref(&self) -> &Self {
-        self
-    }
-}
-
-impl<K> Var<K> {
-    /// Borrow the inner key.
-    #[must_use = "getter"]
-    pub const fn key(&self) -> &K {
-        let Self(key) = self;
-        key
-    }
-
-    /// Consume `Self` and return the inner key.
-    #[must_use = "moves the original value"]
-    pub fn into_key(self) -> K {
-        let Self(key) = self;
-        key
-    }
-
-    /// Map a function over the inner key.
-    #[must_use = "moves the original value"]
-    pub fn map<O>(self, f: impl FnOnce(K) -> O) -> Var<O> {
-        let Self(key) = self;
-        Var(f(key))
-    }
 }

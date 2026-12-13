@@ -3,7 +3,7 @@
 //! Each builder returns an owned constraint list sized by `n`.
 //! Variable keys are dense `usize`s so hashing cost does not impact benchmarks.
 
-use expie_solver::{Constraint, LinearEq, LinearEqTerm, Seed, Var};
+use expie_solver::{AbsDiff, Constraint, LinearEq, LinearEqTerm, Seed};
 
 /// Builder used by a named solve profile.
 pub type ProfileBuilder = fn(usize) -> Vec<Constraint<usize, f64>>;
@@ -93,8 +93,7 @@ pub fn forward_mix(n: usize) -> Vec<Constraint<usize, f64>> {
         .map(|i| {
             let lhs = i - 1;
             let rhs = i;
-            let target = Var(n + i - 1);
-            target.abs_of(Var(lhs) - Var(rhs)).constraint()
+            AbsDiff::new(n + i - 1, lhs, rhs).constraint()
         })
         .for_each(|c| out.push(c));
     out
@@ -133,7 +132,7 @@ pub fn fat_linear(n: usize) -> Vec<Constraint<usize, f64>> {
 }
 
 /// Seed `x0`, pairwise-chain `x_i = x_(i-1)`, and one fat linear
-/// `y = sum(x_0..x_(n-1))` with `y = Var(n)`.
+/// `y = sum(x_0..x_(n-1))` with `y = n`.
 ///
 /// The fat equation starts with many unknowns and shrinks on each chain wake
 /// until it unit-propagates `y`.

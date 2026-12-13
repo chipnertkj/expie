@@ -2,11 +2,9 @@
 //!
 //! [`System`]: crate::System
 
-use std::ops::{Mul, Neg, Sub};
+use std::ops::{Mul, Neg};
 
 use num_traits::{One, Zero};
-
-use crate::Var;
 
 /// An algebraic relationship expressed between variables in a [`System`].
 ///
@@ -304,6 +302,26 @@ pub struct AbsDiff<K, V> {
 }
 
 impl<K, V> AbsDiff<K, V> {
+    /// Assign `|lhs - rhs|` to `target`.
+    #[must_use = "constructor"]
+    pub fn new(target: K, lhs: K, rhs: K) -> Self
+    where
+        V: One,
+    {
+        Self::scaled(target, V::one(), lhs, rhs)
+    }
+
+    /// Assign `coeff * |lhs - rhs|` to `target`.
+    #[must_use = "constructor"]
+    pub const fn scaled(target: K, coeff: V, lhs: K, rhs: K) -> Self {
+        Self {
+            target,
+            lhs,
+            rhs,
+            coeff,
+        }
+    }
+
     /// Wrap `Self` into a [`Constraint`].
     #[must_use = "constructor"]
     pub fn constraint(self) -> Constraint<K, V> {
@@ -322,100 +340,6 @@ impl<K, V> AbsDiff<K, V> {
     }
 }
 
-/// Structured subtraction between two variables.
-///
-/// Has an implementation of [`Sub`] for following syntax:
-/// ```
-/// # use expie_solver::{Var, VarDiff};
-/// # use std::assert_matches;
-/// let a = Var(0);
-/// let b = Var(1);
-/// let c = a - b;
-/// assert_matches!(c, VarDiff(0, 1));
-/// ```
-#[derive(Debug, Clone)]
-pub struct VarDiff<K>(pub K, pub K);
-
-impl<K> From<(K, K)> for VarDiff<K> {
-    fn from((lhs, rhs): (K, K)) -> Self {
-        Self(lhs, rhs)
-    }
-}
-
-impl<K> Sub<Self> for Var<K> {
-    type Output = VarDiff<K>;
-    fn sub(self, rhs: Self) -> Self::Output {
-        VarDiff(self.into_key(), rhs.into_key())
-    }
-}
-
-impl<K> Sub<K> for Var<K> {
-    type Output = VarDiff<K>;
-    fn sub(self, rhs: K) -> Self::Output {
-        VarDiff(self.into_key(), rhs)
-    }
-}
-
-impl<K> Var<K> {
-    /// Creates a new [`AbsDiff`] constraint with a coefficient of 1, pointing
-    /// at the target variable `self`.
-    ///
-    /// # Syntax
-    /// [`VarDiff`] may be constructed using the [`Sub`] operator.
-    ///
-    /// ```
-    /// # use expie_solver::{Var, VarDiff, AbsDiff};
-    /// # use std::assert_matches;
-    /// let target = "target";
-    /// let lhs = "lhs";
-    /// let rhs = "rhs";
-    /// let abs_diff = Var(target).abs_of(Var(lhs) - Var(rhs));
-    /// assert_matches!(abs_diff, AbsDiff {
-    ///     target,
-    ///     lhs,
-    ///     rhs,
-    ///     coeff: 1.,
-    /// });
-    /// ```
-    pub fn abs_of<V: One>(self, VarDiff(lhs, rhs): VarDiff<K>) -> AbsDiff<K, V> {
-        AbsDiff {
-            target: self.into_key(),
-            lhs,
-            rhs,
-            coeff: V::one(),
-        }
-    }
-
-    /// Creates a new [`AbsDiff`] constraint with a specified coefficient,
-    /// pointing at the target variable `self`.
-    ///
-    /// # Syntax
-    /// [`VarDiff`] may be constructed using the [`Sub`] operator.
-    ///
-    /// ```
-    /// # use expie_solver::{Var, VarDiff, AbsDiff};
-    /// # use std::assert_matches;
-    /// let target = "target";
-    /// let lhs = "lhs";
-    /// let rhs = "rhs";
-    /// let abs_diff = Var(target).abs_scaled(2., Var(lhs) - Var(rhs));
-    /// assert_matches!(abs_diff, AbsDiff {
-    ///     target,
-    ///     lhs,
-    ///     rhs,
-    ///     coeff: 2.,
-    /// });
-    /// ```
-    pub fn abs_scaled<V>(self, coeff: V, VarDiff(lhs, rhs): VarDiff<K>) -> AbsDiff<K, V> {
-        AbsDiff {
-            target: self.into_key(),
-            lhs,
-            rhs,
-            coeff,
-        }
-    }
-}
-
 /// A [`Constraint`] that assigns the minimum of two variables (`lhs` and
 /// `rhs`) to the `target`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -429,6 +353,12 @@ pub struct Min<K> {
 }
 
 impl<K> Min<K> {
+    /// Assign `min(lhs, rhs)` to `target`.
+    #[must_use = "constructor"]
+    pub const fn new(target: K, lhs: K, rhs: K) -> Self {
+        Self { target, lhs, rhs }
+    }
+
     /// Wrap `Self` into a [`Constraint`].
     pub fn constraint<V>(self) -> Constraint<K, V> {
         self.into()
@@ -459,6 +389,12 @@ pub struct Max<K> {
 }
 
 impl<K> Max<K> {
+    /// Assign `max(lhs, rhs)` to `target`.
+    #[must_use = "constructor"]
+    pub const fn new(target: K, lhs: K, rhs: K) -> Self {
+        Self { target, lhs, rhs }
+    }
+
     /// Wrap `Self` into a [`Constraint`].
     pub fn constraint<V>(self) -> Constraint<K, V> {
         self.into()
@@ -473,25 +409,5 @@ impl<K> Max<K> {
     /// Returns an iterator over all variables referenced by this constraint.
     pub fn vars(&self) -> impl Iterator<Item = &K> {
         [&self.target, &self.lhs, &self.rhs].into_iter()
-    }
-}
-
-impl<K> Var<K> {
-    /// Creates a new [`Min`] constraint, pointing at the target variable
-    /// `self`.
-    pub fn min_of(self, lhs: impl Into<Self>, rhs: impl Into<Self>) -> Min<K> {
-        let lhs = lhs.into().into_key();
-        let rhs = rhs.into().into_key();
-        let Self(target) = self;
-        Min { target, lhs, rhs }
-    }
-
-    /// Creates a new [`Max`] constraint, pointing at the target variable
-    /// `self`.
-    pub fn max_of(self, lhs: impl Into<Self>, rhs: impl Into<Self>) -> Max<K> {
-        let lhs = lhs.into().into_key();
-        let rhs = rhs.into().into_key();
-        let Self(target) = self;
-        Max { target, lhs, rhs }
     }
 }

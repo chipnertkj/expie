@@ -471,7 +471,8 @@ impl<K, V> Default for SeededSystem<K, V> {
 mod tests {
     use super::EqWatchIndex;
     use crate::{
-        Constraint, LinearEq, LinearEqTerm, Seed, Tolerance, Var, solve::seed::SeededSystem,
+        AbsDiff, Constraint, LinearEq, LinearEqTerm, Max, Min, Seed, Tolerance,
+        solve::seed::SeededSystem,
     };
 
     // Regression test.
@@ -484,9 +485,9 @@ mod tests {
 
         let seed = Seed::authorative(s, 1.);
         let linear_eq = LinearEq::zero_with([LinearEqTerm::new(s)]);
-        let abs_diff = Var(target).abs_of(Var(lhs) - Var(rhs));
-        let min = Var(target).min_of(Var(lhs), Var(rhs));
-        let max = Var(target).max_of(Var(lhs), Var(rhs));
+        let abs_diff = AbsDiff::new(target, lhs, rhs);
+        let min = Min::new(target, lhs, rhs);
+        let max = Max::new(target, lhs, rhs);
 
         let system: Vec<Constraint<_, _>> = vec![
             seed.into(),
@@ -526,7 +527,7 @@ mod tests {
         let b = "b";
         let out = "out";
         let linear_eq = LinearEq::zero_with([LinearEqTerm::new(a)]);
-        let abs_diff = Var(out).abs_of(Var(a) - Var(b));
+        let abs_diff = AbsDiff::new(out, a, b);
 
         let system: Vec<Constraint<_, _>> = vec![linear_eq.into(), abs_diff.into()];
         let tolerance = Tolerance::<f64>::default();

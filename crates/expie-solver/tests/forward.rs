@@ -3,7 +3,7 @@
 use std::assert_matches;
 
 use expie_solver::{
-    LinearEq, LinearEqTerm, Seed, System, Tolerance, Var, assert_solution,
+    AbsDiff, LinearEq, LinearEqTerm, Max, Min, Seed, System, Tolerance, assert_solution,
     error::{BindError, ForwardPropagateError, PropagateError, SolveError},
 };
 
@@ -17,7 +17,7 @@ fn abs_diff_binds() {
     // b = 40
     let seed_b = Seed::authorative(b, 40.);
     // out = |(a - b)| => out = 30
-    let abs_diff = Var(out).abs_of(Var(a) - Var(b));
+    let abs_diff = AbsDiff::new(out, a, b);
     // verify
     let solution = [
         seed_a.constraint(),
@@ -39,9 +39,9 @@ fn min_max_bind() {
     // b = 10
     let seed_b = Seed::authorative(b, 10.);
     // mn = min(a, b) => mn = 10
-    let min = Var(mn).min_of(Var(a), Var(b));
+    let min = Min::new(mn, a, b);
     // mx = max(a, b) => mx = 40
-    let max = Var(mx).max_of(Var(a), Var(b));
+    let max = Max::new(mx, a, b);
     // verify
     let solution = [
         seed_a.constraint(),
@@ -65,7 +65,7 @@ fn forward_inconsistent_with_seeded_target() {
     // out = 0
     let seed_out = Seed::authorative(out, 0.);
     // out = |(a - b) * 1| => out = |10 - 40| = 30 != out
-    let abs_diff = Var(out).abs_of(Var(a) - Var(b));
+    let abs_diff = AbsDiff::new(out, a, b);
     // verify
     let solution = [
         seed_a.constraint(),
@@ -99,7 +99,7 @@ fn wake_linear_then_forward() {
     // 5 = a + b => 3 = b
     let linear_eq = LinearEq::new(5., [LinearEqTerm::new(a), LinearEqTerm::new(b)]);
     // out = |(a - b) * 1| => out = |2 - 3| = 1
-    let abs_diff = Var(out).abs_of(Var(a) - Var(b));
+    let abs_diff = AbsDiff::new(out, a, b);
     // verify
     let solution = [
         seed_a.constraint(),
