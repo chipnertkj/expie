@@ -8,6 +8,10 @@ use crate::{
     primitive::{AaEdges, AaSize, Aabb, Length},
 };
 
+mod hug;
+
+pub use self::hug::{HugChildrenJob, hug_children};
+
 /// Bind lengths for the take-aabb size of a given node.
 pub fn bind_take_to_size<'id>(
     cx: &mut impl LayoutPass<'id>,

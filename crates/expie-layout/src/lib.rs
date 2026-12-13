@@ -10,6 +10,7 @@ mod store;
 mod var;
 
 pub use self::{
+    helpers::HugChildrenJob,
     host::LayoutHost,
     store::{JobCx, LayoutPass, LayoutStore, LengthBind},
     var::{AabbSlot, ErasedLayoutVar, LayoutSlot, LayoutVar, LocalSlot, ProtocolSlot},
