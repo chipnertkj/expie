@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 
 use expie_elab::NodeId;
+use num_traits::Zero;
 
 /// Implementation of common operations for a given primitive type.
 macro_rules! impl_primitive {
@@ -118,6 +119,12 @@ pub struct AaOffset<T> {
     pub vertical: T,
 }
 
+impl<T> From<AaSize<T>> for AaOffset<T> {
+    fn from(size: AaSize<T>) -> Self {
+        aa_offset(size.horizontal, size.vertical)
+    }
+}
+
 /// Build a [`AaOffset`].
 #[must_use = "constructor"]
 pub const fn aa_offset<T>(horizontal: T, vertical: T) -> AaOffset<T> {
@@ -148,6 +155,12 @@ pub struct AaSize<T> {
     pub horizontal: T,
     /// Length across the vertical axis, measured from an origin point.
     pub vertical: T,
+}
+
+impl<T> From<AaOffset<T>> for AaSize<T> {
+    fn from(offset: AaOffset<T>) -> Self {
+        aa_size(offset.horizontal, offset.vertical)
+    }
 }
 
 /// Build a [`AaSize`].
@@ -190,6 +203,18 @@ impl<T> Aabb<T> {
     pub const fn from_parts(origin: AaOffset<T>, size: AaSize<T>) -> Self {
         Self { origin, size }
     }
+
+    /// Build a [`Aabb`] with zero origin and size.
+    #[must_use = "constructor"]
+    pub fn zero() -> Self
+    where
+        T: Zero,
+    {
+        Self {
+            origin: AaOffset::zero(),
+            size: AaSize::zero(),
+        }
+    }
 }
 
 /// Build a [`Aabb`] from its raw components.
@@ -212,21 +237,21 @@ impl_primitive!(@into_iter [
 pub struct AaEdges<T> {
     /// Value associated with the left edge.
     pub left: T,
-    /// Value associated with the right edge.
-    pub right: T,
     /// Value associated with the top edge.
     pub top: T,
+    /// Value associated with the right edge.
+    pub right: T,
     /// Value associated with the bottom edge.
     pub bottom: T,
 }
 
 /// Build an [`AaEdges`] primitive from a given set of values, in order.
 #[must_use = "constructor"]
-pub const fn aa_edges<T>(left: T, right: T, top: T, bottom: T) -> AaEdges<T> {
+pub const fn aa_edges<T>(left: T, top: T, right: T, bottom: T) -> AaEdges<T> {
     AaEdges {
         left,
-        right,
         top,
+        right,
         bottom,
     }
 }
@@ -243,13 +268,13 @@ impl<T: Clone> AaEdges<T> {
     /// horizontal and vertical edges have the same value.
     #[must_use = "constructor"]
     pub fn cross_uniform(horizontal: T, vertical: T) -> Self {
-        aa_edges(horizontal.clone(), horizontal, vertical.clone(), vertical)
+        aa_edges(horizontal.clone(), vertical.clone(), horizontal, vertical)
     }
 }
 
-impl_primitive!([left, right, top, bottom] for AaEdges<T>);
-impl_primitive!(@into_iter [left, right, top, bottom; 4] for AaEdges<T>);
-impl_primitive!(@math [left, right, top, bottom] for AaEdges<T>);
+impl_primitive!([left, top, right, bottom] for AaEdges<T>);
+impl_primitive!(@into_iter [left, top, right, bottom; 4] for AaEdges<T>);
+impl_primitive!(@math [left, top, right, bottom] for AaEdges<T>);
 
 /// This data structure represents a set of [`Aabb`]s, associated with
 /// [`NodeId`]s.

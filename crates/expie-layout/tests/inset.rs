@@ -43,7 +43,7 @@ fn inset_asymmetric_edges() {
         let (child, child_ref) = pass.marker();
         let (parent, pad, child) = pass.cx(&mut effects, |mut cx| {
             let child = frame(1.gw(pad_ref), 1.gh(pad_ref)).mark(child);
-            let pad = inset(aa_edges(10, 20, 5, 15)).mark(pad).child(child);
+            let pad = inset(aa_edges(10, 5, 20, 15)).mark(pad).child(child);
             let parent = frame(240, 120).mark(parent).child(pad);
             parent.lower(&mut cx);
             [parent_ref, pad_ref, child_ref]
