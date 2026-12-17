@@ -1,11 +1,16 @@
 //! Geometric and numerical primitives for reasoning about coordinate spaces and
 //! [`Layout`].
 
+mod align;
 mod geom;
 mod length;
 mod unit;
 
 pub use self::{
+    align::{
+        AAlign, HAlign, VAlign, bottom_center, bottom_left, bottom_right, middle_center,
+        middle_left, middle_right, top_center, top_left, top_right,
+    },
     geom::{AaEdges, AaOffset, AaSize, Aabb, Layout, aa_edges, aa_offset, aa_size, aabb},
     length::{IntoLength, Length, LengthPending, ProtocolLength, Value},
     unit::{
