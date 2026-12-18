@@ -1,4 +1,5 @@
-//! Axis-alignment primitives.
+//! Axis-alignment primitives, for reasoning about the alignment of geometric
+//! primitives relative to others.
 
 use delegate_match::delegate_match;
 

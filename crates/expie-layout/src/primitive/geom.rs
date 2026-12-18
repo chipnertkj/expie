@@ -1,8 +1,4 @@
 //! Geometric primitives for reasoning about the layout of terms on a 2D plane.
-//!
-//! The primitives assume a [Cartesian coordinate system].
-//!
-//! [Cartesian coordinate system]: https://en.wikipedia.org/wiki/Cartesian_coordinate_system
 
 use std::collections::HashMap;
 

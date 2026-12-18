@@ -1,5 +1,10 @@
 //! Geometric and numerical primitives for reasoning about coordinate spaces and
 //! [`Layout`].
+//!
+//! The primitives assume a [Cartesian coordinate system] and are either one- or
+//! two-dimensional.
+//!
+//! [Cartesian coordinate system]: https://en.wikipedia.org/wiki/Cartesian_coordinate_system
 
 mod align;
 mod geom;
