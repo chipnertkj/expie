@@ -1,11 +1,11 @@
 ﻿//! Common operations for lowering layout terms.
 
 use expie_elab::{Hierarchy, NodeId};
-use expie_solver::{LinearEq, Seed, SeedProvenance};
+use expie_solver::{LinearEq, LinearEqTerm, Seed, SeedProvenance};
 
 use crate::{
-    LayoutPass, LayoutVar, LengthBind,
-    primitive::{AaEdges, AaSize, Aabb, Length},
+    LayoutPass, LayoutVar, LengthBind, map_axes,
+    primitive::{AAlign, AaEdges, AaOffset, AaSize, Aabb, Axes, Float, Length, aa_offset},
 };
 
 mod hug;
@@ -137,4 +137,62 @@ pub fn inset_aabb<'id>(
         LinearEq::eq_sum(outer.size.width, [inner.size.width, left, right]),
         LinearEq::eq_sum(outer.size.height, [inner.size.height, top, bottom]),
     ]);
+}
+
+/// Bind `offset` on `node` and constrain each child's take-AABB `target`
+/// anchor to `node`'s give-AABB `origin` anchor plus `offset`.
+///
+/// Locals for the offset lengths are allocated on `node`.
+pub fn align_children<'id>(
+    cx: &mut impl LayoutPass<'id>,
+    hierarchy: &Hierarchy<'id>,
+    node: NodeId<'id>,
+    origin: AAlign,
+    target: AAlign,
+    offset: AaOffset<impl Into<Length<'id>>>,
+    provenance: SeedProvenance,
+) {
+    let offset_vars = aa_offset("align-xoffset", "align-yoffset").map(|s| cx.alloc_local(node, s));
+    offset.merge(offset_vars, |length, sink| {
+        bind_length(cx, length, sink, provenance);
+    });
+    let constraints = hierarchy
+        .children_of(node)
+        .flat_map(move |child| child_align(node, child, origin, target, offset_vars));
+    cx.extend_constraints(constraints);
+}
+
+/// Equality constraints which place `child_id` by matching its take-AABB
+/// `target` anchor to the give-AABB `origin` anchor of `node_id`, plus
+/// `offset`.
+///
+/// For each axis:
+///
+/// `child.start + target * child.length`
+/// ...equals:
+///
+/// `= parent.start + origin * parent.length + offset`
+#[must_use = "constructor"]
+pub fn child_align<'id>(
+    node_id: NodeId<'id>,
+    child_id: NodeId<'id>,
+    origin: AAlign,
+    target: AAlign,
+    offset: AaOffset<LayoutVar<'id>>,
+) -> Axes<LinearEq<LayoutVar<'id>, Float>> {
+    map_axes!({
+        parent = LayoutVar::aabb_give(node_id).extents(),
+        child = LayoutVar::aabb_take(child_id).extents(),
+        target = target.coeff(),
+        origin = origin.coeff(),
+        offset = offset.into_axes()
+    } => {
+        LinearEq::zero_with([
+            LinearEqTerm::new(child.start),
+            LinearEqTerm::scaled(child.length, target),
+            -LinearEqTerm::new(parent.start),
+            -LinearEqTerm::scaled(parent.length, origin),
+            -LinearEqTerm::new(offset),
+        ])
+    })
 }
