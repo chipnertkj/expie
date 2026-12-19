@@ -68,14 +68,14 @@ impl<'id, C> Align<'id, C> {
 
     /// Set the horizontal offset applied to the child origin point.
     #[must_use = "builder"]
-    pub fn hoffset(mut self, offset: impl Into<Length<'id>>) -> Self {
+    pub fn offset_x(mut self, offset: impl Into<Length<'id>>) -> Self {
         self.offset.x = offset.into();
         self
     }
 
     /// Set the vertical offset applied to the child origin point.
     #[must_use = "builder"]
-    pub fn voffset(mut self, offset: impl Into<Length<'id>>) -> Self {
+    pub fn offset_y(mut self, offset: impl Into<Length<'id>>) -> Self {
         self.offset.y = offset.into();
         self
     }
