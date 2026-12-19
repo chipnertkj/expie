@@ -16,7 +16,10 @@ pub use self::{
         AAlign, HAlign, VAlign, bottom_center, bottom_left, bottom_right, middle_center,
         middle_left, middle_right, top_center, top_left, top_right,
     },
-    geom::{AaEdges, AaOffset, AaSize, Aabb, Layout, aa_edges, aa_offset, aa_size, aabb},
+    geom::{
+        AaEdges, AaOffset, AaSize, Aabb, Axes, Extent, Layout, aa_edges, aa_offset, aa_size, aabb,
+        axes, extent,
+    },
     length::{IntoLength, Length, LengthPending, ProtocolLength, Value},
     unit::{
         Centimeter, Inch, LayoutLength, Millimeter, Pixel, Point, Ppi, SceneMetrics, SceneScale,

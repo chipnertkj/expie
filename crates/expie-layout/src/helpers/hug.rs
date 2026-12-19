@@ -1,6 +1,6 @@
 //! Hug a target AABB to the take-AABBs of a node's children.
 
-use std::task::Poll;
+use std::{ops::Add, task::Poll};
 
 use expie_elab::{Hierarchy, NodeId};
 use expie_solver::{LinearEq, Seed, SeedProvenance};
@@ -87,10 +87,10 @@ fn take_aabb<'id>(cx: &mut JobCx<'id, '_>, child: NodeId<'id>) -> Poll<Aabb<Floa
 /// Grow `acc` AABB's area so it also covers the `next` AABB.
 fn extend_hug(acc: Aabb<Float>, next: Aabb<Float>) -> Aabb<Float> {
     let origin = acc.origin.merge(next.origin, Float::min);
-    let far_acc = acc.size.merge(acc.origin.into(), |a, b| a + b);
-    let far_next = next.size.merge(next.origin.into(), |a, b| a + b);
+    let far_acc = acc.size.merge(acc.origin.into_axes(), Add::add);
+    let far_next = next.size.merge(next.origin.into_axes(), Add::add);
     let far = far_acc.merge(far_next, Float::max);
-    let size = far - origin.into();
+    let size = far - origin.into_axes();
     Aabb::from_parts(origin, size)
 }
 

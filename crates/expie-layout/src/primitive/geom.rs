@@ -18,7 +18,8 @@ macro_rules! impl_primitive {
             }
 
             /// Merge two primitives, applying a mapping function to the fields.
-            pub fn merge<R, O, F: FnMut($gen_ty, R) -> O>(self, other: $ty<R>, mut f: F) -> $ty<O> {
+            pub fn merge<R, O, F: FnMut($gen_ty, R) -> O>(self, other: impl Into<$ty<R>>, mut f: F) -> $ty<O> {
+                let other = other.into();
                 $ty {
                     $($field: f(self.$field, other.$field),)*
                 }
@@ -83,27 +84,72 @@ macro_rules! impl_primitive {
             }
         }
 
-        impl<$gen_ty> std::ops::Add<Self> for $ty<$gen_ty>
+        impl<$gen_ty, OTHER: Into<Self>> std::ops::Add<OTHER> for $ty<$gen_ty>
         where
             $gen_ty: std::ops::Add<$gen_ty, Output = $gen_ty>,
         {
             type Output = Self;
-            fn add(self, other: Self) -> Self {
+            fn add(self, other: OTHER) -> Self {
                 self.merge(other, |a, b| a + b)
             }
         }
 
-        impl<$gen_ty> std::ops::Sub<Self> for $ty<$gen_ty>
+        impl<$gen_ty, OTHER: Into<Self>> std::ops::Sub<OTHER> for $ty<$gen_ty>
         where
             $gen_ty: std::ops::Sub<$gen_ty, Output = $gen_ty>,
         {
             type Output = Self;
-            fn sub(self, other: Self) -> Self {
+            fn sub(self, other: OTHER) -> Self {
                 self.merge(other, |a, b| a - b)
             }
         }
     };
 }
+
+/// An extent of space on an axis spanning `length`, starting at `start`.
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Extent<T> {
+    /// The starting point of the extent.
+    pub start: T,
+    /// The length of the extent.
+    pub length: T,
+}
+
+/// Build an [`Extent`] primitive from a given starting point and length.
+#[must_use = "constructor"]
+pub const fn extent<T>(start: T, length: T) -> Extent<T> {
+    Extent { start, length }
+}
+
+/// Arbitrary value for each axis of the coordinate system.
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Axes<T> {
+    /// Value for the horizontal axis.
+    pub horizontal: T,
+    /// Value for the vertical axis.
+    pub vertical: T,
+}
+
+/// Build an [`Axes`] primitive from a given value for each axis.
+#[must_use = "constructor"]
+pub const fn axes<T>(horizontal: T, vertical: T) -> Axes<T> {
+    Axes {
+        horizontal,
+        vertical,
+    }
+}
+
+impl<T: Clone> Axes<T> {
+    /// Build an [`Axes`] primitive with uniform value for both axes.
+    #[must_use = "constructor"]
+    pub fn uniform(value: T) -> Self {
+        axes(value.clone(), value)
+    }
+}
+
+impl_primitive!([horizontal, vertical] for Axes<T>);
+impl_primitive!(@into_iter [horizontal, vertical; 2] for Axes<T>);
+impl_primitive!(@math [horizontal, vertical] for Axes<T>);
 
 /// Axis-aligned offset primitive.
 /// Represents a position relative to an arbitrary origin point.
@@ -115,9 +161,9 @@ pub struct AaOffset<T> {
     pub y: T,
 }
 
-impl<T> From<AaSize<T>> for AaOffset<T> {
-    fn from(size: AaSize<T>) -> Self {
-        aa_offset(size.width, size.height)
+impl<T> From<Axes<T>> for AaOffset<T> {
+    fn from(axes: Axes<T>) -> Self {
+        aa_offset(axes.horizontal, axes.vertical)
     }
 }
 
@@ -125,6 +171,14 @@ impl<T> From<AaSize<T>> for AaOffset<T> {
 #[must_use = "constructor"]
 pub const fn aa_offset<T>(x: T, y: T) -> AaOffset<T> {
     AaOffset { x, y }
+}
+
+impl<T> AaOffset<T> {
+    /// Convert an [`AaOffset`] into an arbitrary [`Axes`] primitive.
+    #[must_use = "constructor"]
+    pub fn into_axes(self) -> Axes<T> {
+        axes(self.x, self.y)
+    }
 }
 
 impl<T: Clone> AaOffset<T> {
@@ -150,9 +204,17 @@ pub struct AaSize<T> {
     pub height: T,
 }
 
-impl<T> From<AaOffset<T>> for AaSize<T> {
-    fn from(offset: AaOffset<T>) -> Self {
-        aa_size(offset.x, offset.y)
+impl<T> AaSize<T> {
+    /// Convert an [`AaSize`] into an arbitrary [`Axes`] primitive.
+    #[must_use = "constructor"]
+    pub fn into_axes(self) -> Axes<T> {
+        axes(self.width, self.height)
+    }
+}
+
+impl<T> From<Axes<T>> for AaSize<T> {
+    fn from(axes: Axes<T>) -> Self {
+        aa_size(axes.horizontal, axes.vertical)
     }
 }
 
@@ -192,6 +254,15 @@ impl<T> Aabb<T> {
     #[must_use = "constructor"]
     pub const fn from_parts(origin: AaOffset<T>, size: AaSize<T>) -> Self {
         Self { origin, size }
+    }
+
+    /// Convert an [`Aabb`] into an [`Axes`] primitive of [`Extent`]s.
+    #[must_use = "conversion"]
+    pub fn extents(self) -> Axes<Extent<T>> {
+        axes(
+            extent(self.origin.x, self.size.width),
+            extent(self.origin.y, self.size.height),
+        )
     }
 
     /// Build a [`Aabb`] with zero origin and size.
