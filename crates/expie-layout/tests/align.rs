@@ -17,18 +17,15 @@ fn align_default_centers_child() {
         let (parent, parent_ref) = pass.marker();
         let (slot, slot_ref) = pass.marker();
         let (child, child_ref) = pass.marker();
-        let (parent, slot, child) = pass.cx(&mut effects, |mut cx| {
+        let nodes = pass.cx(&mut effects, |mut cx| {
             let child = frame(40, 20).mark(child);
             let slot = align().mark(slot).child(child);
             let parent = frame(240, 120).mark(parent).child(slot);
             parent.lower(&mut cx);
-            [parent_ref, slot_ref, child_ref]
-                .map(|v| cx.marked_node(v).expect("node"))
-                .into()
+            [parent_ref, slot_ref, child_ref].map(|m| cx.marked_node(m).expect("node"))
         });
         let layout = pass.finalize(effects).expect("layout");
-        #[allow(clippy::tuple_array_conversions, reason = "wtf clippy")]
-        let [parent, slot, child] = [parent, slot, child].map(|v| layout.get(&v));
+        let [parent, slot, child] = nodes.map(|id| layout.get(&id));
         assert_matches_aabb!(parent => [0., 0., 240., 120.]);
         assert_matches_aabb!(slot => [0., 0., 240., 120.]);
         assert_matches_aabb!(child => [100., 50., 40., 20.]);
@@ -41,7 +38,7 @@ fn align_offset_shifts_top_left_child() {
     LayoutHost::default().scope(|mut pass, mut effects: NoEffects| {
         let (parent, parent_ref) = pass.marker();
         let (child, child_ref) = pass.marker();
-        let (parent, child) = pass.cx(&mut effects, |mut cx| {
+        let nodes = pass.cx(&mut effects, |mut cx| {
             let child = frame(40, 20).mark(child);
             let slot = align()
                 .origin(top_left())
@@ -50,13 +47,10 @@ fn align_offset_shifts_top_left_child() {
                 .child(child);
             let parent = frame(240, 120).mark(parent).child(slot);
             parent.lower(&mut cx);
-            [parent_ref, child_ref]
-                .map(|v| cx.marked_node(v).expect("node"))
-                .into()
+            [parent_ref, child_ref].map(|m| cx.marked_node(m).expect("node"))
         });
         let layout = pass.finalize(effects).expect("layout");
-        #[allow(clippy::tuple_array_conversions, reason = "wtf clippy")]
-        let [parent, child] = [parent, child].map(|v| layout.get(&v));
+        let [parent, child] = nodes.map(|id| layout.get(&id));
         assert_matches_aabb!(parent => [0., 0., 240., 120.]);
         assert_matches_aabb!(child => [10., 20., 40., 20.]);
     });
@@ -68,7 +62,7 @@ fn align_origin_and_target_can_differ() {
     LayoutHost::default().scope(|mut pass, mut effects: NoEffects| {
         let (parent, parent_ref) = pass.marker();
         let (child, child_ref) = pass.marker();
-        let (parent, child) = pass.cx(&mut effects, |mut cx| {
+        let nodes = pass.cx(&mut effects, |mut cx| {
             let child = frame(40, 20).mark(child);
             let slot = align()
                 .origin(middle_center())
@@ -76,13 +70,10 @@ fn align_origin_and_target_can_differ() {
                 .child(child);
             let parent = frame(240, 120).mark(parent).child(slot);
             parent.lower(&mut cx);
-            [parent_ref, child_ref]
-                .map(|v| cx.marked_node(v).expect("node"))
-                .into()
+            [parent_ref, child_ref].map(|m| cx.marked_node(m).expect("node"))
         });
         let layout = pass.finalize(effects).expect("layout");
-        #[allow(clippy::tuple_array_conversions, reason = "wtf clippy")]
-        let [parent, child] = [parent, child].map(|v| layout.get(&v));
+        let [parent, child] = nodes.map(|id| layout.get(&id));
         assert_matches_aabb!(parent => [0., 0., 240., 120.]);
         assert_matches_aabb!(child => [120., 60., 40., 20.]);
     });
@@ -95,19 +86,16 @@ fn align_fills_inset_give() {
         let (parent, parent_ref) = pass.marker();
         let (pad, pad_ref) = pass.marker();
         let (slot, slot_ref) = pass.marker();
-        let (parent, pad, slot) = pass.cx(&mut effects, |mut cx| {
+        let nodes = pass.cx(&mut effects, |mut cx| {
             let child = frame(40, 20);
             let slot = align().mark(slot).child(child);
             let pad = inset_uniform(10).mark(pad).child(slot);
             let parent = frame(240, 120).mark(parent).child(pad);
             parent.lower(&mut cx);
-            [parent_ref, pad_ref, slot_ref]
-                .map(|v| cx.marked_node(v).expect("node"))
-                .into()
+            [parent_ref, pad_ref, slot_ref].map(|m| cx.marked_node(m).expect("node"))
         });
         let layout = pass.finalize(effects).expect("layout");
-        #[allow(clippy::tuple_array_conversions, reason = "wtf clippy")]
-        let [parent, pad, slot] = [parent, pad, slot].map(|v| layout.get(&v));
+        let [parent, pad, slot] = nodes.map(|id| layout.get(&id));
         assert_matches_aabb!(parent => [0., 0., 240., 120.]);
         assert_matches_aabb!(pad => [0., 0., 240., 120.]);
         assert_matches_aabb!(slot => [10., 10., 220., 100.]);
