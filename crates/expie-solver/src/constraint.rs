@@ -218,14 +218,18 @@ impl<K, V> LinearEq<K, V> {
 
     /// Creates a new [`LinearEq`] constraint with a specified constant term and
     /// [`LinearEqTerm`]s.
+    ///
+    /// `const_term = terms.sum()`
     #[must_use = "constructor"]
     pub fn new(const_term: V, terms: impl IntoIterator<Item = LinearEqTerm<K, V>>) -> Self {
         let terms = terms.into_iter().collect();
         Self { terms, const_term }
     }
 
-    /// Creates a new [`LinearEq`] constraint with a constant term of 0 and a
+    /// Creates a new [`LinearEq`] constraint with a constant term of 0 and
     /// specified [`LinearEqTerm`]s.
+    ///
+    /// `0 = terms.sum()`
     #[must_use = "constructor"]
     pub fn zero_with(terms: impl IntoIterator<Item = LinearEqTerm<K, V>>) -> Self
     where
@@ -236,6 +240,8 @@ impl<K, V> LinearEq<K, V> {
 
     /// Creates a new [`LinearEq`] constraint representing an equality between
     /// two variables.
+    ///
+    /// `lhs = rhs`
     #[must_use = "constructor"]
     pub fn between(lhs: K, rhs: K) -> Self
     where
@@ -245,13 +251,27 @@ impl<K, V> LinearEq<K, V> {
     }
 
     /// Create a new [`LinearEq`] constraint enforcing an equality between the
-    /// left-hand side variable and the sum of the addends.
+    /// left-hand side variable and the sum of the addends:
+    ///
+    /// `lhs = addends.sum()`
     pub fn eq_sum(lhs: K, addends: impl IntoIterator<Item = K>) -> Self
     where
         V: Zero + One + Neg<Output = V>,
     {
         let terms = std::iter::once(LinearEqTerm::new(lhs))
             .chain(addends.into_iter().map(|a| -LinearEqTerm::new(a)));
+        Self::zero_with(terms)
+    }
+
+    /// Create a new [`LinearEq`] constraint enforcing an equality between the
+    /// left-hand side variable and a scaled right-hand side variable:
+    ///
+    /// `lhs = rhs * coeff`
+    pub fn eq_scaled(lhs: K, rhs: K, coeff: V) -> Self
+    where
+        V: Zero + One + Neg<Output = V>,
+    {
+        let terms = [LinearEqTerm::new(lhs), -LinearEqTerm::scaled(rhs, coeff)];
         Self::zero_with(terms)
     }
 
