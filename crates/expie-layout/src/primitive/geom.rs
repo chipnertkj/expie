@@ -139,7 +139,7 @@ pub struct Axes<T> {
 #[macro_export]
 macro_rules! map_axes {
     ({$($name:ident = $axes:expr),+ $(,)?} => $body:block) => {{
-        $(let $name = $axes;)+
+        $(let $name: $crate::primitive::Axes<_> = $axes;)+
         $crate::primitive::axes(
             {
                 $(let $name = $name.horizontal;)+
