@@ -130,6 +130,29 @@ pub struct Axes<T> {
     pub vertical: T,
 }
 
+/// Evaluate `$body` for each axis of the bound [`Axes`] values and build an
+/// [`Axes`] from the two results.
+///
+/// Each `name = axes` binding must be an [`Axes`]. Inside `$body`, `name` is
+/// let-bound as the value on the current axis (`$name.horizontal`, then
+/// `$name.vertical`).
+#[macro_export]
+macro_rules! map_axes {
+    ({$($name:ident = $axes:expr),+ $(,)?} => $body:block) => {{
+        $(let $name = $axes;)+
+        $crate::primitive::axes(
+            {
+                $(let $name = $name.horizontal;)+
+                $body
+            },
+            {
+                $(let $name = $name.vertical;)+
+                $body
+            },
+        )
+    }};
+}
+
 /// Build an [`Axes`] primitive from a given value for each axis.
 #[must_use = "constructor"]
 pub const fn axes<T>(horizontal: T, vertical: T) -> Axes<T> {
