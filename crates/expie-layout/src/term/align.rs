@@ -89,7 +89,7 @@ impl<'id, C> Align<'id, C> {
     }
 }
 
-/// Build an [`Align`] with top-left [`AAlign`] for both origin and target.
+/// Build an [`Align`] with [`middle_center`] for both origin and target.
 ///
 /// # Align
 /// A layout [`Term`] that places each child by matching the child's `target`
@@ -105,17 +105,9 @@ pub fn align<'id>() -> Align<'id, ()> {
         child: (),
         marker: None,
         offset: AaOffset::uniform(0.px().into()),
-        origin: AAlign::default(),
-        target: AAlign::default(),
+        origin: middle_center(),
+        target: middle_center(),
     }
-}
-
-/// Build an [`Align`] with [`middle_center`] for both origin and target.
-///
-/// See [`align`] for more details.
-#[must_use = "constructor"]
-pub fn align_centered<'id>() -> Align<'id, ()> {
-    align().side(middle_center())
 }
 
 impl<'id, H, D, E, C> Term<'id, H, D, E> for Align<'id, C>
