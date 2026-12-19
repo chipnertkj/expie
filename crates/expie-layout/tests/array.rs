@@ -5,7 +5,7 @@ use std::assert_matches;
 use expie_elab::{NoEffects, trait_prelude::*};
 use expie_layout::{
     LayoutHost, assert_matches_aabb,
-    primitive::CrossAlign,
+    primitive::{CrossAlign, infer},
     term::{array_horizontal, array_vertical, frame},
 };
 
@@ -142,6 +142,35 @@ fn array_stretch_matches_equal_child_cross_lengths() {
         assert_matches_aabb!(row => [0., 0., 60., 20.]);
         assert_matches_aabb!(first => [0., 0., 30., 20.]);
         assert_matches_aabb!(second => [30., 0., 30., 20.]);
+    });
+}
+
+/// Test stretch cross-align infers a child's unbound cross length from a
+/// sibling with a definite cross length.
+#[test]
+fn array_stretch_infers_unbound_child_cross_length() {
+    LayoutHost::default().scope(|mut pass, mut effects: NoEffects| {
+        let (parent, parent_ref) = pass.marker();
+        let (row, row_ref) = pass.marker();
+        let (first, first_ref) = pass.marker();
+        let (second, second_ref) = pass.marker();
+        let nodes = pass.cx(&mut effects, |mut cx| {
+            let first = frame(30, infer()).mark(first);
+            let second = frame(30, 40).mark(second);
+            let row = array_horizontal()
+                .cross_align(CrossAlign::Stretch)
+                .mark(row)
+                .child((first, second));
+            let parent = frame(240, 120).mark(parent).child(row);
+            parent.lower(&mut cx);
+            [parent_ref, row_ref, first_ref, second_ref].map(|m| cx.marked_node(m).expect("node"))
+        });
+        let layout = pass.finalize(effects).expect("layout");
+        let [parent, row, first, second] = nodes.map(|id| layout.get(&id));
+        assert_matches_aabb!(parent => [0., 0., 240., 120.]);
+        assert_matches_aabb!(row => [0., 0., 60., 40.]);
+        assert_matches_aabb!(first => [0., 0., 30., 40.]);
+        assert_matches_aabb!(second => [30., 0., 30., 40.]);
     });
 }
 

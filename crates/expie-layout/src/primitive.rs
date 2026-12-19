@@ -22,7 +22,7 @@ pub use self::{
         AaEdges, AaOffset, AaSize, Aabb, Axes, Extent, Layout, aa_edges, aa_offset, aa_size, aabb,
         axes, extent,
     },
-    length::{IntoLength, Length, LengthPending, ProtocolLength, Value},
+    length::{IntoLength, Length, LengthConvertError, LengthPending, ProtocolLength, Value, infer},
     unit::{
         Centimeter, Inch, LayoutLength, Millimeter, Pixel, Point, Ppi, SceneMetrics, SceneScale,
         SceneUnit,

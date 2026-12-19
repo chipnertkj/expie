@@ -6,7 +6,8 @@ use expie_solver::{LinearEq, LinearEqTerm, Seed, SeedProvenance};
 use crate::{
     LayoutPass, LayoutVar, LengthBind, map_axes,
     primitive::{
-        AAlign, AaEdges, AaOffset, AaSize, Aabb, Axes, Axis, Extent, Float, Length, aa_offset,
+        AAlign, AaEdges, AaOffset, AaSize, Aabb, Axes, Axis, Extent, Float, Length,
+        LengthConvertError, aa_offset,
     },
 };
 
@@ -34,20 +35,26 @@ pub fn bind_take_to_size<'id>(
 
 /// Bind a [`Length`] dependency to a [`LayoutVar`], if the [`Length`] is
 /// dependent on another node, or seed it directly if it can be derived.
+///
+/// [`Length::Infer`] leaves `sink` unbound so the remaining constraints can
+/// determine it.
 pub fn bind_length<'id>(
     cx: &mut impl LayoutPass<'id>,
     length: impl Into<Length<'id>>,
     sink: LayoutVar<'id>,
     provenance: SeedProvenance,
 ) {
-    let result = length.into().to_layout(cx.scene_metrics());
-    match result {
+    match length.into().to_layout(cx.scene_metrics()) {
         Ok(length) => cx.push_constraint(Seed::new(sink, length.raw(), provenance)),
-        Err(pending) => cx.push_length_bind(LengthBind {
-            sink,
-            pending,
-            provenance,
-        }),
+        Err(LengthConvertError::Pending(pending)) => {
+            let bind = LengthBind {
+                sink,
+                pending,
+                provenance,
+            };
+            cx.push_length_bind(bind);
+        }
+        Err(LengthConvertError::Infer) => {}
     }
 }
 

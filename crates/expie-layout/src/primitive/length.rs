@@ -107,6 +107,12 @@ impl<'id> ProtocolLength<'id> {
 ///
 /// May be represented directly through various units, or indirectly, by
 /// referencing a layout node and its calculated properties.
+///
+/// Additionally, lengths can be inferred from other constraints, if it is not
+/// desired to specify a value explicitly.
+/// Keep in mind that requesting an inferred value, when there are no other
+/// sources of information for a layout variable, **will** stall the solver
+/// (resulting in an error).
 #[derive(
     derive_more::From,
     derive_more::Display,
@@ -134,6 +140,23 @@ pub enum Length<'id> {
     Inch(Inch),
     /// Physical unit.
     Point(Point),
+    /// Length determined by surrounding layout constraints.
+    ///
+    /// See [`infer`] for more information.
+    Infer,
+}
+
+/// [`Length`] determined by surrounding layout constraints.
+///
+/// Use this length variant to resolve a constraint conflict, if you wish to
+/// bind a layout variable with a value inferred from other constraints which
+/// reference that variable.
+///
+/// If the target variable is not seeded or bound by different constraints, this
+/// **will** stall the solver (resulting in an error).
+#[must_use = "constructor"]
+pub const fn infer<'id>() -> Length<'id> {
+    Length::Infer
 }
 
 /// Treat any value coercible to [`Value`] as a [`SceneUnit`] when
@@ -154,22 +177,44 @@ impl<V: Into<Value>> From<V> for Length<'_> {
 #[error("length dependent on node")]
 pub struct LengthPending<'id>(pub ProtocolLength<'id>);
 
+/// Error which may occur when converting a [`Length`] into a [`LayoutLength`].
+#[derive(Debug, thiserror::Error)]
+pub enum LengthConvertError<'id> {
+    /// Length depends on a node protocol slot and must await for resolution
+    /// before it can be bound.
+    #[error("pending")]
+    Pending(LengthPending<'id>),
+    /// Length is [`infer`] and has no numeric value.
+    /// Solver must wait until other constraints resolve this length.
+    #[error("length is to be inferred from other constraints")]
+    Infer,
+}
+
+/// Manual [`From`] impl since non-static lifetimes aren't allowed in
+/// [`std::error::Error`] sources.
+impl<'id> From<LengthPending<'id>> for LengthConvertError<'id> {
+    fn from(pending: LengthPending<'id>) -> Self {
+        Self::Pending(pending)
+    }
+}
+
 impl<'id> Length<'id> {
     /// Convert this [`Length`] to a [`LayoutLength`].
     ///
     /// # Errors
-    /// - [`LengthPending`] if the length is dependent on a node and cannot be
-    ///   resolved just through scene metrics.
-    // TODO: this could be private with more encapsulated api
-    #[must_use = "result of a conversion"]
+    /// - [`LengthConvertError::Pending`] if the length is dependent on a node
+    ///   and cannot be resolved just through scene metrics.
+    /// - [`LengthConvertError::Infer`] if the length is [`infer`].
+    #[must_use = "conversion"]
     pub const fn to_layout(
         self,
         metrics: SceneMetrics,
-    ) -> Result<LayoutLength, LengthPending<'id>> {
+    ) -> Result<LayoutLength, LengthConvertError<'id>> {
         delegate_match!(match self {
             Self::Pixel(v) => Ok(v.to_layout()),
             Self::{ SceneUnit, Millimeter, Centimeter, Inch, Point }(v) => Ok(v.to_layout(metrics)),
-            Self::Protocol(v) => Err(LengthPending(v)),
+            Self::Protocol(v) => Err(LengthConvertError::Pending(LengthPending(v))),
+            Self::Infer => Err(LengthConvertError::Infer),
         })
     }
 }
