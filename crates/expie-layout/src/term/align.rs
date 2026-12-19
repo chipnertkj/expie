@@ -23,6 +23,27 @@ pub struct Align<'id, C = ()> {
     target: AAlign,
 }
 
+/// Build an [`Align`] with [`middle_center`] for both origin and target.
+///
+/// # Align
+/// A layout [`Term`] that places each child by matching the child's `target`
+/// anchor to this node's `origin` anchor plus `offset`.
+///
+/// Both the take- and give-AABB fill its parent's give-AABB.
+///
+/// An align may be supplied with a [`Marker`] (via [`Align::mark`]) for
+/// identification while constructing a term tree.
+#[must_use = "constructor"]
+pub fn align<'id>() -> Align<'id, ()> {
+    Align {
+        child: (),
+        marker: None,
+        offset: AaOffset::uniform(0.px().into()),
+        origin: middle_center(),
+        target: middle_center(),
+    }
+}
+
 impl<'id> Align<'id, ()> {
     /// Attach a child term.
     #[must_use = "builder"]
@@ -86,27 +107,6 @@ impl<'id, C> Align<'id, C> {
         self.target = side;
         self.origin = side;
         self
-    }
-}
-
-/// Build an [`Align`] with [`middle_center`] for both origin and target.
-///
-/// # Align
-/// A layout [`Term`] that places each child by matching the child's `target`
-/// anchor to this node's `origin` anchor plus `offset`.
-///
-/// Both the take- and give-AABB fill its parent's give-AABB.
-///
-/// An align may be supplied with a [`Marker`] (via [`Align::mark`]) for
-/// identification while constructing a term tree.
-#[must_use = "constructor"]
-pub fn align<'id>() -> Align<'id, ()> {
-    Align {
-        child: (),
-        marker: None,
-        offset: AaOffset::uniform(0.px().into()),
-        origin: middle_center(),
-        target: middle_center(),
     }
 }
 

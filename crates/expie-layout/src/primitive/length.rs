@@ -6,8 +6,8 @@ use expie_elab::MarkerRef;
 use crate::{
     AabbSlot, ProtocolSlot,
     primitive::{
-        Centimeter, Float, Inch, Int, LayoutLength, Millimeter, Pixel, Point, SceneMetrics,
-        SceneUnit,
+        Float, Int,
+        unit::{Centimeter, Inch, LayoutLength, Millimeter, Pixel, Point, SceneMetrics, SceneUnit},
     },
 };
 

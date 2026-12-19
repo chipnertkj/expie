@@ -12,7 +12,7 @@ use expie_solver::{
 
 use crate::{
     ErasedLayoutVar, LayoutSlot, LayoutVar, LocalSlot, ProtocolSlot,
-    primitive::{Float, LengthPending, SceneMetrics},
+    primitive::{Float, LengthPending, unit::SceneMetrics},
     var::EraseLayoutKeys,
 };
 

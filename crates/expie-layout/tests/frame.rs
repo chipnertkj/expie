@@ -3,7 +3,7 @@
 use std::assert_matches;
 
 use expie_elab::{NoEffects, trait_prelude::*};
-use expie_layout::{LayoutHost, assert_matches_aabb, primitive::IntoLength as _, term::frame};
+use expie_layout::{LayoutHost, assert_matches_aabb, term_prelude::*};
 
 /// Test absolute-sized frame.
 #[test]
@@ -33,7 +33,7 @@ fn frame_relative_size() {
             [abs_ref, rel_ref].map(|m| cx.marked_node(m).expect("node"))
         });
         let layout = pass.finalize(effects).expect("layout");
-        let [abs, rel] = nodes.map(|id| layout.get(&id));
+        let [abs, rel] = nodes.map(|id| layout.get(id));
         assert_matches_aabb!(abs => [0., 0., 240., 120.]);
         assert_matches_aabb!(rel => [0., 0., 120., 60.]);
     });
@@ -54,7 +54,7 @@ fn frame_child_pinned_to_parent_origin() {
             [parent_ref, child_ref].map(|m| cx.marked_node(m).expect("node"))
         });
         let layout = pass.finalize(effects).expect("layout");
-        let [parent, child] = nodes.map(|id| layout.get(&id));
+        let [parent, child] = nodes.map(|id| layout.get(id));
         assert_matches_aabb!(parent => [0., 0., 240., 120.]);
         assert_matches_aabb!(child => [0., 0., 40., 20.]);
     });
@@ -75,7 +75,7 @@ fn frame_child_relative_size() {
             [parent_ref, child_ref].map(|m| cx.marked_node(m).expect("node"))
         });
         let layout = pass.finalize(effects).expect("layout");
-        let [parent, child] = nodes.map(|id| layout.get(&id));
+        let [parent, child] = nodes.map(|id| layout.get(id));
         assert_matches_aabb!(parent => [0., 0., 240., 120.]);
         assert_matches_aabb!(child => [0., 0., 120., 60.]);
     });

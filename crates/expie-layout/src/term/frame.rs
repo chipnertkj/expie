@@ -19,27 +19,6 @@ pub struct Frame<'id, C = ()> {
     pub size: AaSize<Length<'id>>,
 }
 
-impl<'id> Frame<'id, ()> {
-    /// Attach a child term.
-    #[must_use = "builder"]
-    pub const fn child<C>(self, child: C) -> Frame<'id, C> {
-        Frame {
-            child,
-            marker: self.marker,
-            size: self.size,
-        }
-    }
-}
-
-impl<'id, C> Frame<'id, C> {
-    /// Attach a [`Marker`] for this occurrence.
-    #[must_use = "builder"]
-    pub const fn mark(mut self, marker: Marker<'id>) -> Self {
-        self.marker = Some(marker);
-        self
-    }
-}
-
 /// Build a [`Frame`] with the supplied width and height.
 ///
 /// # Frame
@@ -59,12 +38,33 @@ pub fn frame<'id>(width: impl Into<Length<'id>>, height: impl Into<Length<'id>>)
     }
 }
 
-/// Build a [`Frame`] with the supplied length for both width and height.
-///
-/// See [`frame`] for more details.
-#[must_use = "constructor"]
-pub fn frame_square<'id>(length: impl Into<Length<'id>> + Clone) -> Frame<'id, ()> {
-    frame(length.clone(), length)
+impl<'id> Frame<'id, ()> {
+    /// Build a [`Frame`] with the supplied length for both width and height.
+    ///
+    /// See [`frame`] for more details.
+    #[must_use = "constructor"]
+    pub fn uniform(length: impl Into<Length<'id>> + Clone) -> Self {
+        frame(length.clone(), length)
+    }
+
+    /// Attach a child term.
+    #[must_use = "builder"]
+    pub const fn child<C>(self, child: C) -> Frame<'id, C> {
+        Frame {
+            child,
+            marker: self.marker,
+            size: self.size,
+        }
+    }
+}
+
+impl<'id, C> Frame<'id, C> {
+    /// Attach a [`Marker`] for this occurrence.
+    #[must_use = "builder"]
+    pub const fn mark(mut self, marker: Marker<'id>) -> Self {
+        self.marker = Some(marker);
+        self
+    }
 }
 
 impl<'id, H, D, E, C> Term<'id, H, D, E> for Frame<'id, C>

@@ -3,11 +3,7 @@
 use std::assert_matches;
 
 use expie_elab::{NoEffects, trait_prelude::*};
-use expie_layout::{
-    LayoutHost, assert_matches_aabb,
-    primitive::{IntoLength as _, aa_edges},
-    term::{frame, inset, inset_uniform},
-};
+use expie_layout::{LayoutHost, assert_matches_aabb, term_prelude::*};
 
 /// Test absolute-sized child pinned to a uniform inset give origin.
 #[test]
@@ -18,13 +14,13 @@ fn inset_uniform_offsets_child() {
         let (child, child_ref) = pass.marker();
         let nodes = pass.cx(&mut effects, |mut cx| {
             let child = frame(40, 20).mark(child);
-            let pad = inset_uniform(10).mark(pad).child(child);
+            let pad = Inset::uniform(10).mark(pad).child(child);
             let parent = frame(240, 120).mark(parent).child(pad);
             parent.lower(&mut cx);
             [parent_ref, pad_ref, child_ref].map(|m| cx.marked_node(m).expect("node"))
         });
         let layout = pass.finalize(effects).expect("layout");
-        let [parent, pad, child] = nodes.map(|id| layout.get(&id));
+        let [parent, pad, child] = nodes.map(|id| layout.get(id));
         assert_matches_aabb!(parent => [0., 0., 240., 120.]);
         assert_matches_aabb!(pad => [0., 0., 240., 120.]);
         assert_matches_aabb!(child => [10., 10., 40., 20.]);
@@ -40,13 +36,13 @@ fn inset_asymmetric_edges() {
         let (child, child_ref) = pass.marker();
         let nodes = pass.cx(&mut effects, |mut cx| {
             let child = frame(1.gw(pad_ref), 1.gh(pad_ref)).mark(child);
-            let pad = inset(aa_edges(10, 5, 20, 15)).mark(pad).child(child);
+            let pad = Inset::edges(10, 5, 20, 15).mark(pad).child(child);
             let parent = frame(240, 120).mark(parent).child(pad);
             parent.lower(&mut cx);
             [parent_ref, pad_ref, child_ref].map(|m| cx.marked_node(m).expect("node"))
         });
         let layout = pass.finalize(effects).expect("layout");
-        let [parent, pad, child] = nodes.map(|id| layout.get(&id));
+        let [parent, pad, child] = nodes.map(|id| layout.get(id));
         assert_matches_aabb!(parent => [0., 0., 240., 120.]);
         assert_matches_aabb!(pad => [0., 0., 240., 120.]);
         assert_matches_aabb!(child => [10., 5., 210., 100.]);

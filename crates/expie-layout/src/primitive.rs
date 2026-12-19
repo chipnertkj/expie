@@ -10,24 +10,29 @@ mod align;
 mod axis;
 mod geom;
 mod length;
-mod unit;
+pub mod unit;
 
-pub use self::{
-    align::{
-        AAlign, HAlign, VAlign, bottom_center, bottom_left, bottom_right, middle_center,
-        middle_left, middle_right, top_center, top_left, top_right,
-    },
-    axis::{Axis, CrossAlign, LinearDirection, backward, forward, horizontal, vertical},
-    geom::{
-        AaEdges, AaOffset, AaSize, Aabb, Axes, Extent, Layout, aa_edges, aa_offset, aa_size, aabb,
-        axes, extent,
-    },
-    length::{IntoLength, Length, LengthConvertError, LengthPending, ProtocolLength, Value, infer},
-    unit::{
-        Centimeter, Inch, LayoutLength, Millimeter, Pixel, Point, Ppi, SceneMetrics, SceneScale,
-        SceneUnit,
-    },
-};
+/// Explicit prelude for this module to be exported from
+/// [`crate::term_prelude`].
+pub(crate) mod prelude {
+    pub use super::{
+        Float, Int,
+        align::{
+            AAlign, HAlign, VAlign, bottom_center, bottom_left, bottom_right, middle_center,
+            middle_left, middle_right, top_center, top_left, top_right,
+        },
+        axis::{Axis, CrossAlign, LinearDirection, backward, forward, horizontal, vertical},
+        geom::{
+            AaEdges, AaOffset, AaSize, Aabb, Axes, Extent, Layout, aa_edges, aa_offset, aa_size,
+            aabb, axes, extent,
+        },
+        length::{
+            IntoLength, Length, LengthConvertError, LengthPending, ProtocolLength, Value, infer,
+        },
+    };
+}
+
+pub use self::prelude::*;
 
 /// Floating-point type used for [`Layout`] calculations.
 pub type Float = f32;

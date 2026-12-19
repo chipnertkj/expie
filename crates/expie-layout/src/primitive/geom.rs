@@ -387,8 +387,8 @@ pub struct Layout<'id, T> {
 impl<'id, T> Layout<'id, T> {
     /// Get the [`Aabb`] for a given [`NodeId`].
     #[must_use = "getter"]
-    pub fn get(&self, node_id: &NodeId<'id>) -> Option<&Aabb<T>> {
-        self.map.get(node_id)
+    pub fn get(&self, node_id: NodeId<'id>) -> Option<&Aabb<T>> {
+        self.map.get(&node_id)
     }
 
     /// Iterate over the [`NodeId`]s and [`Aabb`]s pairs present in the layout.

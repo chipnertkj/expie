@@ -25,7 +25,55 @@ pub struct Array<'id, C = ()> {
     pub cross_align: CrossAlign,
 }
 
+/// Build an [`Array`] that packs children along `axis`.
+///
+/// # Array
+/// A layout [`Term`] that packs each child along its packing axis and sizes
+/// its take-AABB from the take-AABB sizes of its children.
+///
+/// The take-AABB and give-AABB of this term are equal to each other.
+///
+/// The defaults for this constructor are:
+///
+/// | Parameter | Value |
+/// |-----------|-------|
+/// | travel direction | [`forward`] |
+/// | gap | `0.px()` |
+/// | cross-axis placement | [`CrossAlign::Start`] |
+///
+/// An array may be supplied with a [`Marker`] (via [`Array::mark`]) for
+/// identification while constructing a term tree.
+///
+/// [`forward`]: crate::primitive::forward
+#[must_use = "constructor"]
+pub fn array<'id>(main: Axis) -> Array<'id, ()> {
+    Array {
+        child: (),
+        marker: None,
+        axis: main,
+        direction: LinearDirection::Forward,
+        gap: 0.px().into(),
+        cross_align: CrossAlign::Start,
+    }
+}
+
 impl<'id> Array<'id, ()> {
+    /// Build an [`Array`] that packs children along the horizontal axis.
+    ///
+    /// See [`array`] for more details.
+    #[must_use = "constructor"]
+    pub fn horizontal() -> Self {
+        array(horizontal())
+    }
+
+    /// Build an [`Array`] that packs children along the vertical axis.
+    ///
+    /// See [`array`] for more details.
+    #[must_use = "constructor"]
+    pub fn vertical() -> Self {
+        array(vertical())
+    }
+
     /// Attach a child term.
     #[must_use = "builder"]
     pub const fn child<C>(self, child: C) -> Array<'id, C> {
@@ -97,54 +145,6 @@ impl<'id, C> Array<'id, C> {
         self.cross_align = cross_align;
         self
     }
-}
-
-/// Build an [`Array`] that packs children along `axis`.
-///
-/// # Array
-/// A layout [`Term`] that packs each child along its packing axis and sizes
-/// its take-AABB from the take-AABB sizes of its children.
-///
-/// The take-AABB and give-AABB of this term are equal to each other.
-///
-/// The defaults for this constructor are:
-///
-/// | Parameter | Value |
-/// |-----------|-------|
-/// | travel direction | [`forward`] |
-/// | gap | `0.px()` |
-/// | cross-axis placement | [`CrossAlign::Start`] |
-///
-/// An array may be supplied with a [`Marker`] (via [`Array::mark`]) for
-/// identification while constructing a term tree.
-///
-/// [`forward`]: crate::primitive::forward
-#[must_use = "constructor"]
-pub fn array<'id>(main: Axis) -> Array<'id, ()> {
-    Array {
-        child: (),
-        marker: None,
-        axis: main,
-        direction: LinearDirection::Forward,
-        gap: 0.px().into(),
-        cross_align: CrossAlign::Start,
-    }
-}
-
-/// Build an [`Array`] that packs children along the horizontal axis.
-///
-/// See [`array`] for more details.
-#[must_use = "constructor"]
-pub fn array_horizontal<'id>() -> Array<'id, ()> {
-    array(horizontal())
-}
-
-/// Build an [`Array`] that packs children along the vertical axis.
-///
-/// See [`array`] for more details.
-#[must_use = "constructor"]
-pub fn array_vertical<'id>() -> Array<'id, ()> {
-    array(vertical())
 }
 
 impl<'id, H, D, E, C> Term<'id, H, D, E> for Array<'id, C>

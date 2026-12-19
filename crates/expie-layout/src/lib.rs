@@ -23,3 +23,8 @@ pub mod error {
         store::{JobError, KnownError, ResolveLengthError, RunDeferredError},
     };
 }
+
+/// Prelude for building layout term trees.
+pub mod term_prelude {
+    pub use crate::{primitive::prelude::*, term::*};
+}
