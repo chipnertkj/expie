@@ -5,12 +5,18 @@ use expie_solver::{LinearEq, LinearEqTerm, Seed, SeedProvenance};
 
 use crate::{
     LayoutPass, LayoutVar, LengthBind, map_axes,
-    primitive::{AAlign, AaEdges, AaOffset, AaSize, Aabb, Axes, Float, Length, aa_offset},
+    primitive::{
+        AAlign, AaEdges, AaOffset, AaSize, Aabb, Axes, Axis, Extent, Float, Length, aa_offset,
+    },
 };
 
 mod hug;
+mod linear;
 
-pub use self::hug::{HugChildrenJob, hug_children};
+pub use self::{
+    hug::{HugChildrenJob, hug_children},
+    linear::LinearPack,
+};
 
 /// Bind lengths for the take-aabb size of a given node.
 pub fn bind_take_to_size<'id>(
@@ -195,4 +201,28 @@ pub fn child_align<'id>(
             -LinearEqTerm::new(offset),
         ])
     })
+}
+
+/// Give-AABB size variable of `node` along `axis`.
+#[must_use = "constructor"]
+pub fn give_size_along(node: NodeId<'_>, axis: Axis) -> LayoutVar<'_> {
+    axis.of(LayoutVar::size_give(node).into_axes())
+}
+
+/// Take-AABB size variable of `node` along `axis`.
+#[must_use = "constructor"]
+pub fn take_size_along(node: NodeId<'_>, axis: Axis) -> LayoutVar<'_> {
+    axis.of(LayoutVar::size_take(node).into_axes())
+}
+
+/// Give-AABB extent of `node` along `axis`.
+#[must_use = "constructor"]
+pub fn give_extent(node: NodeId<'_>, axis: Axis) -> Extent<LayoutVar<'_>> {
+    axis.of(LayoutVar::aabb_give(node).extents())
+}
+
+/// Take-AABB extent of `node` along `axis`.
+#[must_use = "constructor"]
+pub fn take_extent(node: NodeId<'_>, axis: Axis) -> Extent<LayoutVar<'_>> {
+    axis.of(LayoutVar::aabb_take(node).extents())
 }

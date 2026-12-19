@@ -14,6 +14,7 @@ derive_more = { workspace = true, features = [
     "unwrap",
     "try_unwrap",
     "is_variant",
+    "debug",
 ] }
 delegate-match = { workspace = true }
 thiserror = { workspace = true }
