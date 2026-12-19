@@ -105,14 +105,8 @@ where
             // Inset the take-AABB by the edges.
             let take = LayoutVar::aabb_take(node);
             let give = LayoutVar::aabb_give(node);
-            helpers::inset_aabb(
-                cx,
-                node,
-                take,
-                give,
-                self.edges,
-                SeedProvenance::Authorative,
-            );
+            let provenance = SeedProvenance::Authorative;
+            helpers::inset_aabb(cx, node, take, give, self.edges, provenance);
             // Pin children to the give origin.
             self.child.lower(cx);
             let (store, hierarchy, ..) = cx.split_borrow();

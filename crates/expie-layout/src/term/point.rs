@@ -5,7 +5,7 @@ use expie_solver::SeedProvenance;
 
 use crate::{
     LayoutPass, helpers,
-    primitive::{IntoLength, aa_size},
+    primitive::{AaSize, IntoLength},
 };
 
 /// Zero-sized layout primitive for positioning.
@@ -42,12 +42,9 @@ where
         D: EffectDialect,
     {
         cx.register(Some(self.marker), |cx, node| {
-            helpers::bind_take_to_size(
-                cx,
-                node,
-                aa_size(0.px(), 0.px()),
-                SeedProvenance::Authorative,
-            );
+            let size = AaSize::uniform(0.px());
+            let provenance = SeedProvenance::Authorative;
+            helpers::bind_take_to_size(cx, node, size, provenance);
             helpers::bind_give_to_take(cx, node);
         });
     }

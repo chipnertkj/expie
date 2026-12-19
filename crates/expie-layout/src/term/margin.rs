@@ -102,14 +102,8 @@ where
         cx.register(self.marker.take(), |cx, node| {
             let margin = LayoutVar::aabb_take(node);
             let inner = LayoutVar::aabb_give(node);
-            helpers::inset_aabb(
-                cx,
-                node,
-                margin,
-                inner,
-                self.edges,
-                SeedProvenance::Authorative,
-            );
+            let provenance = SeedProvenance::Authorative;
+            helpers::inset_aabb(cx, node, margin, inner, self.edges, provenance);
             self.child.lower(cx);
             let (store, hierarchy, ..) = cx.split_borrow();
             helpers::pin_children_to_give(store.as_mut(), hierarchy, node);

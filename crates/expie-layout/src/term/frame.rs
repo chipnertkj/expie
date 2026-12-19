@@ -80,7 +80,8 @@ where
         D: EffectDialect,
     {
         cx.register(self.marker.take(), |cx, node| {
-            helpers::bind_take_to_size(cx, node, self.size, SeedProvenance::Authorative);
+            let provenance = SeedProvenance::Authorative;
+            helpers::bind_take_to_size(cx, node, self.size, provenance);
             helpers::bind_give_to_take(cx, node);
             self.child.lower(cx);
             let (store, hierarchy, ..) = cx.split_borrow();
