@@ -3,7 +3,7 @@
 
 use delegate_match::delegate_match;
 
-use crate::primitive::{AaOffset, Float, aa_offset};
+use crate::primitive::{Axes, Float, axes};
 
 /// Alignment across a horizontal length.
 #[derive(Debug, Clone, Copy, derive_more::Display, PartialEq, Eq, Default)]
@@ -61,31 +61,28 @@ impl VAlign {
 ///
 /// Describes an arbitrary primitives alignment relative to a particular origin.
 #[derive(Debug, Clone, Copy, derive_more::Display, PartialEq, Eq, Default)]
-#[display("{}-{}", vertical, horizontal)]
+#[display("{}-{}", v_align, h_align)]
 pub struct AAlign {
     /// Horizontal axis alignment.
-    pub horizontal: HAlign,
+    pub h_align: HAlign,
     /// Vertical axis alignment.
-    pub vertical: VAlign,
+    pub v_align: VAlign,
 }
 
 impl AAlign {
     /// Construct a new [`AAlign`] from parts.
     #[must_use = "constructor"]
-    pub const fn new(horizontal: HAlign, vertical: VAlign) -> Self {
-        Self {
-            horizontal,
-            vertical,
-        }
+    pub const fn new(h_align: HAlign, v_align: VAlign) -> Self {
+        Self { h_align, v_align }
     }
 
-    /// Convert both parts of the [`AAlign`] into an [`AaOffset`] of
+    /// Convert both parts of the [`AAlign`] into an [`Axes`] of
     /// coefficients, representing an offset relative to an [`Aabb`].
     ///
     /// [`Aabb`]: crate::primitive::Aabb
     #[must_use = "conversion"]
-    pub const fn coeff(self) -> AaOffset<Float> {
-        aa_offset(self.horizontal.coeff(), self.vertical.coeff())
+    pub const fn coeff(self) -> Axes<Float> {
+        axes(self.h_align.coeff(), self.v_align.coeff())
     }
 }
 
@@ -101,8 +98,8 @@ macro_rules! alignment_fns {
             #[must_use = "constructor"]
             pub const fn $name() -> AAlign {
                 AAlign {
-                    horizontal: HAlign::$horizontal,
-                    vertical: VAlign::$vertical,
+                    h_align: HAlign::$horizontal,
+                    v_align: VAlign::$vertical,
                 }
             }
 
@@ -111,8 +108,8 @@ macro_rules! alignment_fns {
                 #[must_use = "constructor"]
                 pub const fn $name() -> AAlign {
                     AAlign {
-                        horizontal: HAlign::$horizontal,
-                        vertical: VAlign::$vertical,
+                        h_align: HAlign::$horizontal,
+                        v_align: VAlign::$vertical,
                     }
                 }
             }
