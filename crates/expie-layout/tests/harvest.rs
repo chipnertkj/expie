@@ -16,8 +16,8 @@ fn harvest_give_from_take_eq() {
     LayoutHost::default().scope(|mut pass, mut effects: NoEffects| {
         pass.cx(&mut effects, |mut cx| {
             cx.register(None, |cx, node| {
-                let take = LayoutVar::size_take(node).horizontal;
-                let give = LayoutVar::size_give(node).horizontal;
+                let take = LayoutVar::size_take(node).width;
+                let give = LayoutVar::size_give(node).width;
                 // take = 100
                 cx.push_constraint(Seed::authorative(take, 100.));
                 // 0 = take - give
@@ -39,8 +39,8 @@ fn harvest_give_from_take_eq() {
                     .harvest_session(&mut session, tolerance)
                     .expect("harvest");
                 // verify we have both
-                let take_hsize = store.known_slot(node, ProtocolSlot::Take(AabbSlot::Hsize));
-                let give_hsize = store.known_slot(node, ProtocolSlot::Give(AabbSlot::Hsize));
+                let take_hsize = store.known_slot(node, ProtocolSlot::Take(AabbSlot::Width));
+                let give_hsize = store.known_slot(node, ProtocolSlot::Give(AabbSlot::Width));
                 assert_matches!(take_hsize, Some(100.));
                 assert_matches!(give_hsize, Some(100.));
             });

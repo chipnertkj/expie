@@ -216,28 +216,28 @@ impl<'id, T: Into<Value>> IntoLength<'id> for T {
         Pixel(self.into().to_int())
     }
     fn tx(self, target: MarkerRef<'id>) -> ProtocolLength<'id> {
-        ProtocolLength::new(self, target, ProtocolSlot::Take(AabbSlot::Hpos))
+        ProtocolLength::new(self, target, ProtocolSlot::Take(AabbSlot::X))
     }
     fn ty(self, target: MarkerRef<'id>) -> ProtocolLength<'id> {
-        ProtocolLength::new(self, target, ProtocolSlot::Take(AabbSlot::Vpos))
+        ProtocolLength::new(self, target, ProtocolSlot::Take(AabbSlot::Y))
     }
     fn tw(self, target: MarkerRef<'id>) -> ProtocolLength<'id> {
-        ProtocolLength::new(self, target, ProtocolSlot::Take(AabbSlot::Hsize))
+        ProtocolLength::new(self, target, ProtocolSlot::Take(AabbSlot::Width))
     }
     fn th(self, target: MarkerRef<'id>) -> ProtocolLength<'id> {
-        ProtocolLength::new(self, target, ProtocolSlot::Take(AabbSlot::Vsize))
+        ProtocolLength::new(self, target, ProtocolSlot::Take(AabbSlot::Height))
     }
     fn gx(self, target: MarkerRef<'id>) -> ProtocolLength<'id> {
-        ProtocolLength::new(self, target, ProtocolSlot::Give(AabbSlot::Hpos))
+        ProtocolLength::new(self, target, ProtocolSlot::Give(AabbSlot::X))
     }
     fn gy(self, target: MarkerRef<'id>) -> ProtocolLength<'id> {
-        ProtocolLength::new(self, target, ProtocolSlot::Give(AabbSlot::Vpos))
+        ProtocolLength::new(self, target, ProtocolSlot::Give(AabbSlot::Y))
     }
     fn gw(self, target: MarkerRef<'id>) -> ProtocolLength<'id> {
-        ProtocolLength::new(self, target, ProtocolSlot::Give(AabbSlot::Hsize))
+        ProtocolLength::new(self, target, ProtocolSlot::Give(AabbSlot::Width))
     }
     fn gh(self, target: MarkerRef<'id>) -> ProtocolLength<'id> {
-        ProtocolLength::new(self, target, ProtocolSlot::Give(AabbSlot::Vsize))
+        ProtocolLength::new(self, target, ProtocolSlot::Give(AabbSlot::Height))
     }
     fn mm(self) -> Millimeter {
         Millimeter(self.into().to_float())

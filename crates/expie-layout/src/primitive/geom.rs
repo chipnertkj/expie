@@ -110,24 +110,21 @@ macro_rules! impl_primitive {
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AaOffset<T> {
     /// Coordinate offset from an origin point along the horizontal axis.
-    pub horizontal: T,
+    pub x: T,
     /// Coordinate offset from an origin point along the vertical axis.
-    pub vertical: T,
+    pub y: T,
 }
 
 impl<T> From<AaSize<T>> for AaOffset<T> {
     fn from(size: AaSize<T>) -> Self {
-        aa_offset(size.horizontal, size.vertical)
+        aa_offset(size.width, size.height)
     }
 }
 
 /// Build a [`AaOffset`].
 #[must_use = "constructor"]
-pub const fn aa_offset<T>(horizontal: T, vertical: T) -> AaOffset<T> {
-    AaOffset {
-        horizontal,
-        vertical,
-    }
+pub const fn aa_offset<T>(x: T, y: T) -> AaOffset<T> {
+    AaOffset { x, y }
 }
 
 impl<T: Clone> AaOffset<T> {
@@ -139,33 +136,30 @@ impl<T: Clone> AaOffset<T> {
     }
 }
 
-impl_primitive!([horizontal, vertical] for AaOffset<T>);
-impl_primitive!(@into_iter [horizontal, vertical; 2] for AaOffset<T>);
-impl_primitive!(@math [horizontal, vertical] for AaOffset<T>);
+impl_primitive!([x, y] for AaOffset<T>);
+impl_primitive!(@into_iter [x, y; 2] for AaOffset<T>);
+impl_primitive!(@math [x, y] for AaOffset<T>);
 
 /// Axis-aligned size primitive.
 /// Represents an area relative to an arbitrary origin point.
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AaSize<T> {
     /// Length across the horizontal axis, measured from an origin point.
-    pub horizontal: T,
+    pub width: T,
     /// Length across the vertical axis, measured from an origin point.
-    pub vertical: T,
+    pub height: T,
 }
 
 impl<T> From<AaOffset<T>> for AaSize<T> {
     fn from(offset: AaOffset<T>) -> Self {
-        aa_size(offset.horizontal, offset.vertical)
+        aa_size(offset.x, offset.y)
     }
 }
 
 /// Build a [`AaSize`].
 #[must_use = "constructor"]
-pub const fn aa_size<T>(horizontal: T, vertical: T) -> AaSize<T> {
-    AaSize {
-        horizontal,
-        vertical,
-    }
+pub const fn aa_size<T>(width: T, height: T) -> AaSize<T> {
+    AaSize { width, height }
 }
 
 impl<T: Clone> AaSize<T> {
@@ -177,9 +171,9 @@ impl<T: Clone> AaSize<T> {
     }
 }
 
-impl_primitive!([horizontal, vertical] for AaSize<T>);
-impl_primitive!(@into_iter [horizontal, vertical; 2] for AaSize<T>);
-impl_primitive!(@math [horizontal, vertical] for AaSize<T>);
+impl_primitive!([width, height] for AaSize<T>);
+impl_primitive!(@into_iter [width, height; 2] for AaSize<T>);
+impl_primitive!(@math [width, height] for AaSize<T>);
 
 /// Axis-aligned bounding box primitive.
 ///
@@ -221,8 +215,8 @@ pub const fn aabb<T>(hpos: T, vpos: T, hsize: T, vsize: T) -> Aabb<T> {
 
 impl_primitive!(@via [origin, size] for Aabb<T>);
 impl_primitive!(@into_iter [
-    origin.horizontal, origin.vertical,
-    size.horizontal, size.vertical;
+    origin.x, origin.y,
+    size.width, size.height;
     4
 ] for Aabb<T>);
 

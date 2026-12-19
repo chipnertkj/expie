@@ -76,17 +76,17 @@ impl ProtocolSlot {
 #[derive(Debug, Clone, Copy, PartialEq, Hash, Eq, PartialOrd, Ord, derive_more::Display)]
 pub enum AabbSlot {
     /// Horizontal position of an [`Aabb`].
-    #[display("horizontal-position")]
-    Hpos,
+    #[display("x")]
+    X,
     /// Vertical position of an [`Aabb`].
-    #[display("vertical-position")]
-    Vpos,
+    #[display("y")]
+    Y,
     /// Horizontal size of an [`Aabb`].
-    #[display("horizontal-size")]
-    Hsize,
+    #[display("width")]
+    Width,
     /// Vertical size of an [`Aabb`].
-    #[display("vertical-size")]
-    Vsize,
+    #[display("height")]
+    Height,
 }
 
 impl AabbSlot {
@@ -95,8 +95,8 @@ impl AabbSlot {
     #[must_use = "constructor"]
     pub const fn position() -> AaOffset<Self> {
         AaOffset {
-            horizontal: Self::Hpos,
-            vertical: Self::Vpos,
+            x: Self::X,
+            y: Self::Y,
         }
     }
 
@@ -104,8 +104,8 @@ impl AabbSlot {
     #[must_use = "constructor"]
     pub const fn size() -> AaSize<Self> {
         AaSize {
-            horizontal: Self::Hsize,
-            vertical: Self::Vsize,
+            width: Self::Width,
+            height: Self::Height,
         }
     }
 
@@ -121,10 +121,10 @@ impl AabbSlot {
     #[must_use = "getter"]
     pub const fn coord_ref<T>(self, of: &Aabb<T>) -> &T {
         match self {
-            Self::Hpos => &of.origin.horizontal,
-            Self::Vpos => &of.origin.vertical,
-            Self::Hsize => &of.size.horizontal,
-            Self::Vsize => &of.size.vertical,
+            Self::X => &of.origin.x,
+            Self::Y => &of.origin.y,
+            Self::Width => &of.size.width,
+            Self::Height => &of.size.height,
         }
     }
 
@@ -132,10 +132,10 @@ impl AabbSlot {
     #[must_use = "getter"]
     pub const fn coord_mut<T>(self, of: &mut Aabb<T>) -> &mut T {
         match self {
-            Self::Hpos => &mut of.origin.horizontal,
-            Self::Vpos => &mut of.origin.vertical,
-            Self::Hsize => &mut of.size.horizontal,
-            Self::Vsize => &mut of.size.vertical,
+            Self::X => &mut of.origin.x,
+            Self::Y => &mut of.origin.y,
+            Self::Width => &mut of.size.width,
+            Self::Height => &mut of.size.height,
         }
     }
 }

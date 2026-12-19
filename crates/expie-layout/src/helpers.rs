@@ -132,9 +132,9 @@ pub fn inset_aabb<'id>(
         bottom,
     } = edge_vars;
     cx.extend_constraints([
-        LinearEq::eq_sum(inner.origin.horizontal, [outer.origin.horizontal, left]),
-        LinearEq::eq_sum(inner.origin.vertical, [outer.origin.vertical, top]),
-        LinearEq::eq_sum(outer.size.horizontal, [inner.size.horizontal, left, right]),
-        LinearEq::eq_sum(outer.size.vertical, [inner.size.vertical, top, bottom]),
+        LinearEq::eq_sum(inner.origin.x, [outer.origin.x, left]),
+        LinearEq::eq_sum(inner.origin.y, [outer.origin.y, top]),
+        LinearEq::eq_sum(outer.size.width, [inner.size.width, left, right]),
+        LinearEq::eq_sum(outer.size.height, [inner.size.height, top, bottom]),
     ]);
 }

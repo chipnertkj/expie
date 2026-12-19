@@ -183,10 +183,10 @@ impl<'id> JobCx<'id, '_> {
     #[must_use = "getter"]
     pub fn get_aabb(&self, aabb: Aabb<LayoutVar<'id>>) -> Option<Aabb<Float>> {
         Some(crate::primitive::aabb(
-            self.get(aabb.origin.horizontal)?,
-            self.get(aabb.origin.vertical)?,
-            self.get(aabb.size.horizontal)?,
-            self.get(aabb.size.vertical)?,
+            self.get(aabb.origin.x)?,
+            self.get(aabb.origin.y)?,
+            self.get(aabb.size.width)?,
+            self.get(aabb.size.height)?,
         ))
     }
 
