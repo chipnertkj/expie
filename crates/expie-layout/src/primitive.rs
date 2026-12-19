@@ -7,6 +7,7 @@
 //! [Cartesian coordinate system]: https://en.wikipedia.org/wiki/Cartesian_coordinate_system
 
 mod align;
+mod axis;
 mod geom;
 mod length;
 mod unit;
@@ -16,6 +17,7 @@ pub use self::{
         AAlign, HAlign, VAlign, bottom_center, bottom_left, bottom_right, middle_center,
         middle_left, middle_right, top_center, top_left, top_right,
     },
+    axis::{Axis, CrossAlign, LinearDirection, backward, forward, horizontal, vertical},
     geom::{
         AaEdges, AaOffset, AaSize, Aabb, Axes, Extent, Layout, aa_edges, aa_offset, aa_size, aabb,
         axes, extent,
