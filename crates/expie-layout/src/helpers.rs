@@ -1,7 +1,7 @@
 ﻿//! Common operations for lowering layout terms.
 
 use expie_elab::{Hierarchy, NodeId};
-use expie_solver::{LinearEq, LinearEqTerm, Seed, SeedProvenance};
+use expie_solver::{LinearEq, LinearEqTerm, Max, Seed, SeedProvenance};
 
 use crate::{
     LayoutPass, LayoutVar, LengthBind, map_axes,
@@ -230,6 +230,30 @@ pub fn give_size_along(node: NodeId<'_>, axis: Axis) -> LayoutVar<'_> {
 #[must_use = "constructor"]
 pub fn take_size_along(node: NodeId<'_>, axis: Axis) -> LayoutVar<'_> {
     axis.of(LayoutVar::size_take(node).into_axes())
+}
+
+/// Constrain the maximum take-AABB length of the layout children along `axis`.
+///
+/// Returns the child's size directly for a single layout child and [`None`]
+/// when no child participates in layout.
+#[must_use = "use the resulting size variable"]
+pub fn max_child_take_size<'id>(
+    cx: &mut impl LayoutPass<'id>,
+    hierarchy: &Hierarchy<'id>,
+    node: NodeId<'id>,
+    axis: Axis,
+) -> Option<LayoutVar<'id>> {
+    let mut children = hierarchy.children_of(node);
+    let first = children.find(|&child| cx.is_layout(child))?;
+    let mut largest = take_size_along(first, axis);
+    for child in children {
+        if cx.is_layout(child) {
+            let next = cx.alloc_local(node, "max-child-take-size");
+            cx.push_constraint(Max::new(next, largest, take_size_along(child, axis)));
+            largest = next;
+        }
+    }
+    Some(largest)
 }
 
 /// Give-AABB extent of `node` along `axis`.
