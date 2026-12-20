@@ -13,6 +13,7 @@ use crate::{Effects, Hierarchy, Host, Marker, MarkerRef, NodeId, Pass, effect::E
 /// [`Effects`] associated with the [`scope`] call.
 ///
 /// [`scope`]: crate::HostScope::scope
+#[derive(derive_more::Debug)]
 pub struct PassCx<'id, 'host, 'pass, H: Host, D: EffectDialect, E> {
     /// A view of the [`Pass`] this context enables mutation of.
     pass: &'pass mut Pass<'id, 'host, H>,
@@ -20,21 +21,9 @@ pub struct PassCx<'id, 'host, 'pass, H: Host, D: EffectDialect, E> {
     target_node: Option<NodeId<'id>>,
     /// Mutable view over the [`Effects`] associated with the scope.
     effects: &'pass mut Effects<'id, D, E>,
-}
-
-impl<'id, H, D, E> std::fmt::Debug for PassCx<'id, '_, '_, H, D, E>
-where
-    D::Binding<'id, E>: std::fmt::Debug,
-    H: Host,
-    D: EffectDialect,
-{
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("PassCx")
-            .field("pass", &self.pass)
-            .field("target_node", &self.target_node)
-            .field("effects", &self.effects)
-            .finish()
-    }
+    /// Whether slotting is currently enabled on this context.
+    /// See [`PassCx::slotted`] for more information.
+    slotting: bool,
 }
 
 impl<'id, 'host, 'pass, H: Host, D: EffectDialect, E> PassCx<'id, 'host, 'pass, H, D, E> {
@@ -54,6 +43,7 @@ impl<'id, 'host, 'pass, H: Host, D: EffectDialect, E> PassCx<'id, 'host, 'pass, 
             pass,
             target_node: None,
             effects,
+            slotting: false,
         }
     }
 
@@ -70,21 +60,33 @@ impl<'id, 'host, 'pass, H: Host, D: EffectDialect, E> PassCx<'id, 'host, 'pass, 
     /// This method takes a function `f`. It receives a newly constructed
     /// [`PassCx`], which reborrows the original context's pass for the duration
     /// of the function call, with the `target_node` of the new context set
-    /// to the newly registered node.
+    /// to the newly registered node. That context is never slotted, so slotting
+    /// affects only direct registrations on the context it was enabled on.
     /// `f` additionally receives the newly registered node's [`NodeId`] for
     /// convenience. You may discard it if it's of no use – descendants may
     /// still call [`Self::target_node`] to get it.
+    ///
+    /// Inside [`Self::slotted`], the node is instead registered under a fresh
+    /// unmarked *slot* node, which is itself registered under the target node.
+    /// The the new context provided to the child targets the new node as usual.
     pub fn register<T, F>(&mut self, marker: Option<Marker<'id>>, f: F) -> T
     where
         F: for<'rb> FnOnce(&mut PassCx<'id, 'host, 'rb, H, D, E>, NodeId<'id>) -> T,
     {
-        // Register and optionally mark a new node.
-        // The node will be positioned under the current target node.
         let hierarchy = &mut self.pass.hierarchy;
-        let id = if let Some(marker) = marker {
-            hierarchy.push_node_marked(self.target_node, marker)
+        // In a slotted scope, interpose an unmarked slot between the target
+        // node and the new node.
+        let parent = if self.slotting {
+            Some(hierarchy.push_node(self.target_node))
         } else {
-            hierarchy.push_node(self.target_node)
+            self.target_node
+        };
+        // Register and optionally mark a new node.
+        // The node will be positioned under `parent`.
+        let id = if let Some(marker) = marker {
+            hierarchy.push_node_marked(parent, marker)
+        } else {
+            hierarchy.push_node(parent)
         };
         // Create a scope view under the new node via reborrow.
         let mut new_cx = PassCx {
@@ -95,9 +97,28 @@ impl<'id, 'host, 'pass, H: Host, D: EffectDialect, E> PassCx<'id, 'host, 'pass, 
             pass: &mut *self.pass,
             target_node: Some(id),
             effects: &mut *self.effects,
+            // Slotting applies to direct registrations on this context only.
+            slotting: false,
         };
         // Call body with child scope instead of self.
         f(&mut new_cx, id)
+    }
+
+    /// Enable slotting on this context for the duration of `f`.
+    ///
+    /// While enabled, every direct [`Self::register`] on this context first
+    /// allocates an unmarked slot node under [`Self::target_node`] and then
+    /// registers the requested node under that slot.
+    ///
+    /// Contexts created by [`Self::register`] are never slotted, so nested
+    /// registrations stay under their own parent. [`Self::map_effect`] keeps
+    /// the mode, because it retains the same target node.
+    /// The previous mode is restored when `f` returns.
+    pub fn slotted<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+        let prev = std::mem::replace(&mut self.slotting, true);
+        let out = f(self);
+        self.slotting = prev;
+        out
     }
 
     /// Map the current effect type `E` to a new effect type `Inner` according
@@ -126,6 +147,7 @@ impl<'id, 'host, 'pass, H: Host, D: EffectDialect, E> PassCx<'id, 'host, 'pass, 
                 pass: &mut *self.pass,
                 target_node: self.target_node,
                 effects: &mut inner,
+                slotting: self.slotting,
             };
             body(&mut inner_cx)
         };
