@@ -103,6 +103,17 @@ impl<K, V> Seed<K, V> {
         }
     }
 
+    /// Creates a new [`Seed`] constraint with a value of 0.
+    /// Since the value is explicitly set to 0, the provenance is assumed to be
+    /// authorative.
+    #[must_use = "constructor"]
+    pub fn zero(target: K) -> Self
+    where
+        V: Zero,
+    {
+        Self::new(target, V::zero(), SeedProvenance::Authorative)
+    }
+
     /// Creates a new [`Seed`] constraint with authorative [`SeedProvenance`].
     #[must_use = "constructor"]
     pub const fn authorative(target: K, value: V) -> Self {
