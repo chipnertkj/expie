@@ -69,7 +69,12 @@ impl Host for LayoutHost {
         _effects: Effects<'id, D, E>,
     ) -> Self::Output<'id, D, E>
 where {
-        store.seed_take_origins_zero(hierarchy.roots());
+        // Seed take origins for hierarchy roots that participate in layout.
+        for root in hierarchy.roots() {
+            if store.is_layout(root) {
+                store.seed_take_origins_zero([root]);
+            }
+        }
         let session = store.run_deferred(&hierarchy, self.tolerance)?;
         session.classify().map_err(EraseLayoutKeys::erased)?;
         let solution = session.finish();

@@ -168,6 +168,12 @@ impl<'id> JobCx<'id, '_> {
         self.hierarchy.child_at(node, n)
     }
 
+    /// Whether `node` declared layout participation.
+    #[must_use = "participation check"]
+    pub fn is_layout(&self, node: NodeId<'id>) -> bool {
+        self.store.is_layout(node)
+    }
+
     /// Value of `var` from the session, else from known protocol slots.
     #[must_use = "getter"]
     pub fn get(&self, var: LayoutVar<'id>) -> Option<Float> {

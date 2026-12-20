@@ -160,6 +160,7 @@ where
         D: EffectDialect,
     {
         cx.register(self.marker.take(), |cx, node| {
+            cx.register_layout(node);
             helpers::bind_give_to_take(cx, node);
             self.child.lower(cx);
             let (store, hierarchy, ..) = cx.split_borrow();

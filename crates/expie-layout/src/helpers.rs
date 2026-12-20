@@ -6,8 +6,8 @@ use expie_solver::{LinearEq, LinearEqTerm, Seed, SeedProvenance};
 use crate::{
     LayoutPass, LayoutVar, LengthBind, map_axes,
     primitive::{
-        AAlign, AaEdges, AaOffset, AaSize, Aabb, Axes, Axis, Extent, Float, Length,
-        LengthConvertError, aa_offset,
+        AAlign, AaEdges, AaOffset, AaSize, Aabb, Axis, Extent, Float, Length, LengthConvertError,
+        aa_offset,
     },
 };
 
@@ -78,24 +78,28 @@ pub fn bind_give_to_take<'id>(cx: &mut impl LayoutPass<'id>, node: NodeId<'id>) 
     cx.extend_constraints(pairs);
 }
 
-/// Equality constraints which enforce that the origin of a node's children
-/// equals the give-aabb position of the node.
+/// Equality constraints which enforce that the origin of a node's layout
+/// children equals the give-aabb position of the node.
 pub fn pin_children_to_give<'id>(
     cx: &mut impl LayoutPass<'id>,
     hierarchy: &Hierarchy<'id>,
     node: NodeId<'id>,
 ) {
-    let constraints = hierarchy.children_of(node).flat_map(move |c| {
-        LayoutVar::position_give(node).merge(LayoutVar::position_take(c), LinearEq::between)
-    });
-    cx.extend_constraints(constraints);
+    for child in hierarchy.children_of(node) {
+        if !cx.is_layout(child) {
+            continue;
+        }
+        let constraints = LayoutVar::position_give(node)
+            .merge(LayoutVar::position_take(child), LinearEq::between);
+        cx.extend_constraints(constraints);
+    }
 }
 
 /// Make `node`'s take AABB equal its parent's give AABB.
 ///
 /// # Returns
-/// - `false` (and no-ops) for hierarchy roots (caller must size roots another
-///   way).
+/// - `false` (and no-ops) for hierarchy roots and non-layout parents. Caller
+///   must size roots another way.
 /// - `true` if the fill constraints were applied (if there is a parent).
 pub fn fill_parent_give<'id>(
     cx: &mut impl LayoutPass<'id>,
@@ -105,6 +109,9 @@ pub fn fill_parent_give<'id>(
     let Some(parent) = hierarchy.parent_of(node) else {
         return false;
     };
+    if !cx.is_layout(parent) {
+        return false;
+    }
     let constraints =
         LayoutVar::aabb_take(node).merge(LayoutVar::aabb_give(parent), LinearEq::between);
     cx.extend_constraints(constraints);
@@ -152,8 +159,8 @@ pub fn inset_aabb<'id>(
     ]);
 }
 
-/// Bind `offset` on `node` and constrain each child's take-AABB `target`
-/// anchor to `node`'s give-AABB `origin` anchor plus `offset`.
+/// Bind `offset` on `node` and constrain each layout child's take-AABB
+/// `target` anchor to `node`'s give-AABB `origin` anchor plus `offset`.
 ///
 /// Locals for the offset lengths are allocated on `node`.
 pub fn align_children<'id>(
@@ -169,10 +176,13 @@ pub fn align_children<'id>(
     offset.merge(offset_vars, |length, sink| {
         bind_length(cx, length, sink, provenance);
     });
-    let constraints = hierarchy
-        .children_of(node)
-        .flat_map(move |child| child_align(node, child, origin, target, offset_vars));
-    cx.extend_constraints(constraints);
+    for child in hierarchy.children_of(node) {
+        if !cx.is_layout(child) {
+            continue;
+        }
+        let constraints = child_align(node, child, origin, target, offset_vars);
+        cx.extend_constraints(constraints);
+    }
 }
 
 /// Equality constraints which place `child_id` by matching its take-AABB
@@ -192,7 +202,7 @@ pub fn child_align<'id>(
     origin: AAlign,
     target: AAlign,
     offset: AaOffset<LayoutVar<'id>>,
-) -> Axes<LinearEq<LayoutVar<'id>, Float>> {
+) -> impl IntoIterator<Item = LinearEq<LayoutVar<'id>, Float>> {
     map_axes!({
         parent = LayoutVar::aabb_give(node_id).extents(),
         child = LayoutVar::aabb_take(child_id).extents(),

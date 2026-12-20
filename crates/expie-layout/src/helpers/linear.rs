@@ -47,7 +47,10 @@ where
         gap: impl Into<Length<'id>>,
         provenance: SeedProvenance,
     ) -> Self {
-        let child_count = hierarchy.children_len(node);
+        let child_count = hierarchy
+            .children_of(node)
+            .filter(|&child| cx.is_layout(child))
+            .count();
         let gap = bind_shared_gap(cx, node, child_count, gap, provenance);
         Self {
             cx,
@@ -253,12 +256,15 @@ where
         cross
     }
 
-    /// Number of children on the owner node.
+    /// Number of layout children on the owner node.
     fn track_node_count(&self) -> usize {
-        self.hierarchy.children_len(self.node)
+        self.hierarchy
+            .children_of(self.node)
+            .filter(|&child| self.cx.is_layout(child))
+            .count()
     }
 
-    /// Child at travel-order index `i`.
+    /// Layout child at travel-order index `i`.
     ///
     /// # Panics
     /// When `i` is outside the `0..self.track_node_count()` range.
@@ -268,9 +274,20 @@ where
             LinearDirection::Forward => i,
             LinearDirection::Backward => n - 1 - i,
         };
-        self.hierarchy
-            .child_at(self.node, index)
-            .expect("index bounded by children_len")
+        let mut seen = 0;
+        let mut layout_child = None;
+        // Index among immediate children that participate in layout.
+        for child in self.hierarchy.children_of(self.node) {
+            if !self.cx.is_layout(child) {
+                continue;
+            }
+            if seen == index {
+                layout_child = Some(child);
+                break;
+            }
+            seen += 1;
+        }
+        layout_child.expect("index bounded by layout child count")
     }
 
     /// Constrain `target` length on the packing axis to the `main` variable,

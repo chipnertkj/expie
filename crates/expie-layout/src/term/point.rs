@@ -42,6 +42,7 @@ where
         D: EffectDialect,
     {
         cx.register(Some(self.marker), |cx, node| {
+            cx.register_layout(node);
             let size = AaSize::uniform(0.px());
             let provenance = SeedProvenance::Authorative;
             helpers::bind_take_to_size(cx, node, size, provenance);

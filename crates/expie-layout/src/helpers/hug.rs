@@ -12,9 +12,9 @@ use crate::{
     store::LayoutJob,
 };
 
-/// Deferred hug of `target` to the take-AABBs of `node`'s children.
+/// Deferred hug of `target` to the take-AABBs of `node`'s layout children.
 ///
-/// Enqueue only when there are two or more children.
+/// Enqueue only when there are two or more layout children.
 /// Single-child and empty cases are handled by [`hug_children`] at lower time.
 #[derive(Debug)]
 pub struct HugChildrenJob<'id> {
@@ -43,30 +43,29 @@ impl<'id> LayoutJob<'id> for HugChildrenJob<'id> {
     }
 }
 
-/// Attempt to compute an AABB that hugs every child's take-AABB.
+/// Attempt to compute an AABB that hugs every layout child's take-AABB.
 ///
 /// Returns [`Poll::Pending`] if any child's take-AABBs aren't known yet.
 fn hug_takes<'id>(cx: &mut JobCx<'id, '_>, node: NodeId<'id>) -> Poll<Aabb<Float>> {
-    // First child.
-    let Some(first) = cx.child_at(node, 0) else {
-        // If none, return zero-sized AABB.
-        return Poll::Ready(Aabb::zero());
-    };
-    // Initialize with the first child's take-AABB.
-    let Poll::Ready(mut hugged) = take_aabb(cx, first) else {
-        return Poll::Pending;
-    };
-    // Iterate over the remaining children.
-    for n in 1..cx.children_len(node) {
+    let mut hugged = None;
+    // Walk immediate children in allocation order.
+    for n in 0..cx.children_len(node) {
         let child = cx.child_at(node, n).expect("bounded by children_len");
-        // For each, extend `hugged` with retrieved take-AABB.
-        if let Poll::Ready(next) = take_aabb(cx, child) {
-            hugged = extend_hug(hugged, next);
-        } else {
-            return Poll::Pending;
+        // Skip children that did not register layout participation.
+        if !cx.is_layout(child) {
+            continue;
         }
+        // Query this layout child's take-AABB.
+        let Poll::Ready(next) = take_aabb(cx, child) else {
+            return Poll::Pending;
+        };
+        // The first layout child initializes `hugged`. Each later layout child
+        // extends it.
+        hugged = Some(hugged.map_or(next, |acc| extend_hug(acc, next)));
     }
-    Poll::Ready(hugged)
+    // If none of the immediate children participate in layout, return a
+    // zero-sized AABB.
+    Poll::Ready(hugged.unwrap_or_else(Aabb::zero))
 }
 
 /// Query a child's take-AABB.
@@ -94,9 +93,9 @@ fn extend_hug(acc: Aabb<Float>, next: Aabb<Float>) -> Aabb<Float> {
     Aabb::from_parts(origin, size)
 }
 
-/// Size `target` to hug the take-AABBs of `node`'s children.
+/// Size `target` to hug the take-AABBs of `node`'s layout children.
 ///
-/// Behavior depends on child count `n`:
+/// Behavior depends on layout child count `n`:
 /// - `n > 1`: enqueues a [`HugChildrenJob`].
 /// - `n = 1`: simply emits equality constraints between AABBs.
 /// - `n = 0`: seeds `target` size to zero.
@@ -106,16 +105,32 @@ pub fn hug_children<'id>(
     node: NodeId<'id>,
     target: Aabb<LayoutVar<'id>>,
 ) {
-    let mut children = hierarchy.children_of(node);
-    let Some(first) = children.next() else {
-        let eqs = target.size.merge(AaSize::uniform(0.), Seed::authorative);
-        cx.extend_constraints(eqs);
-        return;
-    };
-    let Some(_) = children.next() else {
-        let child_size = LayoutVar::size_take(first);
-        cx.extend_constraints(target.size.merge(child_size, LinearEq::between));
-        return;
-    };
-    cx.push_job(HugChildrenJob::new(node, target));
+    let mut first = None;
+    let mut layout_count = 0;
+    // Count immediate layout children, keeping the first one for the
+    // single-child case.
+    for child in hierarchy.children_of(node) {
+        // Skip immediate children that did not register layout participation.
+        if !cx.is_layout(child) {
+            continue;
+        }
+        layout_count += 1;
+        if first.is_none() {
+            first = Some(child);
+        }
+        if layout_count > 1 {
+            break;
+        }
+    }
+    match (layout_count, first) {
+        (0, _) => {
+            let eqs = target.size.merge(AaSize::uniform(0.), Seed::authorative);
+            cx.extend_constraints(eqs);
+        }
+        (1, Some(child)) => {
+            let child_size = LayoutVar::size_take(child);
+            cx.extend_constraints(target.size.merge(child_size, LinearEq::between));
+        }
+        _ => cx.push_job(HugChildrenJob::new(node, target)),
+    }
 }

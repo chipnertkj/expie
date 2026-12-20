@@ -118,6 +118,7 @@ where
         D: EffectDialect,
     {
         cx.register(self.marker.take(), |cx, node| {
+            cx.register_layout(node);
             let margin = LayoutVar::aabb_take(node);
             let inner = LayoutVar::aabb_give(node);
             let provenance = SeedProvenance::Authorative;

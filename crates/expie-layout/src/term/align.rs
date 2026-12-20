@@ -123,9 +123,10 @@ where
         D: EffectDialect,
     {
         cx.register(self.marker.take(), |cx, node| {
+            cx.register_layout(node);
             let (store, hierarchy, ..) = cx.split_borrow();
             helpers::fill_parent_give(store.as_mut(), hierarchy, node);
-            helpers::bind_give_to_take(store.as_mut(), node);
+            helpers::bind_give_to_take(cx, node);
             self.child.lower(cx);
             let (store, hierarchy, ..) = cx.split_borrow();
             helpers::align_children(

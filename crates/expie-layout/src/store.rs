@@ -2,7 +2,7 @@
 //!
 //! [`Pass`]: expie_elab::Pass
 
-use std::task::Poll;
+use std::{collections::HashSet, task::Poll};
 
 use expie_elab::{EffectDialect, Hierarchy, Host, NodeId, PassCx};
 use expie_solver::{
@@ -64,6 +64,9 @@ pub enum ResolveLengthError {
     // TODO: very little info here
     #[error("marker does not resolve to node")]
     UnknownNode,
+    /// The marked node does not participate in layout.
+    #[error("marker does not resolve to a layout node")]
+    NotLayout,
     /// Seeding a sink conflicts with an existing known.
     #[error("seeding sink conflicts with existing known")]
     Known(#[from] KnownError),
@@ -102,6 +105,8 @@ pub struct LayoutStore<'id> {
     ///
     /// [`LocalSlot`]: crate::LocalSlot
     next_local: usize,
+    /// Layout participation declarations.
+    participation: HashSet<NodeId<'id>>,
 }
 
 impl<'id> LayoutStore<'id> {
@@ -117,6 +122,12 @@ impl<'id> LayoutStore<'id> {
     #[must_use = "getter"]
     pub fn known_slot(&self, node: NodeId<'id>, slot: ProtocolSlot) -> Option<Float> {
         self.known.known_slot(node, slot)
+    }
+
+    /// Whether `node` declared layout participation.
+    #[must_use = "participation check"]
+    pub fn is_layout(&self, node: NodeId<'id>) -> bool {
+        self.participation.contains(&node)
     }
 
     /// Record protocol bindings drained from `session` into the known table.
@@ -227,6 +238,8 @@ impl<'id> LayoutStore<'id> {
     /// - [`RunDeferredError::ResolveLength`]:
     ///     - [`ResolveLengthError::UnknownNode`] when a bind's marker has no
     ///       marked node.
+    ///     - [`ResolveLengthError::NotLayout`] when a bind's marker resolves to
+    ///       a node that does not participate in layout.
     ///     - [`ResolveLengthError::Known`] when a resolved protocol sink
     ///       conflicts with an existing known.
     ///     - [`ResolveLengthError::Seed`] when a resolved sink conflicts with a
@@ -297,6 +310,8 @@ impl<'id> LayoutStore<'id> {
     ///
     /// # Errors
     /// - [`ResolveLengthError::UnknownNode`] when a marker has no marked node.
+    /// - [`ResolveLengthError::NotLayout`] when a marker resolves to a node
+    ///   that does not participate in layout.
     /// - [`ResolveLengthError::Known`] when seeding a take `sink` conflicts
     ///   with an existing known.
     /// - [`ResolveLengthError::Seed`] when `session.push_seed` conflicts.
@@ -320,6 +335,10 @@ impl<'id> LayoutStore<'id> {
             let Some(target) = hierarchy.marked_node(pending.target) else {
                 return Err(ResolveLengthError::UnknownNode);
             };
+            // Protocol lengths read take/give slots from layout nodes.
+            if !self.is_layout(target) {
+                return Err(ResolveLengthError::NotLayout);
+            }
             // Get known value or skip if not known.
             let Some(known) = self.known.known_slot(target, pending.slot) else {
                 skipped += 1;
@@ -365,6 +384,14 @@ impl AsMut<Self> for LayoutStore<'_> {
 
 /// Extension trait for [`PassCx`] for elaborating layout constraints.
 pub trait LayoutPass<'id> {
+    /// Declare to this pass that a node participates in layout.
+    ///
+    /// This identity informs other nodes during lowering that they should
+    /// include this node's layout in their own layout calculations, if
+    /// applicable.
+    fn register_layout(&mut self, node: NodeId<'id>);
+    /// Check if a node is registered as participating in layout.
+    fn is_layout(&self, node: NodeId<'id>) -> bool;
     /// Push a constraint onto the contained [`System`].
     ///
     /// [`System`]: expie_solver::System
@@ -390,6 +417,14 @@ pub trait LayoutPass<'id> {
 
 /// Implement [`LayoutPass`] for [`LayoutStore`].
 impl<'id> LayoutPass<'id> for LayoutStore<'id> {
+    fn register_layout(&mut self, node: NodeId<'id>) {
+        self.participation.insert(node);
+    }
+
+    fn is_layout(&self, node: NodeId<'id>) -> bool {
+        Self::is_layout(self, node)
+    }
+
     fn push_constraint(&mut self, constraint: impl Into<Constraint<LayoutVar<'id>, Float>>) {
         self.system.push(constraint.into());
     }
@@ -431,6 +466,14 @@ where
     D: EffectDialect,
     <H as Host>::Store<'id>: AsMut<LayoutStore<'id>> + AsRef<LayoutStore<'id>>,
 {
+    fn register_layout(&mut self, node: NodeId<'id>) {
+        self.store_mut().as_mut().register_layout(node);
+    }
+
+    fn is_layout(&self, node: NodeId<'id>) -> bool {
+        self.store().as_ref().is_layout(node)
+    }
+
     fn push_constraint(&mut self, constraint: impl Into<Constraint<LayoutVar<'id>, Float>>) {
         self.store_mut().as_mut().push_constraint(constraint);
     }

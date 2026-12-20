@@ -117,6 +117,7 @@ where
         D: EffectDialect,
     {
         cx.register(self.marker.take(), |cx, node| {
+            cx.register_layout(node);
             // Fill the parent's give-AABB.
             let (store, hierarchy, ..) = cx.split_borrow();
             helpers::fill_parent_give(store.as_mut(), hierarchy, node);

@@ -80,6 +80,7 @@ where
         D: EffectDialect,
     {
         cx.register(self.marker.take(), |cx, node| {
+            cx.register_layout(node);
             let provenance = SeedProvenance::Authorative;
             helpers::bind_take_to_size(cx, node, self.size, provenance);
             helpers::bind_give_to_take(cx, node);
