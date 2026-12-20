@@ -134,6 +134,7 @@ impl<'id, D: EffectDialect, E> Effects<'id, D, E> {
                 .entries
                 .into_iter()
                 .map(|binding| D::map_effect(binding, map.clone()))
+                // PERF: watch! this could be bad for large trees
                 .collect(),
         }
     }
