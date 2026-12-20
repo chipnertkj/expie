@@ -174,7 +174,8 @@ where
             .axis(self.axis)
             .direction(self.direction)
             .cross_align(self.cross_align)
-            .apply(LayoutVar::aabb_take(node));
+            .pack()
+            .hug(LayoutVar::aabb_take(node));
         });
     }
 }

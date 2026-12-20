@@ -84,13 +84,6 @@ where
         self
     }
 
-    /// Place the children of the target node, then size `target` AABB from
-    /// their take-AABB sizes.
-    pub fn apply(mut self, target: Aabb<LayoutVar<'id>>) {
-        self.pack();
-        self.hug(target);
-    }
-
     /// Place each child along the packing axis in travel order.
     /// Behavior:
     /// 1. The take-AABB start of the first child in travel order is placed at
@@ -99,17 +92,17 @@ where
     ///    of the previous child plus the bound gap.
     /// 3. Placement on the packing cross-axis is done in accordance with the
     ///    configured [`CrossAlign`] against the owner give-AABB.
-    fn pack(&mut self) {
+    pub fn pack(mut self) -> Self {
         let n = self.track_node_count();
         if n == 0 {
-            return;
+            return self;
         }
         // Place the first child in travel order at the owner give-AABB origin.
         let first = self.track_at(0);
         self.place_first(first);
         // `gap` is bound when the owner has two or more children.
         let Some(gap) = self.gap else {
-            return;
+            return self;
         };
         // Place each later child after the previous take-AABB far edge plus
         // gap.
@@ -119,6 +112,7 @@ where
             self.place_after(previous, next, gap);
             previous = next;
         }
+        self
     }
 
     /// Size `target` from the take-AABB sizes of the owner node's children.
@@ -130,12 +124,13 @@ where
     ///   take-AABB length on that cross-axis.
     /// - `n = 1`: `target` size equals the child take-AABB size.
     /// - `n = 0`: `target` size is zero.
-    fn hug(&mut self, target: Aabb<LayoutVar<'id>>) {
+    pub fn hug(mut self, target: Aabb<LayoutVar<'id>>) -> Self {
         match self.track_node_count() {
             0 => self.hug_empty(target),
             1 => self.hug_single(target, self.track_at(0)),
             _ => self.hug_folded(target),
         }
+        self
     }
 
     /// Place the take-AABB start of the first child in travel order on the
