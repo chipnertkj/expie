@@ -40,17 +40,17 @@ pub enum LayoutError {
 /// [`Term`]s and computing an [`Aabb`] for each node that wishes to contribute.
 ///
 /// [`Term`]: expie_elab::Term
-/// [`Aabb`]: crate::geom::Aabb
+/// [`Aabb`]: crate::primitive::Aabb
 ///
 /// Layout is opt-in. Nodes that do not register with the [`LayoutStore`] will
 /// not be included in the output [`Layout`].
 ///
-/// [`Layout`]: crate::geom::Layout
+/// [`Layout`]: crate::primitive::Layout
 #[derive(Debug, Clone, Copy, Default)]
 pub struct LayoutHost {
     /// Floating-point tolerance for the solver used to compute the [`Layout`].
     ///
-    /// [`Layout`]: crate::geom::Layout
+    /// [`Layout`]: crate::primitive::Layout
     pub tolerance: Tolerance<Float>,
 }
 
