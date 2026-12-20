@@ -164,7 +164,7 @@ where
             helpers::bind_give_to_take(cx, node);
             self.child.lower(cx);
             let (store, hierarchy, ..) = cx.split_borrow();
-            helpers::LinearPack::begin(
+            let _ = helpers::LinearPack::begin(
                 store.as_mut(),
                 hierarchy,
                 node,

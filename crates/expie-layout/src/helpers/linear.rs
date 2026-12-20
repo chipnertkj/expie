@@ -2,7 +2,7 @@
 
 use delegate_match::delegate_match;
 use expie_elab::{Hierarchy, NodeId};
-use expie_solver::{LinearEq, LinearEqTerm, Max, Seed, SeedProvenance};
+use expie_solver::{LinearEq, LinearEqTerm, Seed, SeedProvenance};
 
 use crate::{
     LayoutPass, LayoutVar, helpers,
@@ -45,13 +45,13 @@ where
         hierarchy: &'pass Hierarchy<'id>,
         node: NodeId<'id>,
         gap: impl Into<Length<'id>>,
-        provenance: SeedProvenance,
+        gap_provenance: SeedProvenance,
     ) -> Self {
         let child_count = hierarchy
             .children_of(node)
             .filter(|&child| cx.is_layout(child))
             .count();
-        let gap = bind_shared_gap(cx, node, child_count, gap, provenance);
+        let gap = bind_shared_gap(cx, node, child_count, gap, gap_provenance);
         Self {
             cx,
             hierarchy,
@@ -92,6 +92,7 @@ where
     ///    of the previous child plus the bound gap.
     /// 3. Placement on the packing cross-axis is done in accordance with the
     ///    configured [`CrossAlign`] against the owner give-AABB.
+    #[must_use = "explicitly ignore this if done"]
     pub fn pack(mut self) -> Self {
         let n = self.track_node_count();
         if n == 0 {
@@ -124,6 +125,7 @@ where
     ///   take-AABB length on that cross-axis.
     /// - `n = 1`: `target` size equals the child take-AABB size.
     /// - `n = 0`: `target` size is zero.
+    #[must_use = "explicitly ignore this if done"]
     pub fn hug(mut self, target: Aabb<LayoutVar<'id>>) -> Self {
         match self.track_node_count() {
             0 => self.hug_empty(target),
@@ -193,8 +195,9 @@ where
         let gap = self.gap.expect("gap bound for two or more children");
         // Sum child take-AABB lengths on the packing axis, plus gap.
         let main = self.fold_main(gap);
-        // Keep the largest child take-AABB length on the packing cross-axis.
-        let cross = self.fold_cross();
+        let cross =
+            helpers::max_child_take_size(self.cx, self.hierarchy, self.node, self.axis.cross())
+                .expect("folded hug has layout children");
         self.bind_target_size(target, main, cross);
     }
 
@@ -223,32 +226,6 @@ where
             main = next;
         }
         main
-    }
-
-    /// Fold child take-AABB lengths on the packing cross-axis by taking the
-    /// larger length at each step.
-    ///
-    /// # Panics
-    /// Panics when the owner node has no children,
-    /// as then [`Self::track_at`] has no child at travel-order index 0.
-    fn fold_cross(&mut self) -> LayoutVar<'id> {
-        let n = self.track_node_count();
-        // `track_at(0)` panics when the owner node has no children.
-        let first = self.track_at(0);
-        let mut cross = helpers::take_size_along(first, self.axis.cross());
-        // Keep the larger take-AABB length on the packing cross-axis.
-        for i in 1..n {
-            let child = self.track_at(i);
-            let next = self.cx.alloc_local(self.node, "linear-cross-max");
-            let eq = Max::new(
-                next,
-                cross,
-                helpers::take_size_along(child, self.axis.cross()),
-            );
-            self.cx.push_constraint(eq);
-            cross = next;
-        }
-        cross
     }
 
     /// Number of layout children on the owner node.
