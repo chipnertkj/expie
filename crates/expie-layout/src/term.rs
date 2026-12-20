@@ -5,6 +5,7 @@
 
 mod align;
 mod array;
+mod flex;
 mod frame;
 mod inset;
 mod margin;
@@ -13,6 +14,7 @@ mod point;
 pub use self::{
     align::{Align, align},
     array::{Array, array},
+    flex::{Flex, FlexCx, flex},
     frame::{Frame, frame},
     inset::{Inset, inset},
     margin::{Margin, margin},
