@@ -26,5 +26,5 @@ pub mod error {
 
 /// Prelude for building layout term trees.
 pub mod term_prelude {
-    pub use crate::{primitive::prelude::*, term::*};
+    pub use crate::{primitive::prelude::*, term::prelude::*};
 }

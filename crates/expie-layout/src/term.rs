@@ -11,12 +11,18 @@ mod inset;
 mod margin;
 mod point;
 
-pub use self::{
-    align::{Align, align},
-    array::{Array, array},
-    flex::{Flex, FlexCx, flex},
-    frame::{Frame, frame},
-    inset::{Inset, inset},
-    margin::{Margin, margin},
-    point::{Point, point},
-};
+/// Explicit prelude for this module to be exported from
+/// [`crate::term_prelude`].
+pub(crate) mod prelude {
+    pub use super::{
+        align::{Align, align},
+        array::{Array, array},
+        flex::{Flex, flex},
+        frame::{Frame, frame},
+        inset::{Inset, inset},
+        margin::{Margin, margin},
+        point::{Point, point},
+    };
+}
+
+pub use self::{flex::FlexCx, prelude::*};
