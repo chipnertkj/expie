@@ -101,6 +101,18 @@ pub trait Term<'id, H, D, E> {
         D: EffectDialect;
 }
 
+/// A marker trait for a [`Term`] that produces no [`Effects`] (`E = !`) and
+/// does not support any [`EffectDialect`] (`D = !`).
+///
+/// [`Effects`]: crate::effect::Effects
+///
+/// Every type that implements `Term` with `E = D = !` has a trivial
+/// implementation of `PureTerm` (and vice versa).
+pub trait PureTerm<'id, H>: Term<'id, H, !, !> {}
+
+/// Blanket implementation of [`PureTerm`] for every valid pure term.
+impl<'id, T, H> PureTerm<'id, H> for T where T: Term<'id, H, !, !> {}
+
 /// Dyn-compatible lowering of [`Term`]s via [`Box`].
 ///
 /// [`Term::lower`] takes `self` as a parameter, which implies `Self: Sized`.

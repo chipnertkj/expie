@@ -158,6 +158,16 @@ impl<'id, 'host, 'pass, H: Host, D: EffectDialect, E> PassCx<'id, 'host, 'pass, 
         self.target_node
     }
 
+    /// Create a new [`Marker`] for this pass.
+    ///
+    /// Returns a `Marker` + [`MarkerRef`] tuple pair.
+    /// Marking a node is only useful if you plan on referencing it later, so
+    /// returning both saves you from having to [`Marker::downgrade`] manually.
+    #[must_use = "marker must be consumed by target entity"]
+    pub fn marker(&mut self) -> (Marker<'id>, MarkerRef<'id>) {
+        self.pass.marker()
+    }
+
     /// Retrieve the [`NodeId`] of a node referenced by a [`MarkerRef`].
     ///
     /// [`None`] if the original [`Marker`] was never registered.

@@ -2,16 +2,18 @@
 
 use std::assert_matches;
 
-use expie_elab::{NoEffects, trait_prelude::*};
+use expie_elab::{NoEffects, markers, trait_prelude::*};
 use expie_layout::{LayoutHost, assert_matches_aabb, term_prelude::*};
 
 /// Test absolute-sized child with asymmetric margin edges.
 #[test]
 fn margin_asymmetric_edges() {
     LayoutHost::default().scope(|mut pass, mut effects: NoEffects| {
-        let (parent, parent_ref) = pass.marker();
-        let (wrap, wrap_ref) = pass.marker();
-        let (child, child_ref) = pass.marker();
+        markers!(pass;
+            parent => parent_ref,
+            wrap => wrap_ref,
+            child => child_ref,
+        );
         let nodes = pass.cx(&mut effects, |mut cx| {
             let child = frame(40, 20).mark(child);
             let wrap = Margin::edges(10, 5, 20, 15).mark(wrap).child(child);

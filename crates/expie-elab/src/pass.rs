@@ -91,6 +91,54 @@ impl<'id, 'host, H: Host> Pass<'id, 'host, H> {
     }
 }
 
+/// Allocate [`Marker`] and [`MarkerRef`] pairs on `$pass`.
+///
+/// `$pass` can be either a [`Pass`] or a [`PassCx`].
+///
+/// Each `name => name_ref` entry expands to
+/// `let (name, name_ref) = $pass.marker();`.
+///
+/// # Syntax
+///
+/// ```
+/// # use expie_elab::{
+/// #     EffectDialect, Effects, Hierarchy, Host, HostScope as _, NoEffects,
+/// # };
+/// # struct SomeHost;
+/// # impl Host for SomeHost {
+/// #     type Store<'id> = ();
+/// #     type Output<'id, D: EffectDialect + 'id, E: 'id> = ();
+/// #     fn new_store<'id>(&self) -> Self::Store<'id> {}
+/// #     fn finalize_pass<'id, D: EffectDialect + 'id, E: 'id>(
+/// #         &self,
+/// #         _: Hierarchy<'id>,
+/// #         _: Self::Store<'id>,
+/// #         _: Effects<'id, D, E>,
+/// #     ) -> Self::Output<'id, D, E> {
+/// #     }
+/// # }
+/// SomeHost.scope(|mut pass, _: NoEffects| {
+///     expie_elab::markers!(pass;
+///         parent => parent_ref,
+///         child => child_ref,
+///     );
+///     let _ = (parent, parent_ref, child, child_ref);
+/// });
+/// ```
+///
+/// [`Marker`]: crate::Marker
+/// [`MarkerRef`]: crate::MarkerRef
+#[macro_export]
+macro_rules! markers {
+    ($pass:ident;
+        $($name:ident => $ref:ident),* $(,)?
+     ) => {
+        $(
+            let ($name, $ref) = $pass.marker();
+        )*
+    };
+}
+
 /// An extension trait for [`Host`] that provides a method, [`Self::scope`], for
 /// writing code scoped by an invariant [generative lifetime guard].
 ///

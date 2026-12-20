@@ -2,7 +2,7 @@
 
 use std::assert_matches;
 
-use expie_elab::{NoEffects, trait_prelude::*};
+use expie_elab::{NoEffects, markers, trait_prelude::*};
 use expie_layout::{LayoutHost, assert_matches_aabb, term_prelude::*};
 
 /// Test default centered align fills the parent and places the child in the
@@ -10,9 +10,11 @@ use expie_layout::{LayoutHost, assert_matches_aabb, term_prelude::*};
 #[test]
 fn align_default_centers_child() {
     LayoutHost::default().scope(|mut pass, mut effects: NoEffects| {
-        let (parent, parent_ref) = pass.marker();
-        let (slot, slot_ref) = pass.marker();
-        let (child, child_ref) = pass.marker();
+        markers!(pass;
+            parent => parent_ref,
+            slot => slot_ref,
+            child => child_ref,
+        );
         let nodes = pass.cx(&mut effects, |mut cx| {
             let child = frame(40, 20).mark(child);
             let slot = align().mark(slot).child(child);
@@ -32,8 +34,10 @@ fn align_default_centers_child() {
 #[test]
 fn align_offset_shifts_top_left_child() {
     LayoutHost::default().scope(|mut pass, mut effects: NoEffects| {
-        let (parent, parent_ref) = pass.marker();
-        let (child, child_ref) = pass.marker();
+        markers!(pass;
+            parent => parent_ref,
+            child => child_ref,
+        );
         let nodes = pass.cx(&mut effects, |mut cx| {
             let child = frame(40, 20).mark(child);
             let slot = align()
@@ -56,8 +60,10 @@ fn align_offset_shifts_top_left_child() {
 #[test]
 fn align_origin_and_target_can_differ() {
     LayoutHost::default().scope(|mut pass, mut effects: NoEffects| {
-        let (parent, parent_ref) = pass.marker();
-        let (child, child_ref) = pass.marker();
+        markers!(pass;
+            parent => parent_ref,
+            child => child_ref,
+        );
         let nodes = pass.cx(&mut effects, |mut cx| {
             let child = frame(40, 20).mark(child);
             let slot = align()
@@ -79,9 +85,11 @@ fn align_origin_and_target_can_differ() {
 #[test]
 fn align_fills_inset_give() {
     LayoutHost::default().scope(|mut pass, mut effects: NoEffects| {
-        let (parent, parent_ref) = pass.marker();
-        let (pad, pad_ref) = pass.marker();
-        let (slot, slot_ref) = pass.marker();
+        markers!(pass;
+            parent => parent_ref,
+            pad => pad_ref,
+            slot => slot_ref,
+        );
         let nodes = pass.cx(&mut effects, |mut cx| {
             let child = frame(40, 20);
             let slot = align().mark(slot).child(child);

@@ -2,17 +2,19 @@
 
 use std::assert_matches;
 
-use expie_elab::{NoEffects, trait_prelude::*};
+use expie_elab::{NoEffects, markers, trait_prelude::*};
 use expie_layout::{LayoutHost, assert_matches_aabb, term_prelude::*};
 
 /// Test horizontal packing, gap, and take-AABB size from the children.
 #[test]
 fn array_horizontal_packs_children_and_gap() {
     LayoutHost::default().scope(|mut pass, mut effects: NoEffects| {
-        let (parent, parent_ref) = pass.marker();
-        let (row, row_ref) = pass.marker();
-        let (first, first_ref) = pass.marker();
-        let (second, second_ref) = pass.marker();
+        markers!(pass;
+            parent => parent_ref,
+            row => row_ref,
+            first => first_ref,
+            second => second_ref,
+        );
         let nodes = pass.cx(&mut effects, |mut cx| {
             let first = frame(40, 20).mark(first);
             let second = frame(40, 20).mark(second);
@@ -34,10 +36,12 @@ fn array_horizontal_packs_children_and_gap() {
 #[test]
 fn array_vertical_packs_children_and_gap() {
     LayoutHost::default().scope(|mut pass, mut effects: NoEffects| {
-        let (parent, parent_ref) = pass.marker();
-        let (col, col_ref) = pass.marker();
-        let (first, first_ref) = pass.marker();
-        let (second, second_ref) = pass.marker();
+        markers!(pass;
+            parent => parent_ref,
+            col => col_ref,
+            first => first_ref,
+            second => second_ref,
+        );
         let nodes = pass.cx(&mut effects, |mut cx| {
             let first = frame(60, 100).mark(first);
             let second = frame(120, 200).mark(second);
@@ -60,10 +64,12 @@ fn array_vertical_packs_children_and_gap() {
 #[test]
 fn array_backward_reverses_travel_order() {
     LayoutHost::default().scope(|mut pass, mut effects: NoEffects| {
-        let (parent, parent_ref) = pass.marker();
-        let (row, row_ref) = pass.marker();
-        let (first, first_ref) = pass.marker();
-        let (second, second_ref) = pass.marker();
+        markers!(pass;
+            parent => parent_ref,
+            row => row_ref,
+            first => first_ref,
+            second => second_ref,
+        );
         let nodes = pass.cx(&mut effects, |mut cx| {
             let first = frame(100, 40).mark(first);
             let second = frame(50, 20).mark(second);
@@ -90,9 +96,11 @@ fn array_backward_reverses_travel_order() {
 #[test]
 fn array_center_cross_aligns_shorter_child() {
     LayoutHost::default().scope(|mut pass, mut effects: NoEffects| {
-        let (parent, parent_ref) = pass.marker();
-        let (row, row_ref) = pass.marker();
-        let (first, first_ref) = pass.marker();
+        markers!(pass;
+            parent => parent_ref,
+            row => row_ref,
+            first => first_ref,
+        );
         let nodes = pass.cx(&mut effects, |mut cx| {
             let first = frame(30, 20).mark(first);
             let second = frame(30, 40);
@@ -117,10 +125,12 @@ fn array_center_cross_aligns_shorter_child() {
 #[test]
 fn array_stretch_matches_equal_child_cross_lengths() {
     LayoutHost::default().scope(|mut pass, mut effects: NoEffects| {
-        let (parent, parent_ref) = pass.marker();
-        let (row, row_ref) = pass.marker();
-        let (first, first_ref) = pass.marker();
-        let (second, second_ref) = pass.marker();
+        markers!(pass;
+            parent => parent_ref,
+            row => row_ref,
+            first => first_ref,
+            second => second_ref,
+        );
         let nodes = pass.cx(&mut effects, |mut cx| {
             let first = frame(30, 20).mark(first);
             let second = frame(30, 20).mark(second);
@@ -146,10 +156,12 @@ fn array_stretch_matches_equal_child_cross_lengths() {
 #[test]
 fn array_stretch_infers_unbound_child_cross_length() {
     LayoutHost::default().scope(|mut pass, mut effects: NoEffects| {
-        let (parent, parent_ref) = pass.marker();
-        let (row, row_ref) = pass.marker();
-        let (first, first_ref) = pass.marker();
-        let (second, second_ref) = pass.marker();
+        markers!(pass;
+            parent => parent_ref,
+            row => row_ref,
+            first => first_ref,
+            second => second_ref,
+        );
         let nodes = pass.cx(&mut effects, |mut cx| {
             let first = frame(30, infer()).mark(first);
             let second = frame(30, 40).mark(second);

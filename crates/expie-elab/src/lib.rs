@@ -11,7 +11,7 @@ pub use self::{
     host::Host,
     identity::{ErasedNodeId, Hierarchy, Marker, MarkerRef, NodeId},
     pass::{HostScope, Pass, PassCx},
-    term::{DynTerm, ErasedTerm, PureDynTerm, Term, TermErasure, TermIter},
+    term::{DynTerm, ErasedTerm, PureDynTerm, PureTerm, Term, TermErasure, TermIter},
 };
 
 /// Prelude that brings crate-defined traits into scope using unnamed import
@@ -29,7 +29,8 @@ pub use self::{
 /// - [`Effects`] system effect mapping.
 pub mod trait_prelude {
     pub use crate::{
-        ErasedTerm as _, HostScope as _, Term as _, TermEffectMapping as _, TermErasure as _,
+        ErasedTerm as _, HostScope as _, PureTerm as _, Term as _, TermEffectMapping as _,
+        TermErasure as _,
     };
 }
 

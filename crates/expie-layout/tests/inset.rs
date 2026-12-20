@@ -2,16 +2,18 @@
 
 use std::assert_matches;
 
-use expie_elab::{NoEffects, trait_prelude::*};
+use expie_elab::{NoEffects, markers, trait_prelude::*};
 use expie_layout::{LayoutHost, assert_matches_aabb, term_prelude::*};
 
 /// Test absolute-sized child pinned to a uniform inset give origin.
 #[test]
 fn inset_uniform_offsets_child() {
     LayoutHost::default().scope(|mut pass, mut effects: NoEffects| {
-        let (parent, parent_ref) = pass.marker();
-        let (pad, pad_ref) = pass.marker();
-        let (child, child_ref) = pass.marker();
+        markers!(pass;
+            parent => parent_ref,
+            pad => pad_ref,
+            child => child_ref,
+        );
         let nodes = pass.cx(&mut effects, |mut cx| {
             let child = frame(40, 20).mark(child);
             let pad = Inset::uniform(10).mark(pad).child(child);
@@ -31,9 +33,11 @@ fn inset_uniform_offsets_child() {
 #[test]
 fn inset_asymmetric_edges() {
     LayoutHost::default().scope(|mut pass, mut effects: NoEffects| {
-        let (parent, parent_ref) = pass.marker();
-        let (pad, pad_ref) = pass.marker();
-        let (child, child_ref) = pass.marker();
+        markers!(pass;
+            parent => parent_ref,
+            pad => pad_ref,
+            child => child_ref,
+        );
         let nodes = pass.cx(&mut effects, |mut cx| {
             let child = frame(1.gw(pad_ref), 1.gh(pad_ref)).mark(child);
             let pad = Inset::edges(10, 5, 20, 15).mark(pad).child(child);

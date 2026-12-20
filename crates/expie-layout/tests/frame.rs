@@ -2,7 +2,7 @@
 
 use std::assert_matches;
 
-use expie_elab::{NoEffects, trait_prelude::*};
+use expie_elab::{NoEffects, markers, trait_prelude::*};
 use expie_layout::{LayoutHost, assert_matches_aabb, term_prelude::*};
 
 /// Test absolute-sized frame.
@@ -23,8 +23,10 @@ fn frame_absolute_size() {
 #[test]
 fn frame_relative_size() {
     LayoutHost::default().scope(|mut pass, mut effects: NoEffects| {
-        let (abs, abs_ref) = pass.marker(); // absolute size
-        let (rel, rel_ref) = pass.marker(); // relative to abs
+        markers!(pass;
+            abs => abs_ref,
+            rel => rel_ref,
+        );
         let nodes = pass.cx(&mut effects, |mut cx| {
             let abs = frame(240, 120).mark(abs);
             let rel = frame(0.5.tw(abs_ref), 0.5.th(abs_ref)).mark(rel);
@@ -45,8 +47,10 @@ fn frame_relative_size() {
 #[test]
 fn frame_child_pinned_to_parent_origin() {
     LayoutHost::default().scope(|mut pass, mut effects: NoEffects| {
-        let (parent, parent_ref) = pass.marker();
-        let (child, child_ref) = pass.marker();
+        markers!(pass;
+            parent => parent_ref,
+            child => child_ref,
+        );
         let nodes = pass.cx(&mut effects, |mut cx| {
             let child = frame(40, 20).mark(child);
             let parent = frame(240, 120).mark(parent).child(child);
@@ -66,8 +70,10 @@ fn frame_child_pinned_to_parent_origin() {
 #[test]
 fn frame_child_relative_size() {
     LayoutHost::default().scope(|mut pass, mut effects: NoEffects| {
-        let (parent, parent_ref) = pass.marker();
-        let (child, child_ref) = pass.marker();
+        markers!(pass;
+            parent => parent_ref,
+            child => child_ref,
+        );
         let nodes = pass.cx(&mut effects, |mut cx| {
             let child = frame(0.5.tw(parent_ref), 0.5.gh(parent_ref)).mark(child);
             let parent = frame(240, 120).mark(parent).child(child);
