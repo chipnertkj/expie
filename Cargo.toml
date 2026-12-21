@@ -11,6 +11,7 @@ license = "MIT OR Apache-2.0"
 expie-elab = { path = "crates/expie-elab", version = "0.0.0" }
 expie-solver = { path = "crates/expie-solver", version = "0.0.0" }
 expie-layout = { path = "crates/expie-layout", version = "0.0.0" }
+expie-vello = { path = "crates/expie-vello", version = "0.0.0" }
 # Error handling
 thiserror = "2.0.21"
 # Rust utilities
@@ -19,6 +20,8 @@ derive_more = "2.1.1"
 delegate-match = "0.2.0"
 # Traits
 num-traits = "0.2.19"
+# Graphics
+vello = "0.12.1"
 
 [workspace.lints.clippy]
 nursery = { level = "warn", priority = -1 }
