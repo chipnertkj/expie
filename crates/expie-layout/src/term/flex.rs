@@ -214,15 +214,13 @@ where
     /// Pin the origins of the layout children to the track's give-AABB
     /// origin. Use [`Self::grow`] for a child sized from its parent's
     /// give-AABB.
-    pub fn fit(&mut self, child: impl Term<'id, H, D, E>) -> &mut Self {
+    pub fn fit(&mut self, child: impl Term<'id, H, D, E>) {
         self.add_track(child, None);
-        self
     }
 
     /// Add a growing track with weight `1`.
-    pub fn grow(&mut self, child: impl Term<'id, H, D, E>) -> &mut Self {
+    pub fn grow(&mut self, child: impl Term<'id, H, D, E>) {
         self.grow_by(1., child);
-        self
     }
 
     /// Add a track that takes a weighted share of the remaining length along
@@ -230,10 +228,9 @@ where
     ///
     /// A nonpositive or nonfinite weight uses [`Self::fit`] sizing.
     /// Tracks without layout children take zero length on the packing axis.
-    pub fn grow_by(&mut self, weight: Float, child: impl Term<'id, H, D, E>) -> &mut Self {
+    pub fn grow_by(&mut self, weight: Float, child: impl Term<'id, H, D, E>) {
         let weight = (weight.is_finite() && weight > 0.).then_some(weight);
         self.add_track(child, weight);
-        self
     }
 
     /// Register the track before lowering its child term so the child can

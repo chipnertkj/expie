@@ -27,13 +27,12 @@ fn frame_relative_size() {
             abs => abs_ref,
             rel => rel_ref,
         );
-        let nodes = pass.cx(&mut effects, |mut cx| {
+        pass.cx(&mut effects, |mut cx| {
             let abs = frame(240, 120).mark(abs);
             let rel = frame(0.5.tw(abs_ref), 0.5.th(abs_ref)).mark(rel);
-            abs.lower(&mut cx);
-            rel.lower(&mut cx);
-            [abs_ref, rel_ref].map(|m| cx.marked_node(m).expect("node"))
+            (abs, rel).lower(&mut cx);
         });
+        let nodes = [abs_ref, rel_ref].map(|m| pass.marked_node(m).expect("node"));
         let layout = pass.finalize(effects).expect("layout");
         let [abs, rel] = nodes.map(|id| layout.get(id));
         assert_matches_aabb!(abs => [0., 0., 240., 120.]);
@@ -51,12 +50,13 @@ fn frame_child_pinned_to_parent_origin() {
             parent => parent_ref,
             child => child_ref,
         );
-        let nodes = pass.cx(&mut effects, |mut cx| {
-            let child = frame(40, 20).mark(child);
-            let parent = frame(240, 120).mark(parent).child(child);
-            parent.lower(&mut cx);
-            [parent_ref, child_ref].map(|m| cx.marked_node(m).expect("node"))
+        pass.cx(&mut effects, |mut cx| {
+            frame(240, 120)
+                .mark(parent)
+                .child(frame(40, 20).mark(child))
+                .lower(&mut cx);
         });
+        let nodes = [parent_ref, child_ref].map(|m| pass.marked_node(m).expect("node"));
         let layout = pass.finalize(effects).expect("layout");
         let [parent, child] = nodes.map(|id| layout.get(id));
         assert_matches_aabb!(parent => [0., 0., 240., 120.]);
@@ -74,12 +74,13 @@ fn frame_child_relative_size() {
             parent => parent_ref,
             child => child_ref,
         );
-        let nodes = pass.cx(&mut effects, |mut cx| {
-            let child = frame(0.5.tw(parent_ref), 0.5.gh(parent_ref)).mark(child);
-            let parent = frame(240, 120).mark(parent).child(child);
-            parent.lower(&mut cx);
-            [parent_ref, child_ref].map(|m| cx.marked_node(m).expect("node"))
+        pass.cx(&mut effects, |mut cx| {
+            frame(240, 120)
+                .mark(parent)
+                .child(frame(0.5.tw(parent_ref), 0.5.gh(parent_ref)).mark(child))
+                .lower(&mut cx);
         });
+        let nodes = [parent_ref, child_ref].map(|m| pass.marked_node(m).expect("node"));
         let layout = pass.finalize(effects).expect("layout");
         let [parent, child] = nodes.map(|id| layout.get(id));
         assert_matches_aabb!(parent => [0., 0., 240., 120.]);

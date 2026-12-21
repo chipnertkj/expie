@@ -1,7 +1,5 @@
 //! Verify [`align`] lowering and solve behavior.
 
-use std::assert_matches;
-
 use expie_elab::{NoEffects, markers, trait_prelude::*};
 use expie_layout::{LayoutHost, assert_matches_aabb, term_prelude::*};
 
@@ -15,13 +13,13 @@ fn align_default_centers_child() {
             slot => slot_ref,
             child => child_ref,
         );
-        let nodes = pass.cx(&mut effects, |mut cx| {
-            let child = frame(40, 20).mark(child);
-            let slot = align().mark(slot).child(child);
-            let parent = frame(240, 120).mark(parent).child(slot);
-            parent.lower(&mut cx);
-            [parent_ref, slot_ref, child_ref].map(|m| cx.marked_node(m).expect("node"))
+        pass.cx(&mut effects, |mut cx| {
+            frame(240, 120)
+                .mark(parent)
+                .child(align().mark(slot).child(frame(40, 20).mark(child)))
+                .lower(&mut cx);
         });
+        let nodes = [parent_ref, slot_ref, child_ref].map(|m| pass.marked_node(m).expect("node"));
         let layout = pass.finalize(effects).expect("layout");
         let [parent, slot, child] = nodes.map(|id| layout.get(id));
         assert_matches_aabb!(parent => [0., 0., 240., 120.]);
@@ -38,17 +36,19 @@ fn align_offset_shifts_top_left_child() {
             parent => parent_ref,
             child => child_ref,
         );
-        let nodes = pass.cx(&mut effects, |mut cx| {
-            let child = frame(40, 20).mark(child);
-            let slot = align()
-                .origin(top_left())
-                .target(top_left())
-                .offset(aa_offset(10, 20))
-                .child(child);
-            let parent = frame(240, 120).mark(parent).child(slot);
-            parent.lower(&mut cx);
-            [parent_ref, child_ref].map(|m| cx.marked_node(m).expect("node"))
+        pass.cx(&mut effects, |mut cx| {
+            frame(240, 120)
+                .mark(parent)
+                .child(
+                    align()
+                        .origin(top_left())
+                        .target(top_left())
+                        .offset(aa_offset(10, 20))
+                        .child(frame(40, 20).mark(child)),
+                )
+                .lower(&mut cx);
         });
+        let nodes = [parent_ref, child_ref].map(|m| pass.marked_node(m).expect("node"));
         let layout = pass.finalize(effects).expect("layout");
         let [parent, child] = nodes.map(|id| layout.get(id));
         assert_matches_aabb!(parent => [0., 0., 240., 120.]);
@@ -64,16 +64,18 @@ fn align_origin_and_target_can_differ() {
             parent => parent_ref,
             child => child_ref,
         );
-        let nodes = pass.cx(&mut effects, |mut cx| {
-            let child = frame(40, 20).mark(child);
-            let slot = align()
-                .origin(middle_center())
-                .target(top_left())
-                .child(child);
-            let parent = frame(240, 120).mark(parent).child(slot);
-            parent.lower(&mut cx);
-            [parent_ref, child_ref].map(|m| cx.marked_node(m).expect("node"))
+        pass.cx(&mut effects, |mut cx| {
+            frame(240, 120)
+                .mark(parent)
+                .child(
+                    align()
+                        .origin(middle_center())
+                        .target(top_left())
+                        .child(frame(40, 20).mark(child)),
+                )
+                .lower(&mut cx);
         });
+        let nodes = [parent_ref, child_ref].map(|m| pass.marked_node(m).expect("node"));
         let layout = pass.finalize(effects).expect("layout");
         let [parent, child] = nodes.map(|id| layout.get(id));
         assert_matches_aabb!(parent => [0., 0., 240., 120.]);
@@ -90,14 +92,17 @@ fn align_fills_inset_give() {
             pad => pad_ref,
             slot => slot_ref,
         );
-        let nodes = pass.cx(&mut effects, |mut cx| {
-            let child = frame(40, 20);
-            let slot = align().mark(slot).child(child);
-            let pad = Inset::uniform(10).mark(pad).child(slot);
-            let parent = frame(240, 120).mark(parent).child(pad);
-            parent.lower(&mut cx);
-            [parent_ref, pad_ref, slot_ref].map(|m| cx.marked_node(m).expect("node"))
+        pass.cx(&mut effects, |mut cx| {
+            frame(240, 120)
+                .mark(parent)
+                .child(
+                    Inset::uniform(10)
+                        .mark(pad)
+                        .child(align().mark(slot).child(frame(40, 20))),
+                )
+                .lower(&mut cx);
         });
+        let nodes = [parent_ref, pad_ref, slot_ref].map(|m| pass.marked_node(m).expect("node"));
         let layout = pass.finalize(effects).expect("layout");
         let [parent, pad, slot] = nodes.map(|id| layout.get(id));
         assert_matches_aabb!(parent => [0., 0., 240., 120.]);

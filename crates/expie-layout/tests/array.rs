@@ -1,7 +1,5 @@
 //! Verify [`array`] lowering and solve behavior.
 
-use std::assert_matches;
-
 use expie_elab::{NoEffects, markers, trait_prelude::*};
 use expie_layout::{LayoutHost, assert_matches_aabb, term_prelude::*};
 
@@ -15,14 +13,19 @@ fn array_horizontal_packs_children_and_gap() {
             first => first_ref,
             second => second_ref,
         );
-        let nodes = pass.cx(&mut effects, |mut cx| {
-            let first = frame(40, 20).mark(first);
-            let second = frame(40, 20).mark(second);
-            let row = Array::horizontal().gap(10).mark(row).child((first, second));
-            let parent = frame(240, 120).mark(parent).child(row);
-            parent.lower(&mut cx);
-            [parent_ref, row_ref, first_ref, second_ref].map(|m| cx.marked_node(m).expect("node"))
+        pass.cx(&mut effects, |mut cx| {
+            frame(240, 120)
+                .mark(parent)
+                .child(
+                    Array::horizontal()
+                        .gap(10)
+                        .mark(row)
+                        .child((frame(40, 20).mark(first), frame(40, 20).mark(second))),
+                )
+                .lower(&mut cx);
         });
+        let nodes = [parent_ref, row_ref, first_ref, second_ref]
+            .map(|m| pass.marked_node(m).expect("node"));
         let layout = pass.finalize(effects).expect("layout");
         let [parent, row, first, second] = nodes.map(|id| layout.get(id));
         assert_matches_aabb!(parent => [0., 0., 240., 120.]);
@@ -42,14 +45,19 @@ fn array_vertical_packs_children_and_gap() {
             first => first_ref,
             second => second_ref,
         );
-        let nodes = pass.cx(&mut effects, |mut cx| {
-            let first = frame(60, 100).mark(first);
-            let second = frame(120, 200).mark(second);
-            let col = Array::vertical().gap(5).mark(col).child((first, second));
-            let parent = frame(240, 400).mark(parent).child(col);
-            parent.lower(&mut cx);
-            [parent_ref, col_ref, first_ref, second_ref].map(|m| cx.marked_node(m).expect("node"))
+        pass.cx(&mut effects, |mut cx| {
+            frame(240, 400)
+                .mark(parent)
+                .child(
+                    Array::vertical()
+                        .gap(5)
+                        .mark(col)
+                        .child((frame(60, 100).mark(first), frame(120, 200).mark(second))),
+                )
+                .lower(&mut cx);
         });
+        let nodes = [parent_ref, col_ref, first_ref, second_ref]
+            .map(|m| pass.marked_node(m).expect("node"));
         let layout = pass.finalize(effects).expect("layout");
         let [parent, col, first, second] = nodes.map(|id| layout.get(id));
         assert_matches_aabb!(parent => [0., 0., 240., 400.]);
@@ -70,18 +78,20 @@ fn array_backward_reverses_travel_order() {
             first => first_ref,
             second => second_ref,
         );
-        let nodes = pass.cx(&mut effects, |mut cx| {
-            let first = frame(100, 40).mark(first);
-            let second = frame(50, 20).mark(second);
-            let row = Array::horizontal()
-                .backward()
-                .gap(10)
-                .mark(row)
-                .child((first, second));
-            let parent = frame(240, 120).mark(parent).child(row);
-            parent.lower(&mut cx);
-            [parent_ref, row_ref, first_ref, second_ref].map(|m| cx.marked_node(m).expect("node"))
+        pass.cx(&mut effects, |mut cx| {
+            frame(240, 120)
+                .mark(parent)
+                .child(
+                    Array::horizontal()
+                        .backward()
+                        .gap(10)
+                        .mark(row)
+                        .child((frame(100, 40).mark(first), frame(50, 20).mark(second))),
+                )
+                .lower(&mut cx);
         });
+        let nodes = [parent_ref, row_ref, first_ref, second_ref]
+            .map(|m| pass.marked_node(m).expect("node"));
         let layout = pass.finalize(effects).expect("layout");
         let [parent, row, first, second] = nodes.map(|id| layout.get(id));
         assert_matches_aabb!(parent => [0., 0., 240., 120.]);
@@ -101,17 +111,18 @@ fn array_center_cross_aligns_shorter_child() {
             row => row_ref,
             first => first_ref,
         );
-        let nodes = pass.cx(&mut effects, |mut cx| {
-            let first = frame(30, 20).mark(first);
-            let second = frame(30, 40);
-            let row = Array::horizontal()
-                .cross_align(CrossAlign::Center)
-                .mark(row)
-                .child((first, second));
-            let parent = frame(240, 120).mark(parent).child(row);
-            parent.lower(&mut cx);
-            [parent_ref, row_ref, first_ref].map(|m| cx.marked_node(m).expect("node"))
+        pass.cx(&mut effects, |mut cx| {
+            frame(240, 120)
+                .mark(parent)
+                .child(
+                    Array::horizontal()
+                        .cross_align(CrossAlign::Center)
+                        .mark(row)
+                        .child((frame(30, 20).mark(first), frame(30, 40))),
+                )
+                .lower(&mut cx);
         });
+        let nodes = [parent_ref, row_ref, first_ref].map(|m| pass.marked_node(m).expect("node"));
         let layout = pass.finalize(effects).expect("layout");
         let [parent, row, first] = nodes.map(|id| layout.get(id));
         assert_matches_aabb!(parent => [0., 0., 240., 120.]);
@@ -131,17 +142,19 @@ fn array_stretch_matches_equal_child_cross_lengths() {
             first => first_ref,
             second => second_ref,
         );
-        let nodes = pass.cx(&mut effects, |mut cx| {
-            let first = frame(30, 20).mark(first);
-            let second = frame(30, 20).mark(second);
-            let row = Array::horizontal()
-                .cross_align(CrossAlign::Stretch)
-                .mark(row)
-                .child((first, second));
-            let parent = frame(240, 120).mark(parent).child(row);
-            parent.lower(&mut cx);
-            [parent_ref, row_ref, first_ref, second_ref].map(|m| cx.marked_node(m).expect("node"))
+        pass.cx(&mut effects, |mut cx| {
+            frame(240, 120)
+                .mark(parent)
+                .child(
+                    Array::horizontal()
+                        .cross_align(CrossAlign::Stretch)
+                        .mark(row)
+                        .child((frame(30, 20).mark(first), frame(30, 20).mark(second))),
+                )
+                .lower(&mut cx);
         });
+        let nodes = [parent_ref, row_ref, first_ref, second_ref]
+            .map(|m| pass.marked_node(m).expect("node"));
         let layout = pass.finalize(effects).expect("layout");
         let [parent, row, first, second] = nodes.map(|id| layout.get(id));
         assert_matches_aabb!(parent => [0., 0., 240., 120.]);
@@ -162,17 +175,19 @@ fn array_stretch_infers_unbound_child_cross_length() {
             first => first_ref,
             second => second_ref,
         );
-        let nodes = pass.cx(&mut effects, |mut cx| {
-            let first = frame(30, infer()).mark(first);
-            let second = frame(30, 40).mark(second);
-            let row = Array::horizontal()
-                .cross_align(CrossAlign::Stretch)
-                .mark(row)
-                .child((first, second));
-            let parent = frame(240, 120).mark(parent).child(row);
-            parent.lower(&mut cx);
-            [parent_ref, row_ref, first_ref, second_ref].map(|m| cx.marked_node(m).expect("node"))
+        pass.cx(&mut effects, |mut cx| {
+            frame(240, 120)
+                .mark(parent)
+                .child(
+                    Array::horizontal()
+                        .cross_align(CrossAlign::Stretch)
+                        .mark(row)
+                        .child((frame(30, infer()).mark(first), frame(30, 40).mark(second))),
+                )
+                .lower(&mut cx);
         });
+        let nodes = [parent_ref, row_ref, first_ref, second_ref]
+            .map(|m| pass.marked_node(m).expect("node"));
         let layout = pass.finalize(effects).expect("layout");
         let [parent, row, first, second] = nodes.map(|id| layout.get(id));
         assert_matches_aabb!(parent => [0., 0., 240., 120.]);
@@ -188,12 +203,13 @@ fn array_empty_solves_to_zero_size() {
     LayoutHost::default().scope(|mut pass, mut effects: NoEffects| {
         let (parent, parent_ref) = pass.marker();
         let (row, row_ref) = pass.marker();
-        let nodes = pass.cx(&mut effects, |mut cx| {
-            let row = Array::horizontal().mark(row);
-            let parent = frame(240, 120).mark(parent).child(row);
-            parent.lower(&mut cx);
-            [parent_ref, row_ref].map(|m| cx.marked_node(m).expect("node"))
+        pass.cx(&mut effects, |mut cx| {
+            frame(240, 120)
+                .mark(parent)
+                .child(Array::horizontal().mark(row))
+                .lower(&mut cx);
         });
+        let nodes = [parent_ref, row_ref].map(|m| pass.marked_node(m).expect("node"));
         let layout = pass.finalize(effects).expect("layout");
         let [parent, row] = nodes.map(|id| layout.get(id));
         assert_matches_aabb!(parent => [0., 0., 240., 120.]);
@@ -208,13 +224,18 @@ fn array_single_child_ignores_gap() {
         let (parent, parent_ref) = pass.marker();
         let (row, row_ref) = pass.marker();
         let (child, child_ref) = pass.marker();
-        let nodes = pass.cx(&mut effects, |mut cx| {
-            let child = frame(80, 60).mark(child);
-            let row = Array::horizontal().gap(20).mark(row).child(child);
-            let parent = frame(240, 120).mark(parent).child(row);
-            parent.lower(&mut cx);
-            [parent_ref, row_ref, child_ref].map(|m| cx.marked_node(m).expect("node"))
+        pass.cx(&mut effects, |mut cx| {
+            frame(240, 120)
+                .mark(parent)
+                .child(
+                    Array::horizontal()
+                        .gap(20)
+                        .mark(row)
+                        .child(frame(80, 60).mark(child)),
+                )
+                .lower(&mut cx);
         });
+        let nodes = [parent_ref, row_ref, child_ref].map(|m| pass.marked_node(m).expect("node"));
         let layout = pass.finalize(effects).expect("layout");
         let [parent, row, child] = nodes.map(|id| layout.get(id));
         assert_matches_aabb!(parent => [0., 0., 240., 120.]);

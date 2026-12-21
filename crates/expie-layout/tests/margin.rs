@@ -1,7 +1,5 @@
 //! Verify [`margin`] lowering and solve behavior.
 
-use std::assert_matches;
-
 use expie_elab::{NoEffects, markers, trait_prelude::*};
 use expie_layout::{LayoutHost, assert_matches_aabb, term_prelude::*};
 
@@ -14,13 +12,17 @@ fn margin_asymmetric_edges() {
             wrap => wrap_ref,
             child => child_ref,
         );
-        let nodes = pass.cx(&mut effects, |mut cx| {
-            let child = frame(40, 20).mark(child);
-            let wrap = Margin::edges(10, 5, 20, 15).mark(wrap).child(child);
-            let parent = frame(240, 120).mark(parent).child(wrap);
-            parent.lower(&mut cx);
-            [parent_ref, wrap_ref, child_ref].map(|m| cx.marked_node(m).expect("node"))
+        pass.cx(&mut effects, |mut cx| {
+            frame(240, 120)
+                .mark(parent)
+                .child(
+                    Margin::edges(10, 5, 20, 15)
+                        .mark(wrap)
+                        .child(frame(40, 20).mark(child)),
+                )
+                .lower(&mut cx);
         });
+        let nodes = [parent_ref, wrap_ref, child_ref].map(|m| pass.marked_node(m).expect("node"));
         let layout = pass.finalize(effects).expect("layout");
         let [parent, wrap, child] = nodes.map(|id| layout.get(id));
         assert_matches_aabb!(parent => [0., 0., 240., 120.]);
