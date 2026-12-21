@@ -2,7 +2,7 @@
 //!
 //! [`Term`]: crate::Term
 
-use crate::{Effects, Hierarchy, Host, Marker, MarkerRef, effect::EffectDialect};
+use crate::{Effects, Hierarchy, Host, Marker, MarkerRef, NodeId, effect::EffectDialect};
 
 mod cx;
 
@@ -88,6 +88,14 @@ impl<'id, 'host, H: Host> Pass<'id, 'host, H> {
             host,
         } = self;
         host.finalize_pass(hierarchy, store, effects)
+    }
+
+    /// Retrieve the [`NodeId`] of a node referenced by a [`MarkerRef`].
+    ///
+    /// [`None`] if the original [`Marker`] was never registered.
+    #[must_use = "getter"]
+    pub fn marked_node(&self, m: MarkerRef<'id>) -> Option<NodeId<'id>> {
+        self.hierarchy.marked_node(m)
     }
 }
 

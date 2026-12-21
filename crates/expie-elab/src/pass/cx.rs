@@ -194,7 +194,7 @@ impl<'id, 'host, 'pass, H: Host, D: EffectDialect, E> PassCx<'id, 'host, 'pass, 
     ///
     /// [`None`] if the original [`Marker`] was never registered.
     #[must_use = "getter"]
-    pub fn marked_node(&mut self, marker_ref: MarkerRef<'id>) -> Option<NodeId<'id>> {
+    pub fn marked_node(&self, marker_ref: MarkerRef<'id>) -> Option<NodeId<'id>> {
         self.pass.hierarchy.marked_node(marker_ref)
     }
 
