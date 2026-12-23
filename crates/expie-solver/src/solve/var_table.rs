@@ -67,6 +67,12 @@ impl<K, V> Default for VarTable<K, V> {
 }
 
 impl<K, V> VarTable<K, V> {
+    /// Get the number of variables mentioned so far.
+    #[must_use = "length check"]
+    pub(in crate::solve) const fn len(&self) -> usize {
+        self.keys.len()
+    }
+
     /// Get the variable for `key`, adding it to the table if this is the first
     /// mention.
     ///

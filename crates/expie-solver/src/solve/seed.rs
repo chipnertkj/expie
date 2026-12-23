@@ -147,6 +147,15 @@ pub(in crate::solve) struct SeededForwardEq<V> {
     pub(in crate::solve) eq_index: usize,
 }
 
+/// Bookkeeping needed only while constraints are being seeded.
+#[derive(Debug, Default)]
+struct SeedScratch {
+    /// Collected references to variables by equations.
+    mentions: Vec<(VarId, EqWatchIndex)>,
+    /// Collected dependencies between variables and equations.
+    watches: Vec<(VarId, EqWatchIndex)>,
+}
+
 impl<K, V> SeededSystem<K, V> {
     /// Creates a new, empty [`SeededSystem`] structure.
     #[must_use = "constructor"]
@@ -183,9 +192,13 @@ impl<K, V> SeededSystem<K, V> {
         V: Real,
     {
         let mut seeded = Self::new();
+        let mut scratch = SeedScratch::default();
         for constraint in constraints {
-            seeded.seed_constraint(constraint, tolerance)?;
+            seeded.seed_constraint(constraint, &mut scratch, tolerance)?;
         }
+        let var_count = seeded.vars.len();
+        seeded.recorded = WatchMap::new(var_count, &scratch.mentions);
+        seeded.watching = WatchMap::new(var_count, &scratch.watches);
         Ok(seeded)
     }
 
@@ -200,6 +213,7 @@ impl<K, V> SeededSystem<K, V> {
     fn seed_constraint(
         &mut self,
         constraint: Constraint<K, V>,
+        scratch: &mut SeedScratch,
         tolerance: Tolerance<V>,
     ) -> SeedResult<(), K, V>
     where
@@ -208,10 +222,10 @@ impl<K, V> SeededSystem<K, V> {
     {
         match constraint {
             Constraint::Seed(seed) => return self.push_seed(seed, tolerance),
-            Constraint::LinearEq(eq) => self.seed_linear_eq(eq, tolerance),
-            Constraint::AbsDiff(eq) => self.seed_forward_eq(eq.into()),
-            Constraint::Min(eq) => self.seed_forward_eq(eq.into()),
-            Constraint::Max(eq) => self.seed_forward_eq(eq.into()),
+            Constraint::LinearEq(eq) => self.seed_linear_eq(eq, scratch, tolerance),
+            Constraint::AbsDiff(eq) => self.seed_forward_eq(eq.into(), scratch),
+            Constraint::Min(eq) => self.seed_forward_eq(eq.into(), scratch),
+            Constraint::Max(eq) => self.seed_forward_eq(eq.into(), scratch),
         }
         Ok(())
     }
@@ -264,8 +278,12 @@ impl<K, V> SeededSystem<K, V> {
     ///
     /// This constraint becomes registered as dependent on the
     /// [`LinearEqTerm`]s' target variables.
-    fn seed_linear_eq(&mut self, linear_eq: LinearEq<K, V>, tolerance: Tolerance<V>)
-    where
+    fn seed_linear_eq(
+        &mut self,
+        linear_eq: LinearEq<K, V>,
+        scratch: &mut SeedScratch,
+        tolerance: Tolerance<V>,
+    ) where
         K: DenseKey,
         V: Real,
     {
@@ -281,8 +299,8 @@ impl<K, V> SeededSystem<K, V> {
         let mut coefficients = HashMap::new();
         for LinearEqTerm { target, coeff } in terms {
             let var = self.vars.mention(target);
-            self.watching.mention(var, eq);
-            self.recorded.mention(var, eq);
+            scratch.watches.push((var, eq));
+            scratch.mentions.push((var, eq));
             coefficients
                 .entry(var)
                 .and_modify(|sum| *sum = *sum + coeff)
@@ -303,7 +321,7 @@ impl<K, V> SeededSystem<K, V> {
     /// Seeds a [`ForwardEq`] into the [`SeededSystem`].
     ///
     /// This constraint becomes registered as dependent on its input variables.
-    fn seed_forward_eq(&mut self, forward_eq: ForwardEq<K, V>)
+    fn seed_forward_eq(&mut self, forward_eq: ForwardEq<K, V>, scratch: &mut SeedScratch)
     where
         K: DenseKey,
     {
@@ -311,12 +329,8 @@ impl<K, V> SeededSystem<K, V> {
         let eq = EqWatchIndex::Forward(self.forward_eqs.len());
         let inner = forward_eq.map_vars(|key| self.vars.mention(key));
         let vars @ [_, lhs, rhs] = inner.vars();
-        for &var in [lhs, rhs] {
-            self.watching.mention(var, eq);
-        }
-        for &var in vars {
-            self.recorded.mention(var, eq);
-        }
+        scratch.watches.extend([lhs, rhs].map(|&var| (var, eq)));
+        scratch.mentions.extend(vars.map(|&var| (var, eq)));
         self.forward_eqs.push(SeededForwardEq { inner, eq_index });
     }
 }

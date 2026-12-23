@@ -30,23 +30,47 @@ pub(in crate::solve) enum EqWatchIndex {
 }
 
 /// A map between variables and the equations that depend on them.
+///
+/// The watches of all variables share one contiguous list, grouped by variable.
 #[derive(Debug, Default)]
 pub(in crate::solve) struct WatchMap {
-    /// Associated equations, by index of the variable.
-    inner: Vec<Vec<EqWatchIndex>>,
+    /// Start of each variable's group in [`Self::watches`], followed by the
+    /// total length.
+    starts: Vec<usize>,
+    /// Watches grouped by variable.
+    watches: Vec<EqWatchIndex>,
 }
 
 impl WatchMap {
-    /// Records that a variable is associated with an equation.
+    /// Group `entries` by variable, preserving their order within a group.
     ///
-    /// This does not perform deduplication – multiple calls for the same
-    /// variable in the same equation lead to equal number of entries in the
-    /// map.
-    pub(in crate::solve) fn mention(&mut self, var: VarId, index: EqWatchIndex) {
-        if var.index() >= self.inner.len() {
-            self.inner.resize_with(var.index() + 1, Vec::new);
+    /// `var_count` must exceed the index of every variable in `entries`.
+    ///
+    /// This does not perform deduplication – multiple entries for the same
+    /// variable in the same equation are all kept.
+    #[must_use = "constructor"]
+    pub(in crate::solve) fn new(var_count: usize, entries: &[(VarId, EqWatchIndex)]) -> Self {
+        let Some(&(_, filler)) = entries.first() else {
+            return Self::default();
+        };
+        // Count the entries of each variable, then sum up the counts to find
+        // where each group starts.
+        let mut starts = vec![0; var_count + 1];
+        for (var, _) in entries {
+            starts[var.index() + 1] += 1;
         }
-        self.inner[var.index()].push(index);
+        for i in 1..starts.len() {
+            starts[i] += starts[i - 1];
+        }
+        // Place every entry at the next free position of its group.
+        let mut next = starts.clone();
+        let mut watches = vec![filler; entries.len()];
+        for &(var, watch) in entries {
+            let position = &mut next[var.index()];
+            watches[*position] = watch;
+            *position += 1;
+        }
+        Self { starts, watches }
     }
 
     /// Returns the equations that depend on a variable.
@@ -55,6 +79,9 @@ impl WatchMap {
     /// equations.
     #[must_use = "getter"]
     pub(in crate::solve) fn watches(&self, var: VarId) -> &[EqWatchIndex] {
-        self.inner.get(var.index()).map_or_default(Vec::as_slice)
+        match self.starts.get(var.index()..=var.index() + 1) {
+            Some(&[start, end]) => &self.watches[start..end],
+            _ => &[],
+        }
     }
 }
