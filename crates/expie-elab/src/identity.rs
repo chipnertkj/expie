@@ -3,11 +3,13 @@
 mod index;
 mod marker;
 mod node_id;
+mod stable_id;
 
 use self::index::ScopedIndexVec;
 pub use self::{
     marker::{Marker, MarkerRef},
     node_id::{ErasedNodeId, NodeId},
+    stable_id::{Place, StableId},
 };
 
 /// A relationship representing a uniquely positioned entity within a

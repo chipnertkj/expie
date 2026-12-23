@@ -1,6 +1,9 @@
 //! A context for mutating a [`Pass`] under a specific node.
 
-use crate::{Effects, Hierarchy, Host, Marker, MarkerRef, NodeId, Pass, effect::EffectDialect};
+use crate::{
+    Effects, Hierarchy, Host, Marker, MarkerRef, NodeId, Pass, Place, StableId,
+    effect::EffectDialect,
+};
 
 /// A view of [`Pass`], targetting an existing node in the hierarchy.
 ///
@@ -24,6 +27,8 @@ pub struct PassCx<'id, 'host, 'pass, H: Host, D: EffectDialect, E> {
     /// Whether slotting is currently enabled on this context.
     /// See [`PassCx::slotted`] for more information.
     slotting: bool,
+    /// The place where the next entity will be registered.
+    place: Place,
 }
 
 impl<'id, 'host, 'pass, H: Host, D: EffectDialect, E> PassCx<'id, 'host, 'pass, H, D, E> {
@@ -44,6 +49,7 @@ impl<'id, 'host, 'pass, H: Host, D: EffectDialect, E> PassCx<'id, 'host, 'pass, 
             target_node: None,
             effects,
             slotting: false,
+            place: Place::ROOT,
         }
     }
 
@@ -99,6 +105,7 @@ impl<'id, 'host, 'pass, H: Host, D: EffectDialect, E> PassCx<'id, 'host, 'pass, 
             effects: &mut *self.effects,
             // Slotting applies to direct registrations on this context only.
             slotting: false,
+            place: self.place,
         };
         // Call body with child scope instead of self.
         f(&mut new_cx, id)
@@ -118,6 +125,32 @@ impl<'id, 'host, 'pass, H: Host, D: EffectDialect, E> PassCx<'id, 'host, 'pass, 
         let prev = std::mem::replace(&mut self.slotting, true);
         let out = f(self);
         self.slotting = prev;
+        out
+    }
+
+    /// Get the place where nodes are registered.
+    #[must_use = "getter"]
+    pub const fn place(&self) -> Place {
+        self.place
+    }
+
+    /// Get the identity of nodes registered at [`Self::place`].
+    #[must_use = "getter"]
+    pub const fn stable_id(&self) -> StableId {
+        self.place.id()
+    }
+
+    /// Change the place where nodes are registered, and return the previous
+    /// one.
+    pub const fn replace_place(&mut self, place: Place) -> Place {
+        std::mem::replace(&mut self.place, place)
+    }
+
+    /// Register nodes at `place` for the duration of `f`.
+    pub fn with_place<T>(&mut self, place: Place, f: impl FnOnce(&mut Self) -> T) -> T {
+        let previous = self.replace_place(place);
+        let out = f(self);
+        self.place = previous;
         out
     }
 
@@ -150,6 +183,7 @@ impl<'id, 'host, 'pass, H: Host, D: EffectDialect, E> PassCx<'id, 'host, 'pass, 
                 target_node: self.target_node,
                 effects: &mut inner,
                 slotting: self.slotting,
+                place: self.place,
             };
             body(&mut inner_cx)
         };
