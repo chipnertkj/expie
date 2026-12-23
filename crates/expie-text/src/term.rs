@@ -2,6 +2,7 @@
 //!
 //! [`Term`]: expie_elab::Term
 
+mod inline;
 mod span;
 mod text;
 
@@ -9,6 +10,7 @@ mod text;
 /// [`crate::term_prelude`].
 pub(crate) mod prelude {
     pub use super::{
+        inline::{Inline, inline},
         span::{Span, span},
         text::{Text, text},
     };

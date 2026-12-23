@@ -10,7 +10,8 @@ mod item;
 mod style;
 
 pub use parley::{
-    Alignment, FontContext, FontFamily, FontStyle, FontWeight, GenericFamily, fontique,
+    Alignment, FontContext, FontFamily, FontStyle, FontWeight, GenericFamily, VerticalAlign,
+    fontique,
 };
 
 pub use self::{

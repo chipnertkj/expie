@@ -58,8 +58,8 @@ pub enum Wrap {
 /// # Text
 /// A layout and paint [`Term`] that takes the size of its text.
 ///
-/// `items` can be a string, or a tuple of strings and [`span`]s with their own
-/// style. Set the style of the whole text using methods
+/// `items` can be a string, or a tuple of strings, [`span`]s with their own
+/// style, and [`inline`] terms. Set the style of the whole text using methods
 /// of [`Styled`].
 ///
 /// Lines are split at line breaks. Use [`Text::wrap`] or [`Text::max_width`] to
@@ -69,6 +69,7 @@ pub enum Wrap {
 /// system's user interface.
 ///
 /// [`span`]: fn@crate::term::span
+/// [`inline`]: fn@crate::term::inline
 #[must_use = "constructor"]
 #[track_caller]
 pub const fn text<'id, I>(items: I) -> Text<'id, I> {
@@ -169,7 +170,8 @@ where
                 text,
                 spans,
                 styles,
-            } = TextCx::collect(cx, base, items);
+                inline,
+            } = TextCx::collect(cx, node, base, items);
             let _ = arranged.styles.set(styles);
             let key = TextKey {
                 content: text,
@@ -188,7 +190,7 @@ where
             let store: &TextStore = cx.store().as_ref();
             // PERF: Most texts don't depend on anything else, which avoids a
             // job.
-            if max_width != MaxWidth::Node {
+            if inline.is_empty() && max_width != MaxWidth::Node {
                 let text = store.shape(key);
                 if let Some(lines) = max_width.arrange(&text, None) {
                     let size = aa_size(lines.width(), lines.height()).map(f32::ceil);
@@ -211,6 +213,7 @@ where
                     node,
                     engine,
                     key: Some(key),
+                    inline,
                     max_width,
                     arranged,
                 });

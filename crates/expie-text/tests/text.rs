@@ -270,6 +270,66 @@ fn wraps_to_maximum_width() {
     assert!(lines.iter().all(|line| (line[1] - end).abs() < 0.1));
 }
 
+/// Terms move the text after them, and are placed on the line.
+#[test]
+fn places_terms_within_text() {
+    let [text_width, _] = measure!(text("a "));
+    let output = render!(TestHost::default(), |_pass| {
+        frame(400, 300).child(Margin::uniform(10).child(text((
+            "a ",
+            inline(frame(30, 50).child(full().fill(css::RED))),
+            span(("b ", inline(frame(5, 5)))).bold(),
+        ))))
+    });
+    let output = output.expect("layout");
+    let [_, _, text, slot, icon, _, small] = output.areas[..] else {
+        panic!("expected seven areas, got {:?}", output.areas);
+    };
+    assert_eq!(slot, icon);
+    assert!((icon.x0 - 10. - text_width).abs() <= 1.);
+    assert_eq!(icon.y0, text.y0);
+    assert!(text.height() > 50. && text.width() > text_width + 35.);
+    // Both terms are at the bottom of letters.
+    assert_eq!(small.y1, icon.y1);
+    // The box is drawn after both runs of glyphs.
+    let encoding = output.scene.encoding();
+    assert_eq!(encoding.resources.glyph_runs.len(), 2);
+    let red = css::RED.premultiply().to_rgba8().to_u32();
+    assert_eq!(encoding.draw_data.last(), Some(&red));
+}
+
+/// Lines are split around terms that don't fit.
+#[test]
+fn wraps_around_terms() {
+    let output = render!(TestHost::default(), |_pass| {
+        frame(100, 500).child(
+            text((
+                inline(text("nested")),
+                " ",
+                inline(frame(80, 10)),
+                " ",
+                inline(frame(80, 10)),
+            ))
+            .wrap(),
+        )
+    });
+    let areas = output.expect("layout").areas;
+    let [_, text, _, nested, _, first, _, second] = areas[..] else {
+        panic!("expected eight areas, got {areas:?}");
+    };
+    assert_eq!(text.width(), 100.);
+    assert_eq!([nested.x0, first.x0, second.x0], [0., 0., 0.]);
+    assert!(nested.y1 <= first.y0 && first.y1 <= second.y0);
+    assert!(second.y1 <= text.y1);
+}
+
+/// Terms within a text must have a size of their own.
+#[test]
+fn filling_a_line_is_an_error() {
+    let output = render!(TestHost::default(), |_pass| text(inline(align())));
+    assert!(output.is_err());
+}
+
 /// Paragraphs in a column push each other down.
 #[test]
 fn wrapped_height_moves_siblings() {

@@ -4,10 +4,11 @@
 
 use std::borrow::Cow;
 
-use expie_elab::{EffectDialect, Host, PassCx, for_each_tuple_12};
+use expie_elab::{EffectDialect, Host, NodeId, PassCx, for_each_tuple_12};
 use expie_layout::LayoutPass;
 
 use crate::{
+    arrange::InlineNode,
     cache::SpanKey,
     style::{PaintStyle, ResolvedStyle, TextStyle},
     term::Span,
@@ -15,10 +16,12 @@ use crate::{
 
 /// Part of the contents of a [`Text`].
 ///
-/// Strings, [`Span`]s, and tuples or collections of them are items.
+/// Strings, [`Span`]s, [`Inline`] terms, and tuples or collections of them are
+/// items.
 ///
 /// [`Text`]: crate::term::Text
 /// [`Span`]: crate::term::Span
+/// [`Inline`]: crate::term::Inline
 pub trait TextItem<'id, H, D, E> {
     /// Add this item to the end of the text.
     fn add(self, cx: &mut TextCx<'_, 'id, '_, '_, H, D, E>)
@@ -30,6 +33,8 @@ pub trait TextItem<'id, H, D, E> {
 /// Context for adding [`TextItem`]s to a text.
 #[derive(derive_more::Debug)]
 pub struct TextCx<'cx, 'id, 'host, 'pass, H: Host, D: EffectDialect, E> {
+    /// Node of the text.
+    node: NodeId<'id>,
     /// Pass context scoped to the text.
     #[debug("PassCx")]
     cx: &'cx mut PassCx<'id, 'host, 'pass, H, D, E>,
@@ -38,18 +43,20 @@ pub struct TextCx<'cx, 'id, 'host, 'pass, H: Host, D: EffectDialect, E> {
     /// Whether the items being added are inside of a span.
     in_span: bool,
     /// Everything added so far.
-    content: TextContent,
+    content: TextContent<'id>,
 }
 
 /// Contents collected from [`TextItem`]s.
 #[derive(Debug, Default)]
-pub(crate) struct TextContent {
+pub(crate) struct TextContent<'id> {
     /// Text of all items.
     pub(crate) text: Cow<'static, str>,
     /// Parts of the text that are inside of spans.
     pub(crate) spans: Vec<SpanKey>,
     /// Style outside of spans, followed by the style of each span.
     pub(crate) styles: Vec<PaintStyle>,
+    /// Terms within the text.
+    pub(crate) inline: Vec<InlineNode<'id>>,
 }
 
 impl<'cx, 'id, 'host, 'pass, H, D, E> TextCx<'cx, 'id, 'host, 'pass, H, D, E>
@@ -61,14 +68,16 @@ where
     /// Collect the contents of a text that has the given style.
     pub(crate) fn collect(
         cx: &'cx mut PassCx<'id, 'host, 'pass, H, D, E>,
+        node: NodeId<'id>,
         style: ResolvedStyle,
         items: impl TextItem<'id, H, D, E>,
-    ) -> TextContent {
+    ) -> TextContent<'id> {
         let content = TextContent {
             styles: vec![style.paint.clone()],
             ..TextContent::default()
         };
         let mut cx = Self {
+            node,
             cx,
             style,
             in_span: false,
@@ -89,7 +98,33 @@ where
     }
 }
 
-impl<H: Host, D: EffectDialect, E> TextCx<'_, '_, '_, '_, H, D, E> {
+impl<'id, 'host, 'pass, H: Host, D: EffectDialect, E> TextCx<'_, 'id, 'host, 'pass, H, D, E> {
+    /// Get the node of the text.
+    #[must_use = "getter"]
+    pub(crate) const fn node(&self) -> NodeId<'id> {
+        self.node
+    }
+
+    /// Get the pass context, targeting the text.
+    #[must_use = "getter"]
+    pub(crate) const fn pass(&mut self) -> &mut PassCx<'id, 'host, 'pass, H, D, E> {
+        self.cx
+    }
+
+    /// Add a character to be replaced by a term, and get its position in bytes.
+    pub(crate) fn push_box(&mut self) -> usize {
+        /// Reserved for objects that are not text.
+        const OBJECT_REPLACEMENT: &str = "\u{FFFC}";
+        let index = self.content.text.len();
+        self.push_str(OBJECT_REPLACEMENT.into());
+        index
+    }
+
+    /// Add a term to the space created by [`Self::push_box`].
+    pub(crate) fn push_inline(&mut self, inline: InlineNode<'id>) {
+        self.content.inline.push(inline);
+    }
+
     /// Add text using the current style.
     fn push_str(&mut self, text: Cow<'static, str>) {
         let content = &mut self.content;
