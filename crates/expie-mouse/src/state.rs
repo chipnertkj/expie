@@ -1,7 +1,7 @@
 //! What the mouse is doing with an area.
 
 use expie_elab::StableId;
-use expie_input::ReadState;
+use expie_input::term::ReadState;
 
 use crate::Mouse;
 

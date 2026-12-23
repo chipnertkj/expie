@@ -15,7 +15,7 @@ use expie_elab::{EffectDialect, Host, PassCx, StableId};
 /// use std::collections::HashMap;
 ///
 /// use expie_elab::{EffectDialect, Host, PassCx, StableId};
-/// use expie_input::AreaPart;
+/// use expie_input::term::AreaPart;
 ///
 /// /// Exponent applied to the pressure of a pen.
 /// struct PressureCurve(f32);

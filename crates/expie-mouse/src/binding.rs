@@ -1,7 +1,7 @@
 //! Handlers of mouse events.
 
 use expie_elab::{EffectDialect, StableId};
-use expie_input::{Event, event::Handler};
+use expie_input::event::{Event, Handler};
 
 use crate::{
     MouseButton, MouseClick, MouseDoubleClick, MouseDrag, MousePress, MouseRelease, MouseWheel,

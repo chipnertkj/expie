@@ -1,7 +1,10 @@
 //! Finding handlers in the pass that is currently shown.
 
 use expie_elab::StableId;
-use expie_input::{Areas, Event, event::Handler};
+use expie_input::{
+    Areas,
+    event::{Event, Handler},
+};
 
 use crate::{MouseBinding, MouseButton, binding::ButtonEvent};
 

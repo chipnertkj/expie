@@ -4,7 +4,10 @@ mod common;
 
 use common::TestHost;
 use expie_elab::{EffectDialect, Effects, Term, trait_prelude::*};
-use expie_input::{Event, event::Handler, term_prelude::*};
+use expie_input::{
+    event::{Event, Handler},
+    term_prelude::*,
+};
 use expie_layout::term_prelude::*;
 
 /// Define an event the way a separate crate would.

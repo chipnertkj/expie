@@ -2,9 +2,8 @@
 
 use expie_elab::{EffectDialect, Host, PassCx, StableId};
 use expie_input::{
-    AreaPart, Event,
-    event::{Handler, On},
-    term::Area,
+    event::{Event, Handler},
+    term::{Area, AreaPart},
 };
 
 use crate::{
@@ -101,7 +100,7 @@ pub trait MouseArea<R, F, S, P> {
     ///
     /// Only handles the main button.
     #[must_use = "builder"]
-    fn on_mouse_drag<E, G>(self, handler: G) -> Area<R, F, S, (P, On<MouseDrag, G>)>
+    fn on_mouse_drag<E, G>(self, handler: G) -> Area<R, F, S, (P, OnMouseDragWith<G>)>
     where
         G: Fn(&MouseDrag) -> E + 'static;
 
@@ -118,7 +117,7 @@ pub trait MouseArea<R, F, S, P> {
 
     /// Turn each [`MouseWheel`] event on this area into an effect.
     #[must_use = "builder"]
-    fn on_mouse_wheel<E, G>(self, handler: G) -> Area<R, F, S, (P, On<MouseWheel, G>)>
+    fn on_mouse_wheel<E, G>(self, handler: G) -> Area<R, F, S, (P, OnMouseWheel<G>)>
     where
         G: Fn(&MouseWheel) -> E + 'static;
 }
@@ -187,11 +186,11 @@ impl<R, F, S, P> MouseArea<R, F, S, P> for Area<R, F, S, P> {
         })
     }
 
-    fn on_mouse_wheel<E, G>(self, handler: G) -> Area<R, F, S, (P, On<MouseWheel, G>)>
+    fn on_mouse_wheel<E, G>(self, handler: G) -> Area<R, F, S, (P, OnMouseWheel<G>)>
     where
         G: Fn(&MouseWheel) -> E + 'static,
     {
-        self.on(handler)
+        self.with(OnMouseWheel { call: handler })
     }
 
     fn on_mouse_click<E>(self, effect: E) -> Area<R, F, S, (P, OnMouseClick<E>)>
@@ -201,11 +200,11 @@ impl<R, F, S, P> MouseArea<R, F, S, P> for Area<R, F, S, P> {
         self.with(OnMouseClick { effect })
     }
 
-    fn on_mouse_drag<E, G>(self, handler: G) -> Area<R, F, S, (P, On<MouseDrag, G>)>
+    fn on_mouse_drag<E, G>(self, handler: G) -> Area<R, F, S, (P, OnMouseDragWith<G>)>
     where
         G: Fn(&MouseDrag) -> E + 'static,
     {
-        self.on(handler)
+        self.on_mouse_drag_with(MouseButton::Main, handler)
     }
 
     fn on_mouse_click_with<E, G>(
@@ -332,6 +331,29 @@ effect_part! {
 effect_part! {
     /// [`AreaPart`] created by [`MouseArea::on_mouse_double_click`].
     OnMouseDoubleClick, MouseDoubleClick
+}
+
+/// [`AreaPart`] created by [`MouseArea::on_mouse_wheel`].
+#[derive(derive_more::Debug, Clone, Copy)]
+pub struct OnMouseWheel<F> {
+    /// The function to call with the event.
+    #[debug(skip)]
+    call: F,
+}
+
+impl<'id, H, D, E, F> AreaPart<'id, H, D, E> for OnMouseWheel<F>
+where
+    D: EffectDialect<Binding<E>: From<MouseBinding<E>>>,
+    E: 'static,
+    F: Fn(&MouseWheel) -> E + 'static,
+{
+    fn attach(self, area: StableId, cx: &mut PassCx<'id, '_, '_, H, D, E>)
+    where
+        H: Host,
+    {
+        let Self { call } = self;
+        cx.push_effect(MouseWheel::bind(Handler::new(area, call)).into());
+    }
 }
 
 /// Changes [`MouseSettings::drag_threshold`] for a single area.

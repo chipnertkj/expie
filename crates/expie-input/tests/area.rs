@@ -6,7 +6,10 @@ use std::cell::RefCell;
 
 use common::TestHost;
 use expie_elab::{EffectDialect, Host, NoEffects, PassCx, StableId, trait_prelude::*};
-use expie_input::{AreaPart, ReadState, term_prelude::*};
+use expie_input::{
+    term::{AreaPart, ReadState},
+    term_prelude::*,
+};
 use expie_layout::term_prelude::*;
 use expie_paint::{kurbo::Rect, term_prelude::*};
 
