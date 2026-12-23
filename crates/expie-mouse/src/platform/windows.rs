@@ -1,6 +1,6 @@
 //! Mouse input from window messages.
 
-use std::cell::Cell;
+use std::{cell::Cell, time::Duration};
 
 use expie_input::Modifiers;
 use expie_paint::kurbo::{Point, Vec2};
@@ -31,6 +31,11 @@ mod sys;
 pub(crate) struct Listener {
     /// Receives the messages.
     _subclass: Subclass,
+}
+
+/// Get the longest time between two presses of a double click.
+pub(crate) fn double_click_time() -> Duration {
+    sys::double_click_time()
 }
 
 impl Listener {

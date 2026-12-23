@@ -1,5 +1,8 @@
 //! Support for different windowing systems.
 
+#[cfg(not(windows))]
+use std::time::Duration;
+
 use raw_window_handle::{HasDisplayHandle, RawWindowHandle, WindowHandle};
 
 use crate::{error::ListenError, listener::Queue};
@@ -8,6 +11,16 @@ use crate::{error::ListenError, listener::Queue};
 mod wayland;
 #[cfg(windows)]
 mod windows;
+
+#[cfg(windows)]
+pub(crate) use self::windows::double_click_time;
+
+/// Get the longest time between two presses of a double click.
+#[cfg(not(windows))]
+pub(crate) const fn double_click_time() -> Duration {
+    // Wayland has no setting for it.
+    Duration::from_millis(500)
+}
 
 /// Fills a [`Queue`] with input of a window until it is dropped.
 #[derive(Debug)]

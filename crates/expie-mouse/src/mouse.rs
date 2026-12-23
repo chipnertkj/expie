@@ -8,7 +8,7 @@ use expie_paint::kurbo::{Point, Vec2};
 
 use crate::{
     MouseBinding, MouseButton, MouseClick, MouseDoubleClick, MouseDrag, MousePress, MouseRelease,
-    MouseWheel, WheelDelta, event::find_handler,
+    MouseWheel, WheelDelta, event::find_handler, platform,
 };
 
 /// The mouse of a window, kept by an app between passes.
@@ -65,6 +65,18 @@ impl Default for MouseSettings {
         Self {
             drag_threshold: 4.,
             double_click_time: Duration::from_millis(500),
+        }
+    }
+}
+
+impl MouseSettings {
+    /// Get the settings of the user, or the default ones where the system does
+    /// not have them.
+    #[must_use = "constructor"]
+    pub fn from_system() -> Self {
+        Self {
+            double_click_time: platform::double_click_time(),
+            ..Self::default()
         }
     }
 }

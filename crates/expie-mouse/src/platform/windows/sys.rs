@@ -9,8 +9,8 @@ use windows_sys::Win32::{
     Graphics::Gdi::ScreenToClient,
     UI::{
         Input::KeyboardAndMouse::{
-            GetCapture, GetKeyState, ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT,
-            TrackMouseEvent, VIRTUAL_KEY,
+            GetCapture, GetDoubleClickTime, GetKeyState, ReleaseCapture, SetCapture, TME_LEAVE,
+            TRACKMOUSEEVENT, TrackMouseEvent, VIRTUAL_KEY,
         },
         Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass},
         WindowsAndMessaging::{GetMessageExtraInfo, GetMessageTime, WM_NCDESTROY},
@@ -107,6 +107,13 @@ pub(super) fn is_key_held(key: VIRTUAL_KEY) -> bool {
     let state = unsafe { GetKeyState(i32::from(key)) };
     // The highest bit is set for keys that are down.
     state < 0
+}
+
+/// Get the longest time between two presses of a double click.
+pub(super) fn double_click_time() -> Duration {
+    // SAFETY: The function has no requirements.
+    let time = unsafe { GetDoubleClickTime() };
+    Duration::from_millis(time.into())
 }
 
 /// Calls a function for each message of a window until it is dropped.
