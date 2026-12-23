@@ -2,6 +2,7 @@
 
 pub mod term;
 
+mod cache;
 mod engine;
 
 pub use parley::{FontContext, FontFamily, FontStyle, FontWeight, GenericFamily, fontique};

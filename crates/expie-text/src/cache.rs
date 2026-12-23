@@ -1,0 +1,184 @@
+//! Cache of shaped text.
+
+use std::{
+    borrow::Cow,
+    cell::Cell,
+    collections::HashMap,
+    hash::{Hash, Hasher},
+    rc::Rc,
+};
+
+use parley::{FontFamily, FontStyle, FontWeight, Layout};
+
+/// Shaped text arranged into lines.
+// PERF: Brushes are left out, so that changing a color reuses the cached text.
+pub(crate) type Lines = Layout<()>;
+
+/// Number of passes that unused text is kept for.
+///
+/// Leaves room for several windows sharing a cache, each with its own passes.
+const MAX_AGE: u32 = 8;
+
+/// Text and font properties that determine the shape of a text.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct TextKey {
+    /// The text itself.
+    pub(crate) content: Cow<'static, str>,
+    /// Font to use, with fallbacks.
+    pub(crate) family: FontFamily<'static>,
+    /// Size of the font in pixels.
+    pub(crate) font_size: f32,
+    /// Weight of the font.
+    pub(crate) weight: FontWeight,
+    /// Slant of the font.
+    pub(crate) style: FontStyle,
+}
+
+impl Eq for TextKey {}
+
+impl Hash for TextKey {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        // Texts rarely differ only by the remaining properties.
+        self.content.hash(state);
+        self.font_size.to_bits().hash(state);
+    }
+}
+
+/// Number of passes since a value was last used.
+#[derive(Debug, Default)]
+struct Age(Cell<u32>);
+
+impl Age {
+    /// Mark the value as used.
+    fn reset(&self) {
+        self.0.set(0);
+    }
+
+    /// Count another pass. Returns whether to keep the value.
+    fn advance(&self) -> bool {
+        self.0.update(|age| age + 1);
+        self.0.get() <= MAX_AGE
+    }
+}
+
+/// A cached text.
+#[derive(Debug)]
+pub(crate) struct ShapedText {
+    /// Lines split only at explicit line breaks.
+    unwrapped: Rc<Lines>,
+    /// Age of the text.
+    age: Age,
+}
+
+impl ShapedText {
+    /// Arrange shaped text into lines.
+    #[must_use = "constructor"]
+    fn new(mut shaped: Lines) -> Self {
+        shaped.break_all_lines(None);
+        Self {
+            unwrapped: Rc::new(shaped),
+            age: Age::default(),
+        }
+    }
+
+    /// Get the lines split only at explicit line breaks.
+    #[must_use = "getter"]
+    pub(crate) const fn unwrapped(&self) -> &Rc<Lines> {
+        &self.unwrapped
+    }
+}
+
+/// Recently used texts.
+// PERF: Shaping is the slowest part of drawing text, while most texts stay the
+// same from one frame to the next.
+#[derive(Debug, Default)]
+pub(crate) struct TextCache {
+    /// Shaped texts.
+    texts: HashMap<TextKey, Rc<ShapedText>>,
+}
+
+impl TextCache {
+    /// Get a text, calling `shape` if it is missing.
+    pub(crate) fn get(
+        &mut self,
+        key: TextKey,
+        shape: impl FnOnce(&TextKey) -> Lines,
+    ) -> Rc<ShapedText> {
+        if let Some(text) = self.texts.get(&key) {
+            text.age.reset();
+            return Rc::clone(text);
+        }
+        let text = Rc::new(ShapedText::new(shape(&key)));
+        self.texts.insert(key, Rc::clone(&text));
+        text
+    }
+
+    /// Count another pass and remove unused texts.
+    pub(crate) fn advance(&mut self) {
+        self.texts.retain(|_, text| text.age.advance());
+    }
+
+    /// Remove all texts.
+    pub(crate) fn clear(&mut self) {
+        self.texts.clear();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::rc::Rc;
+
+    use parley::{FontFamily, FontStyle, FontWeight, GenericFamily};
+
+    use super::{MAX_AGE, TextKey};
+    use crate::{TextEngine, TextStore};
+
+    /// Key of `content` in the default font.
+    fn key(content: &'static str) -> TextKey {
+        TextKey {
+            content: content.into(),
+            family: FontFamily::from(GenericFamily::SystemUi),
+            font_size: 16.,
+            weight: FontWeight::NORMAL,
+            style: FontStyle::Normal,
+        }
+    }
+
+    #[test]
+    fn text_is_shaped_once() {
+        let engine = TextEngine::new();
+        let first = TextStore::new(&engine).shape(key("hello"));
+        let second = TextStore::new(&engine).shape(key("hello"));
+        assert!(Rc::ptr_eq(&first, &second));
+        let larger = TextKey {
+            font_size: 32.,
+            ..key("hello")
+        };
+        let larger = TextStore::new(&engine).shape(larger);
+        assert!(larger.unwrapped().width() > first.unwrapped().width());
+    }
+
+    #[test]
+    fn unused_text_is_removed() {
+        let engine = TextEngine::new();
+        let first = TextStore::new(&engine).shape(key("hello"));
+        let mut store = TextStore::new(&engine);
+        for _ in 1..MAX_AGE {
+            store = TextStore::new(&engine);
+        }
+        assert!(Rc::ptr_eq(&first, &store.shape(key("hello"))));
+        for _ in 0..=MAX_AGE {
+            store = TextStore::new(&engine);
+        }
+        assert!(!Rc::ptr_eq(&first, &store.shape(key("hello"))));
+    }
+
+    #[test]
+    fn changing_fonts_clears_cache() {
+        let engine = TextEngine::new();
+        let store = TextStore::new(&engine);
+        let first = store.shape(key("hello"));
+        engine.with_fonts(|_| ());
+        assert!(!Rc::ptr_eq(&first, &store.shape(key("hello"))));
+    }
+}

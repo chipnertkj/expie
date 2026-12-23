@@ -2,16 +2,14 @@
 
 use std::{cell::RefCell, rc::Rc};
 
-use parley::{FontContext, Layout, LayoutContext, StyleProperty};
+use parley::{FontContext, LayoutContext, StyleProperty};
 
-use crate::term::Font;
+use crate::cache::{ShapedText, TextCache, TextKey};
 
-/// Shaped text arranged into lines.
-pub(crate) type Lines = Layout<()>;
-
-/// Fonts available to text.
+/// Fonts and a cache of shaped text.
 ///
-/// Create one per app and keep it between passes. Clones share the same fonts.
+/// Create one per app and keep it between passes. Clones share the same fonts
+/// and cache.
 #[derive(Debug, Clone, Default)]
 pub struct TextEngine {
     /// Shared contents.
@@ -25,11 +23,15 @@ struct EngineState {
     fonts: FontContext,
     /// Reusable memory for shaping.
     scratch: LayoutContext<()>,
+    /// Recently used texts.
+    cache: TextCache,
 }
 
 impl std::fmt::Debug for EngineState {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("EngineState").finish_non_exhaustive()
+        f.debug_struct("EngineState")
+            .field("cache", &self.cache)
+            .finish_non_exhaustive()
     }
 }
 
@@ -42,28 +44,43 @@ impl TextEngine {
 
     /// Access the available fonts, e.g. to register more.
     ///
+    /// Clears the cache, since new fonts may change how a text is shaped.
+    ///
     /// # Panics
     /// If `f` uses the same engine.
     pub fn with_fonts<T>(&self, f: impl FnOnce(&mut FontContext) -> T) -> T {
-        f(&mut self.state.borrow_mut().fonts)
+        let mut state = self.state.borrow_mut();
+        state.cache.clear();
+        f(&mut state.fonts)
     }
 
-    /// Shape a text and split it at explicit line breaks.
-    #[must_use = "shapes text"]
-    fn shape(&self, content: &str, font: &Font, font_size: f32) -> Lines {
+    /// Get a text from the cache, shaping it if it is missing.
+    #[must_use = "getter"]
+    fn shape(&self, key: TextKey) -> Rc<ShapedText> {
         /// Font sizes are already in pixels.
         const SCALE: f32 = 1.;
         /// Place lines on whole pixels.
         const QUANTIZE: bool = true;
-        let EngineState { fonts, scratch } = &mut *self.state.borrow_mut();
-        let mut builder = scratch.ranged_builder(fonts, content, SCALE, QUANTIZE);
-        builder.push_default(StyleProperty::FontFamily(font.family.clone()));
-        builder.push_default(StyleProperty::FontSize(font_size));
-        builder.push_default(StyleProperty::FontWeight(font.weight));
-        builder.push_default(StyleProperty::FontStyle(font.style));
-        let mut lines = builder.build(content);
-        lines.break_all_lines(None);
-        lines
+        let EngineState {
+            fonts,
+            scratch,
+            cache,
+        } = &mut *self.state.borrow_mut();
+        cache.get(key, |key| {
+            let TextKey {
+                content,
+                family,
+                font_size,
+                weight,
+                style,
+            } = key;
+            let mut builder = scratch.ranged_builder(fonts, content, SCALE, QUANTIZE);
+            builder.push_default(StyleProperty::FontFamily(family.clone()));
+            builder.push_default(StyleProperty::FontSize(*font_size));
+            builder.push_default(StyleProperty::FontWeight(*weight));
+            builder.push_default(StyleProperty::FontStyle(*style));
+            builder.build(content)
+        })
     }
 }
 
@@ -80,17 +97,19 @@ pub struct TextStore {
 }
 
 impl TextStore {
-    /// Begin a pass.
+    /// Begin a pass, removing text unused by several previous passes from the
+    /// cache.
     #[must_use = "constructor"]
     pub fn new(engine: &TextEngine) -> Self {
+        engine.state.borrow_mut().cache.advance();
         let engine = engine.clone();
         Self { engine }
     }
 
-    /// Shape a text and split it at explicit line breaks.
-    #[must_use = "shapes text"]
-    pub(crate) fn shape(&self, content: &str, font: &Font, font_size: f32) -> Lines {
-        self.engine.shape(content, font, font_size)
+    /// Get a text from the cache, shaping it if it is missing.
+    #[must_use = "getter"]
+    pub(crate) fn shape(&self, key: TextKey) -> Rc<ShapedText> {
+        self.engine.shape(key)
     }
 }
 

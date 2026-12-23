@@ -1,6 +1,6 @@
 //! Text [`Term`] with a single style.
 
-use std::{borrow::Cow, panic::Location};
+use std::{borrow::Cow, panic::Location, rc::Rc};
 
 use expie_elab::{EffectDialect, Host, Marker, PassCx, Term};
 use expie_layout::{
@@ -16,7 +16,10 @@ use expie_paint::{
 use expie_solver::Seed;
 use parley::{FontFamily, FontStyle, FontWeight, GenericFamily, PositionedLayoutItem};
 
-use crate::{TextStore, engine::Lines};
+use crate::{
+    TextStore,
+    cache::{Lines, TextKey},
+};
 
 /// Text [`Term`] with a single style.
 #[derive(Debug)]
@@ -151,9 +154,15 @@ where
         cx.register(marker, |cx, node| {
             let info = TermInfo::new("text", location, Axes::uniform(Sizing::Own));
             cx.register_layout(node, info);
-            let font_size = font_size(font.size, cx.scene_metrics());
+            let key = TextKey {
+                content,
+                font_size: font_size(font.size, cx.scene_metrics()),
+                family: font.family,
+                weight: font.weight,
+                style: font.style,
+            };
             let store: &TextStore = cx.store().as_ref();
-            let lines = store.shape(&content, &font, font_size);
+            let lines = Rc::clone(store.shape(key).unwrapped());
             // Whole pixels keep the terms placed after the text sharp.
             let size = aa_size(lines.width().ceil(), lines.height().ceil());
             cx.with_rule(node, Rule::Size, |cx| {
@@ -184,7 +193,7 @@ fn font_size(size: Length<'static>, metrics: SceneMetrics) -> f32 {
 #[derive(Debug)]
 struct TextGlyphs {
     /// Lines to draw.
-    lines: Lines,
+    lines: Rc<Lines>,
 }
 
 impl<'id> Glyphs<'id> for TextGlyphs {
