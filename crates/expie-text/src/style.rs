@@ -194,9 +194,10 @@ impl ResolvedStyle {
         }
     }
 
-    /// Get the style of text inside of this one.
-    #[must_use = "constructor"]
-    pub(crate) fn nested(&self, style: TextStyle, metrics: SceneMetrics) -> Self {
+    /// Replace the properties that are set in `style`.
+    // PERF: Changing them in place avoids copying brushes and fonts for each
+    // text.
+    pub(crate) fn apply(&mut self, style: TextStyle, metrics: SceneMetrics) {
         let Self { font, paint } = self;
         let TextStyle {
             family,
@@ -210,22 +211,27 @@ impl ResolvedStyle {
             underline,
             strikethrough,
         } = style;
-        Self {
-            font: FontKey {
-                family: family.unwrap_or_else(|| font.family.clone()),
-                size: to_pixels(size, metrics).map_or(font.size, |size| size.max(0.)),
-                weight: weight.unwrap_or(font.weight),
-                slant: slant.unwrap_or(font.slant),
-                line_height: line_height.map_or(font.line_height, LineHeight::FontSizeRelative),
-                letter_spacing: to_pixels(letter_spacing, metrics).unwrap_or(font.letter_spacing),
-                word_spacing: to_pixels(word_spacing, metrics).unwrap_or(font.word_spacing),
-            },
-            paint: PaintStyle {
-                brush: brush.unwrap_or_else(|| paint.brush.clone()),
-                underline: underline.unwrap_or(paint.underline),
-                strikethrough: strikethrough.unwrap_or(paint.strikethrough),
-            },
-        }
+        let size = to_pixels(size, metrics).map(|size| size.max(0.));
+        replace(&mut font.family, family);
+        replace(&mut font.size, size);
+        replace(&mut font.weight, weight);
+        replace(&mut font.slant, slant);
+        replace(
+            &mut font.line_height,
+            line_height.map(LineHeight::FontSizeRelative),
+        );
+        replace(&mut font.letter_spacing, to_pixels(letter_spacing, metrics));
+        replace(&mut font.word_spacing, to_pixels(word_spacing, metrics));
+        replace(&mut paint.brush, brush);
+        replace(&mut paint.underline, underline);
+        replace(&mut paint.strikethrough, strikethrough);
+    }
+}
+
+/// Replace `target`, if there is a new value for it.
+fn replace<T>(target: &mut T, value: Option<T>) {
+    if let Some(value) = value {
+        *target = value;
     }
 }
 

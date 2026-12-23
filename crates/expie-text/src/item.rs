@@ -53,7 +53,7 @@ pub(crate) struct TextContent<'id> {
     pub(crate) text: Cow<'static, str>,
     /// Parts of the text that are inside of spans.
     pub(crate) spans: Vec<SpanKey>,
-    /// Style outside of spans, followed by the style of each span.
+    /// Style of each span.
     pub(crate) styles: Vec<PaintStyle>,
     /// Terms within the text.
     pub(crate) inline: Vec<InlineNode<'id>>,
@@ -65,31 +65,29 @@ where
     D: EffectDialect,
     for<'a, 'b> PassCx<'id, 'a, 'b, H, D, E>: LayoutPass<'id>,
 {
-    /// Collect the contents of a text that has the given style.
+    /// Collect the contents of a text that has the given style, and return
+    /// both.
     pub(crate) fn collect(
         cx: &'cx mut PassCx<'id, 'host, 'pass, H, D, E>,
         node: NodeId<'id>,
         style: ResolvedStyle,
         items: impl TextItem<'id, H, D, E>,
-    ) -> TextContent<'id> {
-        let content = TextContent {
-            styles: vec![style.paint.clone()],
-            ..TextContent::default()
-        };
+    ) -> (ResolvedStyle, TextContent<'id>) {
         let mut cx = Self {
             node,
             cx,
             style,
             in_span: false,
-            content,
+            content: TextContent::default(),
         };
         items.add(&mut cx);
-        cx.content
+        (cx.style, cx.content)
     }
 
     /// Change the style of everything added inside of `f`.
     fn with_style(&mut self, style: TextStyle, f: impl FnOnce(&mut Self)) {
-        let nested = self.style.nested(style, self.cx.scene_metrics());
+        let mut nested = self.style.clone();
+        nested.apply(style, self.cx.scene_metrics());
         let style = std::mem::replace(&mut self.style, nested);
         let in_span = std::mem::replace(&mut self.in_span, true);
         f(self);

@@ -158,21 +158,23 @@ where
             };
             cx.register_layout(node, TermInfo::new("text", location, sizing));
             let metrics = cx.scene_metrics();
-            let base = ResolvedStyle::new(metrics).nested(style, metrics);
-            let font = base.font.clone();
+            let mut base = ResolvedStyle::new(metrics);
+            base.apply(style, metrics);
             // Terms within the text are drawn on top of it, so the text has to
             // be added first.
             let arranged = Rc::<ArrangedText>::default();
             let glyphs = TextGlyphs(Rc::clone(&arranged));
             let paint = GlyphPaint { glyphs, location };
             cx.push_glyphs(Some(node), paint);
+            let (ResolvedStyle { font, paint }, content) = TextCx::collect(cx, node, base, items);
             let TextContent {
                 text,
                 spans,
                 styles,
                 inline,
-            } = TextCx::collect(cx, node, base, items);
-            let _ = arranged.styles.set(styles);
+            } = content;
+            let _ = arranged.style.set(paint);
+            let _ = arranged.spans.set(styles);
             let key = TextKey {
                 content: text,
                 font,
@@ -232,12 +234,16 @@ impl<'id> Glyphs<'id> for TextGlyphs {
         _cx: &ShapeCx<'id, '_>,
         draw: &mut dyn FnMut(GlyphRun<'_>),
     ) -> Result<(), PaintErrorKind> {
-        let ArrangedText { lines, styles } = &*self.0;
-        let (Some(lines), Some(styles)) = (lines.get(), styles.get()) else {
+        let ArrangedText {
+            lines,
+            style,
+            spans,
+        } = &*self.0;
+        let (Some(lines), Some(base), Some(spans)) = (lines.get(), style.get(), spans.get()) else {
             return Ok(());
         };
         let is_decorated = |style: &PaintStyle| style.underline || style.strikethrough;
-        let is_decorated = styles.iter().any(is_decorated);
+        let is_decorated = spans.iter().chain([base]).any(is_decorated);
         let mut decorations = Decorations::default();
         // PERF: The buffers are reused by all runs of the text.
         let mut rects = Vec::new();
@@ -250,10 +256,8 @@ impl<'id> Glyphs<'id> for TextGlyphs {
                     continue;
                 };
                 let run = positioned.run();
-                let style = positioned.style().brush.map_or(0, |span| span + 1);
-                let Some(style) = styles.get(style) else {
-                    continue;
-                };
+                let span = positioned.style().brush;
+                let style = span.and_then(|span| spans.get(span)).unwrap_or(base);
                 rects.clear();
                 if let Some(extent) = extent {
                     rects.extend(decorations.place(style, &positioned, extent));

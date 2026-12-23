@@ -65,8 +65,10 @@ pub(crate) struct ArrangeJob<'id> {
 pub(crate) struct ArrangedText {
     /// Lines to draw, known once the layout is solved.
     pub(crate) lines: OnceCell<Rc<Lines>>,
-    /// Style outside of spans, followed by the style of each span.
-    pub(crate) styles: OnceCell<Vec<PaintStyle>>,
+    /// Style outside of spans.
+    pub(crate) style: OnceCell<PaintStyle>,
+    /// Style of each span.
+    pub(crate) spans: OnceCell<Vec<PaintStyle>>,
 }
 
 impl MaxWidth {
