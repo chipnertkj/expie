@@ -4,7 +4,7 @@
 
 use std::{fmt::Debug, panic::Location};
 
-use ::vello::Scene;
+use ::vello::{FontEmbolden, Scene};
 use expie_elab::Hierarchy;
 use expie_layout::primitive::{Float, Layout, unit::SceneMetrics};
 
@@ -12,7 +12,8 @@ use crate::{
     PaintStore, Shape, ShapeCx,
     dash::DashPattern,
     error::{PaintError, PaintErrorKind},
-    kurbo::{self, Affine, Cap, Join, Rect},
+    glyphs::{GlyphPaint, GlyphRun, Glyphs},
+    kurbo::{self, Affine, Cap, Diagonal2, Join, Rect},
     peniko::{BlendMode, Brush, Fill},
     store::PaintOp,
     term::{Clip, Dash, Paint, Stroke, StrokeStyle},
@@ -34,7 +35,10 @@ const MIN_DASH_PERIOD: f64 = 0.1;
 /// Vello leaves out lines without any length, along with their caps.
 const MIN_DASH: f64 = 0.01;
 
-/// Dyn-compatible drawing of a [`Paint`] or [`Clip`] with any [`Shape`].
+/// How far to move outlines of emboldened glyphs, relative to the font size.
+const EMBOLDEN: f64 = 1. / 48.;
+
+/// Dyn-compatible drawing of a [`Paint`], [`Clip`] or [`GlyphPaint`].
 pub(crate) trait Draw<'id>: Debug {
     /// Draw into `scene`, resolving the shape using `cx`.
     fn draw(&self, cx: &ShapeCx<'id, '_>, scene: &mut Scene) -> Result<(), PaintErrorKind>;
@@ -116,6 +120,49 @@ impl<'id, S: Shape<'id>> Draw<'id> for Clip<S> {
         let path = self.shape.resolve(cx)?;
         scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &path);
         Ok(())
+    }
+
+    fn location(&self) -> &'static Location<'static> {
+        self.location
+    }
+}
+
+impl<'id, G: Glyphs<'id>> Draw<'id> for GlyphPaint<G> {
+    fn draw(&self, cx: &ShapeCx<'id, '_>, scene: &mut Scene) -> Result<(), PaintErrorKind> {
+        // Glyphs are positioned relative to the area, and so is the brush.
+        let transform = Affine::translate(cx.take().origin().to_vec2());
+        self.glyphs.runs(cx, &mut |run| {
+            let GlyphRun {
+                font,
+                font_size,
+                normalized_coords,
+                skew,
+                embolden,
+                glyphs,
+            } = run;
+            let skew = skew.map(|angle| Affine::skew(f64::from(angle).to_radians().tan(), 0.));
+            let amount = if embolden {
+                f64::from(font_size) * EMBOLDEN
+            } else {
+                0.
+            };
+            let glyphs = glyphs.iter().map(|glyph| ::vello::Glyph {
+                id: glyph.id,
+                x: glyph.x,
+                y: glyph.y,
+            });
+            scene
+                .draw_glyphs(font)
+                .font_size(font_size)
+                .normalized_coords(normalized_coords)
+                .font_embolden(FontEmbolden::new(Diagonal2::new(amount, amount)))
+                .glyph_transform(skew)
+                .transform(transform)
+                // Also moves baselines to whole pixels, which keeps text sharp.
+                .hint(true)
+                .brush(&self.brush)
+                .draw(Fill::NonZero, glyphs);
+        })
     }
 
     fn location(&self) -> &'static Location<'static> {

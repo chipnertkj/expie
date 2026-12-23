@@ -4,6 +4,7 @@ use expie_elab::{EffectDialect, Host, NodeId, PassCx};
 
 use crate::{
     Shape,
+    glyphs::{GlyphPaint, Glyphs},
     term::{Clip, Paint},
     vello::Draw,
 };
@@ -23,11 +24,11 @@ pub struct PaintStore<'id> {
 /// A single drawing operation.
 #[derive(Debug)]
 pub(crate) enum PaintOp<'id> {
-    /// Draw a paint or begin a clip layer.
+    /// Draw a paint, glyphs or begin a clip layer.
     Draw {
         /// The node under which the operation was lowered.
         node: Option<NodeId<'id>>,
-        /// The paint or clip to draw.
+        /// The paint, glyphs or clip to draw.
         // PERF: Boxing costs one small allocation per paint, which is little
         // compared to solving the layout of the node it belongs to.
         draw: Box<dyn Draw<'id> + 'id>,
@@ -61,6 +62,11 @@ pub trait PaintPass<'id> {
     /// and continuing with its ancestors.
     fn push_paint<S: Shape<'id>>(&mut self, node: Option<NodeId<'id>>, paint: Paint<'id, S>);
 
+    /// Draw glyphs on top of everything drawn so far.
+    ///
+    /// The glyphs use the same area as a paint pushed with `node`.
+    fn push_glyphs<G: Glyphs<'id>>(&mut self, node: Option<NodeId<'id>>, glyphs: GlyphPaint<G>);
+
     /// Clip everything drawn inside of `f`.
     ///
     /// The shape of the clip uses the same area as a paint pushed with `node`.
@@ -80,6 +86,10 @@ pub trait PaintPass<'id> {
 impl<'id> PaintPass<'id> for PaintStore<'id> {
     fn push_paint<S: Shape<'id>>(&mut self, node: Option<NodeId<'id>>, paint: Paint<'id, S>) {
         self.push_draw(node, paint);
+    }
+
+    fn push_glyphs<G: Glyphs<'id>>(&mut self, node: Option<NodeId<'id>>, glyphs: GlyphPaint<G>) {
+        self.push_draw(node, glyphs);
     }
 
     fn with_clip<S: Shape<'id>, R>(
@@ -111,6 +121,10 @@ where
 {
     fn push_paint<S: Shape<'id>>(&mut self, node: Option<NodeId<'id>>, paint: Paint<'id, S>) {
         self.store_mut().as_mut().push_paint(node, paint);
+    }
+
+    fn push_glyphs<G: Glyphs<'id>>(&mut self, node: Option<NodeId<'id>>, glyphs: GlyphPaint<G>) {
+        self.store_mut().as_mut().push_glyphs(node, glyphs);
     }
 
     fn with_clip<S: Shape<'id>, R>(

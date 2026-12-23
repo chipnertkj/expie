@@ -2,6 +2,7 @@
 
 mod dash;
 pub mod error;
+pub mod glyphs;
 pub mod shape;
 pub mod term;
 
