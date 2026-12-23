@@ -216,7 +216,7 @@ impl<'id> JobCx<'id, '_> {
     /// Ignores local layout variables.
     pub fn watch_aabb(&mut self, aabb: Aabb<LayoutVar<'id>>) {
         for var in aabb {
-            if self.get(var).is_some()
+            if self.get(var).is_none()
                 && let LayoutSlot::Protocol(slot) = var.slot
             {
                 self.watch_slot(var.node, slot);
