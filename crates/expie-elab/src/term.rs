@@ -221,8 +221,10 @@ where
         H: Host,
         D: EffectDialect,
     {
-        for item in self.0 {
-            item.lower(cx);
+        let items = self.0.into_iter();
+        let len = items.size_hint().0;
+        for (index, item) in items.enumerate() {
+            cx.with_place(cx.place().item(index, len), |cx| item.lower(cx));
         }
     }
 }
@@ -263,7 +265,8 @@ macro_rules! impl_tuple_term {
             {
                 #[allow(non_snake_case, reason = "macro expansion")]
                 let ($($name),*,) = self;
-                $($name.lower(cx);)*
+                let (place, mut position) = (cx.place(), 0..);
+                $(cx.with_place(place.child(position.next().unwrap_or_default()), |cx| $name.lower(cx));)*
             }
         }
     };
@@ -306,8 +309,9 @@ where
         H: Host,
         D: EffectDialect,
     {
-        for term in self {
-            term.lower(cx);
+        let len = self.len();
+        for (index, term) in self.into_iter().enumerate() {
+            cx.with_place(cx.place().item(index, len), |cx| term.lower(cx));
         }
     }
 }
@@ -322,8 +326,9 @@ where
         H: Host,
         D: EffectDialect,
     {
-        for term in self {
-            term.lower(cx);
+        let len = self.len();
+        for (index, term) in self.into_iter().enumerate() {
+            cx.with_place(cx.place().item(index, len), |cx| term.lower(cx));
         }
     }
 }
