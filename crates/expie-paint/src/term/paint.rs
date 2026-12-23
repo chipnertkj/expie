@@ -51,6 +51,9 @@ pub struct StrokeStyle<'id> {
     pub join: Join,
     /// Pattern to split the stroke into, or [`None`] if it is solid.
     pub dash: Option<Dash<'id>>,
+    /// How far to move the dashes, where one is the distance between
+    /// neighboring dashes.
+    pub dash_phase: f64,
 }
 
 /// Repeating pattern of a dashed [`Stroke`].
@@ -59,7 +62,7 @@ pub struct Dash<'id> {
     /// Length of each dash, excluding its caps.
     pub on: Length<'id>,
     /// Length of the gap between neighboring dashes, which is approximate for
-    /// boxes.
+    /// closed outlines.
     pub off: Length<'id>,
 }
 
@@ -71,6 +74,7 @@ impl StrokeStyle<'_> {
             cap: Cap::Butt,
             join: Join::Miter,
             dash: None,
+            dash_phase: 0.,
         }
     }
 }
@@ -139,8 +143,9 @@ impl<'id, S> Paint<'id, S> {
     /// Caps are added to both ends of every dash, taking up space in the gaps.
     /// For round dots, set `on` to zero and use [`Cap::Round`].
     ///
-    /// Boxes have a dash in the middle of every corner. The gaps on each side
-    /// are resized to make the pattern fit.
+    /// Gaps of closed outlines are resized to fit a whole number of dashes.
+    /// Boxes also have a dash in the middle of every corner. Open outlines, and
+    /// those made of multiple parts, use the exact lengths.
     ///
     /// Patterns without a gap, and those too short to be visible, are drawn as
     /// a solid stroke.
@@ -150,6 +155,20 @@ impl<'id, S> Paint<'id, S> {
             on: on.into(),
             off: off.into(),
         });
+        self
+    }
+
+    /// Move the dashes of the stroke forward along the outline.
+    ///
+    /// A `phase` of one moves every dash to the position of the next one, which
+    /// looks the same as zero. Repeatedly animating from zero to one makes the
+    /// dashes move endlessly, regardless of the size of the shape. The outline
+    /// of a box is followed clockwise.
+    ///
+    /// Defaults to zero.
+    #[must_use = "builder"]
+    pub const fn dash_phase(mut self, phase: f64) -> Self {
+        self.stroke_style.dash_phase = phase;
         self
     }
 }

@@ -56,20 +56,36 @@ impl<'id, S: Shape<'id>> Draw<'id> for Paint<'id, S> {
             let (path, width) = self.shape.resolve_stroke(cx, width)?;
             if width > 0. {
                 let brush_transform = brush_transform(brush, cx);
-                let StrokeStyle { cap, join, dash } = self.stroke_style;
+                let StrokeStyle {
+                    cap,
+                    join,
+                    dash,
+                    dash_phase,
+                } = self.stroke_style;
                 let mut style = kurbo::Stroke::new(width).with_join(join).with_caps(cap);
+                let mut pattern = None;
                 if let Some(Dash { on, off }) = dash {
                     let [on, off] = [cx.length(on)?.max(MIN_DASH), cx.length(off)?];
                     if off > 0. && on + off >= MIN_DASH_PERIOD {
-                        let DashPattern { offset, lengths } = DashPattern::along(&path, on, off);
-                        style = style.with_dashes(offset, lengths);
-                        // Dots in corners should be as round as the others.
-                        if cap == Cap::Round && on <= MIN_DASH {
-                            style = style.with_join(Join::Round);
-                        }
+                        pattern = DashPattern::along(&path, on, off, dash_phase);
+                    }
+                    // Dots in corners should be as round as the others.
+                    if pattern.is_some() && cap == Cap::Round && on <= MIN_DASH {
+                        style = style.with_join(Join::Round);
                     }
                 }
-                scene.stroke(&style, Affine::IDENTITY, brush, brush_transform, &path);
+                let transform = Affine::IDENTITY;
+                if let Some(pattern) = pattern {
+                    let DashPattern {
+                        path,
+                        offset,
+                        lengths,
+                    } = pattern;
+                    style = style.with_dashes(offset, lengths);
+                    scene.stroke(&style, transform, brush, brush_transform, &path);
+                } else {
+                    scene.stroke(&style, transform, brush, brush_transform, &path);
+                }
             }
         }
         Ok(())
