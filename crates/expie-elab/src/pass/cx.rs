@@ -49,7 +49,7 @@ impl<'id, 'host, 'pass, H: Host, D: EffectDialect, E> PassCx<'id, 'host, 'pass, 
             target_node: None,
             effects,
             slotting: false,
-            place: Place::ROOT,
+            place: Place::MAIN_ROOT,
         }
     }
 

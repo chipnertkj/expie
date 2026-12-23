@@ -4,8 +4,8 @@ use std::hash::{DefaultHasher, Hash, Hasher as _};
 
 /// Identity of a node, which stays the same between passes.
 ///
-/// It is a hash of the path that leads from the root to the [`Place`] of the
-/// node.
+/// It is a hash of the path that leads from the main root to the [`Place`] of
+/// the node.
 #[derive(Clone, Copy, derive_more::Debug, PartialEq, Eq, Hash)]
 #[debug("stable:{_0:016x}")]
 pub struct StableId(u64);
@@ -51,8 +51,11 @@ pub struct Place {
 }
 
 impl Place {
-    /// The place of root nodes.
-    pub const ROOT: Self = Self::new(StableId(0));
+    /// The place of the main root.
+    ///
+    /// When a pass registers several roots, they are siblings within this
+    /// place.
+    pub const MAIN_ROOT: Self = Self::new(StableId(0));
 
     /// Create the place at the end of `path`.
     const fn new(path: StableId) -> Self {
@@ -62,8 +65,8 @@ impl Place {
     /// Get the place identified by `key` in the whole hierarchy.
     #[must_use = "constructor"]
     pub fn global(key: impl Hash) -> Self {
-        // The number separates global keys from keys used at the root.
-        Self::new(Self::ROOT.path.number(usize::MAX).key(key))
+        // The number separates global keys from keys used by roots.
+        Self::new(Self::MAIN_ROOT.path.number(usize::MAX).key(key))
     }
 
     /// Get the identity of nodes registered at this place.
