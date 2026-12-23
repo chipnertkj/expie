@@ -44,22 +44,18 @@ impl<Ev: 'static, E: 'static> Handler<Ev, E> {
     pub fn call(&self, event: &Ev) -> E {
         (self.call)(event)
     }
-}
 
-impl<Ev: Event, E: 'static> Handler<Ev, E> {
-    /// Find the handler attached to `area` among the effects of a pass.
+    /// Find the handler of the first of the `areas` that has one.
     ///
-    /// If the area has several handlers of the same event, the last one is
-    /// returned. Use [`Areas::send`] to also try the areas around it.
-    pub fn find<'a, B>(bindings: &'a [B], area: StableId) -> Option<&'a Self>
-    where
-        &'a Ev::Binding<E>: TryFrom<&'a B>,
-    {
-        let mut handlers = bindings.iter().rev().filter_map(|binding| {
-            let binding: &Ev::Binding<E> = binding.try_into().ok()?;
-            Ev::handler(binding)
-        });
-        handlers.find(|handler| handler.area == area)
+    /// If the area has several of the `handlers`, the last one is returned.
+    pub fn find<'a>(
+        areas: impl IntoIterator<Item = StableId>,
+        handlers: &(impl DoubleEndedIterator<Item = &'a Self> + Clone),
+    ) -> Option<&'a Self> {
+        areas.into_iter().find_map(|area| {
+            let mut latest = handlers.clone().rev();
+            latest.find(|handler| handler.area == area)
+        })
     }
 }
 
@@ -165,8 +161,11 @@ impl Areas {
         E: 'static,
         &'a Ev::Binding<E>: TryFrom<&'a B>,
     {
-        let mut areas = self.outwards(area);
-        let handler = areas.find_map(|area| Handler::find(bindings, area))?;
+        let handlers = bindings.iter().filter_map(|binding| {
+            let binding: &Ev::Binding<E> = binding.try_into().ok()?;
+            Ev::handler(binding)
+        });
+        let handler = Handler::find(self.outwards(area), &handlers)?;
         Some(handler.call(event))
     }
 }

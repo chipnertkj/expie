@@ -7,8 +7,8 @@ use crate::{MouseBinding, MouseButton, binding::ButtonEvent};
 
 /// Effects of a pass, some of which are a [`MouseBinding`].
 pub(crate) trait Bindings<'a, E: 'static>: Copy {
-    /// Iterate over all mouse bindings, starting with the last one.
-    fn latest(self) -> impl Iterator<Item = &'a MouseBinding<E>>;
+    /// Iterate over all mouse bindings.
+    fn mouse(self) -> impl DoubleEndedIterator<Item = &'a MouseBinding<E>> + Clone;
 }
 
 impl<'a, E, B> Bindings<'a, E> for &'a [B]
@@ -16,8 +16,8 @@ where
     E: 'static,
     &'a MouseBinding<E>: TryFrom<&'a B>,
 {
-    fn latest(self) -> impl Iterator<Item = &'a MouseBinding<E>> {
-        self.iter().rev().filter_map(|b| b.try_into().ok())
+    fn mouse(self) -> impl DoubleEndedIterator<Item = &'a MouseBinding<E>> + Clone {
+        self.iter().filter_map(|binding| binding.try_into().ok())
     }
 }
 
@@ -44,12 +44,12 @@ impl<'a, B> Shown<'a, B> {
         E: 'static,
         B: Bindings<'a, E>,
     {
-        areas.into_iter().find_map(|area| {
-            let handlers = self.bindings.latest().filter_map(Ev::button_handler);
-            let mut handlers = handlers.filter(|(pressed, _)| *pressed == button);
-            let (_, handler) = handlers.find(|(_, handler)| handler.area() == area)?;
-            Some(handler)
-        })
+        let handlers = self.bindings.mouse().filter_map(Ev::button_handler);
+        let handlers = handlers.filter_map(move |(handled, handler)| {
+            let is_handled = handled == button;
+            is_handled.then_some(handler)
+        });
+        Handler::find(areas, &handlers)
     }
 
     /// Find the handler of an event.
@@ -64,10 +64,7 @@ impl<'a, B> Shown<'a, B> {
         E: 'static,
         B: Bindings<'a, E>,
     {
-        areas.into_iter().find_map(|area| {
-            let mut handlers = self.bindings.latest().filter_map(Ev::handler);
-            handlers.find(|handler| handler.area() == area)
-        })
+        Handler::find(areas, &self.bindings.mouse().filter_map(Ev::handler))
     }
 
     /// Get the drag threshold of an area, if it has its own.
@@ -75,9 +72,14 @@ impl<'a, B> Shown<'a, B> {
     where
         B: Bindings<'a, E>,
     {
-        self.bindings.latest().find_map(|binding| match binding {
-            MouseBinding::DragThreshold { area: id, distance } if *id == area => Some(*distance),
-            _ => None,
-        })
+        self.bindings
+            .mouse()
+            .rev()
+            .find_map(|binding| match binding {
+                MouseBinding::DragThreshold { area: id, distance } if *id == area => {
+                    Some(*distance)
+                }
+                _ => None,
+            })
     }
 }
