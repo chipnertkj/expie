@@ -19,4 +19,7 @@ pub(crate) mod prelude {
     };
 }
 
-pub use self::{paint::Stroke, prelude::*};
+pub use self::{
+    paint::{Stroke, StrokeStyle},
+    prelude::*,
+};

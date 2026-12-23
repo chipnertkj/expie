@@ -11,10 +11,10 @@ use expie_layout::primitive::{Float, Layout, unit::SceneMetrics};
 use crate::{
     PaintStore, Shape, ShapeCx,
     error::{PaintError, PaintErrorKind},
-    kurbo::{self, Affine, Cap, Join, Rect},
+    kurbo::{self, Affine, Rect},
     peniko::{BlendMode, Brush, Fill},
     store::PaintOp,
-    term::{Clip, Paint, Stroke},
+    term::{Clip, Paint, Stroke, StrokeStyle},
 };
 
 /// Clip for layers that should show all of their contents, since vello requires
@@ -45,10 +45,8 @@ impl<'id, S: Shape<'id>> Draw<'id> for Paint<'id, S> {
             let (path, width) = self.shape.resolve_stroke(cx, width)?;
             if width > 0. {
                 let brush_transform = brush_transform(brush, cx);
-                // Keep box corners and line ends sharp.
-                let style = kurbo::Stroke::new(width)
-                    .with_join(Join::Miter)
-                    .with_caps(Cap::Butt);
+                let StrokeStyle { cap, join } = self.stroke_style;
+                let style = kurbo::Stroke::new(width).with_join(join).with_caps(cap);
                 scene.stroke(&style, Affine::IDENTITY, brush, brush_transform, &path);
             }
         }

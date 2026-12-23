@@ -5,7 +5,11 @@ use std::panic::Location;
 use expie_elab::{EffectDialect, Host, PassCx, Term};
 use expie_layout::primitive::Length;
 
-use crate::{PaintPass, Shape, peniko::Brush};
+use crate::{
+    PaintPass, Shape,
+    kurbo::{Cap, Join},
+    peniko::Brush,
+};
 
 /// Painted shape [`Term`].
 ///
@@ -23,6 +27,8 @@ pub struct Paint<'id, S> {
     pub fill: Option<Brush>,
     /// Stroke along the outline of the shape.
     pub stroke: Option<Stroke<'id>>,
+    /// Style of [`Self::stroke`].
+    pub stroke_style: StrokeStyle,
     /// Source location of this occurrence.
     pub location: &'static Location<'static>,
 }
@@ -36,6 +42,32 @@ pub struct Stroke<'id> {
     pub width: Length<'id>,
 }
 
+/// Style of a [`Stroke`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StrokeStyle {
+    /// Shape of line ends.
+    pub cap: Cap,
+    /// Shape of corners.
+    pub join: Join,
+}
+
+impl StrokeStyle {
+    /// Solid stroke with sharp corners and line ends.
+    #[must_use = "constructor"]
+    pub const fn new() -> Self {
+        Self {
+            cap: Cap::Butt,
+            join: Join::Miter,
+        }
+    }
+}
+
+impl Default for StrokeStyle {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl<'id, S> Paint<'id, S> {
     /// Create an empty paint, to be completed using [`Self::fill`] and
     /// [`Self::stroke`].
@@ -46,6 +78,7 @@ impl<'id, S> Paint<'id, S> {
             shape,
             fill: None,
             stroke: None,
+            stroke_style: StrokeStyle::new(),
             location: Location::caller(),
         }
     }
@@ -66,6 +99,24 @@ impl<'id, S> Paint<'id, S> {
             brush: brush.into(),
             width: width.into(),
         });
+        self
+    }
+
+    /// Set the shape of line ends in the stroke.
+    ///
+    /// Defaults to [`Cap::Butt`], which ends exactly where the line does.
+    #[must_use = "builder"]
+    pub const fn cap(mut self, cap: Cap) -> Self {
+        self.stroke_style.cap = cap;
+        self
+    }
+
+    /// Set the shape of corners in the stroke.
+    ///
+    /// Defaults to [`Join::Miter`], which keeps corners sharp.
+    #[must_use = "builder"]
+    pub const fn join(mut self, join: Join) -> Self {
+        self.stroke_style.join = join;
         self
     }
 }

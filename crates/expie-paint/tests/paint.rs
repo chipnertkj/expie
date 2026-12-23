@@ -141,3 +141,28 @@ fn line_connects_marked_terms() {
         draw_stroke(scene, 4., &Line::new((20., 10.), (120., 60.)));
     });
 }
+
+/// Caps and joins can be set before or after the stroke.
+#[test]
+fn stroke_uses_cap_and_join() {
+    let scene = render!(
+        frame(240, 120).child((
+            full()
+                .stroke(css::BLUE, 4)
+                .cap(Cap::Round)
+                .join(Join::Bevel),
+            Paint::new(full())
+                .join(Join::Bevel)
+                .cap(Cap::Round)
+                .stroke(css::BLUE, 4),
+        ))
+    )
+    .expect("scene");
+    assert_scene_eq(&scene, |scene| {
+        let style = Stroke::new(4.).with_caps(Cap::Round).with_join(Join::Bevel);
+        let rect = Rect::new(2., 2., 238., 118.);
+        for _ in 0..2 {
+            scene.stroke(&style, Affine::IDENTITY, css::BLUE, None, &rect);
+        }
+    });
+}
