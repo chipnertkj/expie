@@ -32,6 +32,15 @@ impl Outline {
             Self::Path(path) => path.contains(position),
         }
     }
+
+    /// Get the smallest box around the outline.
+    pub(crate) fn bounds(&self) -> Rect {
+        match self {
+            Self::Rect(rect) => *rect,
+            Self::Rounded(rounded) => rounded.rect(),
+            Self::Path(path) => path.bounding_box(),
+        }
+    }
 }
 
 /// Dyn-compatible part of a [`Shape`].

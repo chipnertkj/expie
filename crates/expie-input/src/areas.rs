@@ -1,7 +1,10 @@
 //! Finding areas by position.
 
 use expie_elab::StableId;
-use expie_paint::{Regions, kurbo::Point};
+use expie_paint::{
+    Regions,
+    kurbo::{Point, Rect},
+};
 
 /// Areas of a finished pass, used to find which one is under the mouse or a
 /// finger.
@@ -18,11 +21,27 @@ pub struct Areas {
 }
 
 impl Areas {
-    /// Get the top area at `position`.
+    /// Get the top area at `position`, in pixels.
     #[must_use = "getter"]
     pub fn at(&self, position: Point) -> Option<StableId> {
         let mut regions = self.regions.at(position);
         regions.find(|id| self.parents.iter().any(|(area, _)| area == id))
+    }
+
+    /// Get the smallest box around an area, in [scene units].
+    ///
+    /// [scene units]: Self::scale
+    #[must_use = "getter"]
+    pub fn rect(&self, area: StableId) -> Option<Rect> {
+        let bounds = self.regions.bounds(area)?;
+        Some(bounds.scale_from_origin(1. / self.scale()))
+    }
+
+    /// Get the number of pixels for each scene unit, which is the unit of
+    /// lengths without a suffix, such as in `frame(56, 28)`.
+    #[must_use = "getter"]
+    pub const fn scale(&self) -> f64 {
+        self.regions.scale()
     }
 
     /// Iterate over an area and all areas around it, starting with `area`.

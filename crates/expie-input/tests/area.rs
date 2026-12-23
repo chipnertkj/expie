@@ -8,7 +8,7 @@ use common::TestHost;
 use expie_elab::{EffectDialect, Host, NoEffects, PassCx, StableId, trait_prelude::*};
 use expie_input::{AreaPart, ReadState, term_prelude::*};
 use expie_layout::term_prelude::*;
-use expie_paint::term_prelude::*;
+use expie_paint::{kurbo::Rect, term_prelude::*};
 
 /// Lower a tree in a new pass, and get its areas.
 macro_rules! build {
@@ -37,6 +37,23 @@ impl<S> ReadState<S> for Kind {
     fn read(_store: &S, _area: StableId) -> Self {
         Self("test")
     }
+}
+
+#[test]
+fn finds_the_rectangle_of_an_area() {
+    let ids = RefCell::new(Vec::new());
+    let record = |Identity(id): Identity| ids.borrow_mut().push(id);
+    let areas = build!(
+        TestHost,
+        Array::horizontal().child((
+            frame(30, 20).child(area_with(record)),
+            frame(40, 20).child(area_with(record).shape(rounded(5))),
+        )),
+    );
+    let rects = ids.into_inner().into_iter().map(|id| areas.rect(id));
+    let expected = [(0., 0., 30., 20.), (30., 0., 70., 20.)];
+    let expected = expected.map(|(x0, y0, x1, y1)| Some(Rect::new(x0, y0, x1, y1)));
+    assert_eq!(rects.collect::<Vec<_>>(), expected);
 }
 
 #[test]

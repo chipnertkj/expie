@@ -1,12 +1,15 @@
 //! Areas of the scene that can be found by position.
 
 use expie_elab::{Hierarchy, StableId};
-use expie_layout::primitive::{Float, Layout, unit::SceneMetrics};
+use expie_layout::primitive::{
+    Float, Layout,
+    unit::{SceneMetrics, SceneScale},
+};
 
 use crate::{
     PaintStore, ShapeCx,
     error::PaintError,
-    kurbo::Point,
+    kurbo::{Point, Rect},
     outline::{Outline, ResolveOutline},
     store::PaintOp,
 };
@@ -21,12 +24,24 @@ use crate::{
 /// [`PaintPass::push_region`].
 ///
 /// [`PaintPass::push_region`]: crate::PaintPass::push_region
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Regions {
     /// All regions, starting with the bottom one.
-    regions: Vec<Region>,
+    stack: Vec<Region>,
     /// Clips that surround any of the regions.
     clips: Vec<ClipOutline>,
+    /// Number of pixels for each scene unit.
+    scale: f64,
+}
+
+impl Default for Regions {
+    fn default() -> Self {
+        Self {
+            stack: Vec::new(),
+            clips: Vec::new(),
+            scale: 1.,
+        }
+    }
 }
 
 /// One of the [`Regions`].
@@ -53,11 +68,27 @@ impl Regions {
     /// Get the identities of all regions visible at `position`, starting with
     /// the top one.
     pub fn at(&self, position: Point) -> impl Iterator<Item = StableId> + '_ {
-        let regions = self.regions.iter().rev();
+        let regions = self.stack.iter().rev();
         let hit = regions.filter(move |region| {
             region.outline.contains(position) && self.clip_contains(region.clip, position)
         });
         hit.map(|region| region.id)
+    }
+
+    /// Get the smallest box around a region, in pixels. Includes parts of the
+    /// region that are not visible.
+    #[must_use = "getter"]
+    pub fn bounds(&self, id: StableId) -> Option<Rect> {
+        let region = self.stack.iter().find(|region| region.id == id)?;
+        Some(region.outline.bounds())
+    }
+
+    /// Get the number of pixels for each [scene unit] of the pass.
+    ///
+    /// [scene unit]: expie_layout::primitive::unit::SceneUnit
+    #[must_use = "getter"]
+    pub const fn scale(&self) -> f64 {
+        self.scale
     }
 
     /// Check if `position` is inside of a clip and all clips around it.
@@ -87,8 +118,15 @@ impl<'id> PaintStore<'id> {
                 .and_then(|cx| shape.outline(&cx))
                 .map_err(|kind| PaintError { kind, location })
         };
-        let mut result = Regions::default();
-        let Regions { regions, clips } = &mut result;
+        let SceneMetrics {
+            scene_scale: SceneScale(scale),
+            ..
+        } = scene_metrics;
+        let mut result = Regions {
+            scale: scale.into(),
+            ..Regions::default()
+        };
+        let Regions { stack, clips, .. } = &mut result;
         // Innermost clip of each open layer.
         let mut layers = Vec::new();
         for op in &self.ops {
@@ -114,7 +152,7 @@ impl<'id> PaintStore<'id> {
                     location,
                 } => {
                     let outline = resolve(*node, shape.as_ref(), location)?;
-                    regions.push(Region {
+                    stack.push(Region {
                         id: *id,
                         outline,
                         clip,
