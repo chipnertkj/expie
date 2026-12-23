@@ -1,7 +1,8 @@
 //! Faders that are moved using the mouse.
 //!
-//! Drag a fader to move it, hold Shift to move it slower, and click it to reset
-//! it.
+//! Drag a fader to move it, or turn the wheel over it. Hold Shift to move it
+//! slower. Double click a fader to reset it, and press the secondary button to
+//! mute it.
 //!
 //! Shows how an app connects a [`Mouse`] to a window: [`MouseListener`]
 //! receives input from the system, and [`App`] uses it with the [`Frame`] that
@@ -10,7 +11,7 @@
 use std::sync::Arc;
 
 use expie_elab::{EffectDialect, Effects, Hierarchy, Host, Term, trait_prelude::*};
-use expie_input::{Areas, InputStore, term_prelude::*};
+use expie_input::{Areas, InputStore, Modifiers, term_prelude::*};
 use expie_layout::{
     LayoutStore,
     primitive::{
@@ -19,7 +20,9 @@ use expie_layout::{
     },
     term_prelude::*,
 };
-use expie_mouse::{Mouse, MouseBinding, MouseDialect, MouseListener, term_prelude::*};
+use expie_mouse::{
+    Mouse, MouseBinding, MouseDialect, MouseListener, MouseSettings, WheelDelta, term_prelude::*,
+};
 use expie_paint::{PaintStore, Scene, peniko::color::palette::css, term_prelude::*};
 use expie_solver::Tolerance;
 use expie_window::{
@@ -115,6 +118,9 @@ impl Host for FadersHost {
 /// Distance between the lowest and highest position of the handle.
 const TRAVEL: f32 = 240.;
 
+/// Distance that a fader moves for each step of the wheel.
+const STEP: f32 = 12.;
+
 /// Message of a [`fader`].
 #[derive(Debug, Clone, Copy)]
 enum FaderMsg {
@@ -122,30 +128,58 @@ enum FaderMsg {
     Move(f32),
     /// Go back to the initial value.
     Reset,
+    /// Mute or unmute.
+    ToggleMute,
 }
 
-/// Fader that shows a `value` from 0 to 1.
-fn fader<'id>(value: f32, scale: f32) -> impl Term<'id, FadersHost, MouseDialect, FaderMsg> {
+/// Value that can be changed using a fader.
+#[derive(Debug, Clone, Copy)]
+struct Channel {
+    /// Position of the fader, from 0 to 1.
+    value: f32,
+    /// Whether the fader has no effect.
+    muted: bool,
+}
+
+/// Get the change of a value from a movement down, in physical pixels.
+fn change(distance: f64, scale: f32, modifiers: Modifiers) -> f32 {
+    #[expect(clippy::cast_possible_truncation, reason = "values use f32")]
+    let change = -distance as f32 / (TRAVEL * scale);
+    let speed = if modifiers.shift { 0.1 } else { 1. };
+    speed * change
+}
+
+/// Fader that shows a channel.
+fn fader<'id>(channel: Channel, scale: f32) -> impl Term<'id, FadersHost, MouseDialect, FaderMsg> {
+    let Channel { value, muted } = channel;
     let contents = move |mouse: MouseState| {
+        let track = if muted {
+            css::DARK_RED
+        } else {
+            css::DARK_SLATE_GRAY
+        };
         let color = match mouse {
-            MouseState { dragged: true, .. } => css::GOLD,
+            MouseState { pressed: true, .. } => css::GOLD,
             MouseState { hovered: true, .. } => css::WHITE,
             _ => css::LIGHT_GRAY,
         };
         let handle = frame(56, 28).child(rounded(6).fill(color));
         (
-            rounded(8).fill(css::DARK_SLATE_GRAY),
+            rounded(8).fill(track),
             Array::vertical().child((frame(56, (1. - value) * TRAVEL), handle)),
         )
     };
     let area = area_with(contents)
         .with(MouseDragThreshold(f64::from(2. * scale)))
-        .on_mouse_click(FaderMsg::Reset)
-        .on_mouse_drag(move |drag| {
-            #[expect(clippy::cast_possible_truncation, reason = "values use f32")]
-            let delta = -drag.delta.y as f32 / (TRAVEL * scale);
-            let speed = if drag.modifiers.shift { 0.1 } else { 1. };
-            FaderMsg::Move(speed * delta)
+        .on_mouse_double_click(FaderMsg::Reset)
+        .on_mouse_press_with(MouseButton::Secondary, |_| FaderMsg::ToggleMute)
+        .on_mouse_drag(move |drag| FaderMsg::Move(change(drag.delta.y, scale, drag.modifiers)))
+        .on_mouse_wheel(move |wheel| {
+            let distance = match wheel.delta {
+                WheelDelta::Steps(steps) => steps.y * f64::from(STEP * scale),
+                WheelDelta::Pixels(pixels) => pixels.y,
+            };
+            FaderMsg::Move(change(distance, scale, wheel.modifiers))
         });
     frame(56, TRAVEL + 28.).child(area)
 }
@@ -171,8 +205,8 @@ struct Frame {
 
 /// State of the app, shown by its window.
 struct State {
-    /// Values of the faders, from 0 to 1.
-    values: [f32; 4],
+    /// Channels shown as faders.
+    channels: [Channel; 4],
     /// The mouse of the window.
     mouse: Mouse,
 }
@@ -180,11 +214,12 @@ struct State {
 impl State {
     /// Change the state in response to a message.
     fn update(&mut self, Msg { index, msg }: Msg) {
-        let value = &mut self.values[index];
-        *value = match msg {
-            FaderMsg::Move(delta) => (*value + delta).clamp(0., 1.),
-            FaderMsg::Reset => 0.5,
-        };
+        let Channel { value, muted } = &mut self.channels[index];
+        match msg {
+            FaderMsg::Move(delta) => *value = (*value + delta).clamp(0., 1.),
+            FaderMsg::Reset => *value = 0.5,
+            FaderMsg::ToggleMute => *muted = !*muted,
+        }
     }
 
     /// Build the contents of a window.
@@ -202,8 +237,8 @@ impl State {
         let [width, height] = [size.width, size.height].map(|v| i32::try_from(v).expect("size"));
         host.scope(|mut pass, mut effects: Effects<MouseDialect, Msg>| {
             let mut index = 0;
-            let faders = self.values.map(|value| {
-                let fader = fader(value, scale).map_effect(move |msg| Msg { index, msg });
+            let faders = self.channels.map(|channel| {
+                let fader = fader(channel, scale).map_effect(move |msg| Msg { index, msg });
                 index += 1;
                 fader
             });
@@ -323,8 +358,11 @@ fn main() {
         renderer: Renderer::new().expect("renderer"),
         window: None,
         state: State {
-            values: [0.25, 0.5, 0.75, 1.],
-            mouse: Mouse::default(),
+            channels: [0.25, 0.5, 0.75, 1.].map(|value| Channel {
+                value,
+                muted: false,
+            }),
+            mouse: Mouse::new(MouseSettings::from_system()),
         },
     };
     let event_loop = EventLoop::new().expect("event loop");
