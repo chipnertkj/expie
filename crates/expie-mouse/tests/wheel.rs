@@ -1,4 +1,4 @@
-//! Verify which area the wheel belongs to.
+//! Verify which area an event of the mouse wheel belongs to.
 
 mod common;
 
@@ -15,9 +15,9 @@ use expie_mouse::{
 /// Message of the test tree.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Msg {
-    /// The wheel was turned over the knob.
+    /// The mouse wheel was turned over the knob.
     Turn(WheelDelta),
-    /// The wheel was turned over the panel.
+    /// The mouse wheel was turned over the panel.
     Scroll(WheelDelta),
 }
 

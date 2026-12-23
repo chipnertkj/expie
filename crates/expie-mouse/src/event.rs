@@ -137,7 +137,7 @@ pub struct MouseDrag {
     pub modifiers: Modifiers,
 }
 
-/// The wheel was turned, or two fingers were moved on a touchpad.
+/// The mouse wheel was turned, or two fingers were moved on a touchpad.
 ///
 /// Sent to the innermost of the areas under the mouse that handles it.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -153,13 +153,13 @@ pub struct MouseWheel {
 /// Distance of a [`MouseWheel`] event.
 ///
 /// Uses the direction in which the view moves over its contents: right and down
-/// are positive. Turning the wheel away from the user moves the view up.
+/// are positive. Turning the mouse wheel away from the user moves the view up.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum WheelDelta {
-    /// Number of steps that the wheel was turned by.
+    /// Number of steps that the mouse wheel was turned by.
     ///
-    /// Precise wheels report fractions of a step. Windows also uses them for
-    /// touchpads.
+    /// Precise mouse wheels report fractions of a step. Windows also reports
+    /// fractions for touchpads.
     Steps(Vec2),
     /// Distance in physical pixels, reported by touchpads.
     Pixels(Vec2),

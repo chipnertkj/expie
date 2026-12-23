@@ -36,7 +36,7 @@ pub enum MouseInputKind {
     Press(MouseButton, Point),
     /// A button was released at a position.
     Release(MouseButton, Point),
-    /// The wheel was turned at a position.
+    /// The mouse wheel was turned at a position.
     Wheel(WheelDelta, Point),
     /// The system took the mouse away while a button was held, for example to
     /// show a dialog. No button is held anymore.

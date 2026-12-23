@@ -328,7 +328,7 @@ impl Mouse {
         effects
     }
 
-    /// Turn the wheel.
+    /// Turn the mouse wheel.
     ///
     /// Returns the effect of the [`MouseWheel`] event, given the effects of the
     /// pass that is currently shown.

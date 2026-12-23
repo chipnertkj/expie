@@ -139,11 +139,11 @@ struct Focus {
     position: Point,
     /// Buttons that were pressed on the surface and are still held.
     pressed: Vec<MouseButton>,
-    /// Movement of the wheel, which is spread over several events.
+    /// Movement of the mouse wheel, which is spread over several events.
     wheel: Wheel,
 }
 
-/// Movement of the wheel, before the end of the current frame.
+/// Movement of the mouse wheel, before the end of the current frame.
 #[derive(Default)]
 struct Wheel {
     /// Number of steps, unless the device has no steps.
@@ -172,7 +172,7 @@ const fn along(axis: WEnum<Axis>, length: f64) -> Vec2 {
 /// into frames.
 const MIN_SEAT_VERSION: u32 = 5;
 
-/// The first version of a seat that reports fractions of a wheel step.
+/// The first version of a seat that reports fractions of a mouse wheel step.
 const SEAT_VERSION: u32 = 8;
 
 /// Get a button from its code, or [`None`] if it does not belong to a mouse.

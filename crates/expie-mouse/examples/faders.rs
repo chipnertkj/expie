@@ -1,8 +1,7 @@
 //! Faders that are moved using the mouse.
 //!
-//! Drag a fader to move it, or turn the wheel over it. Hold Shift to move it
-//! slower. Double click a fader to reset it, and press the secondary button to
-//! mute it.
+//! Drag a fader to move it, or scroll over it. Hold Shift to move it slower.
+//! Double click a fader to reset it, and right click it to mute it.
 //!
 //! Shows how an app connects a [`Mouse`] to a window: [`MouseListener`]
 //! receives input from the system, and [`App`] uses it with the [`Frame`] that
@@ -118,7 +117,7 @@ impl Host for FadersHost {
 /// Distance between the lowest and highest position of the handle.
 const TRAVEL: f32 = 240.;
 
-/// Distance that a fader moves for each step of the wheel.
+/// Distance that a fader moves for each step of the mouse wheel.
 const STEP: f32 = 12.;
 
 /// Message of a [`fader`].

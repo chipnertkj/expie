@@ -11,7 +11,7 @@ pub enum MouseButton {
     Main,
     /// Opens menus. Usually the right button.
     Secondary,
-    /// Usually the wheel, when pressed.
+    /// Usually the mouse wheel, when pressed.
     Middle,
     /// Goes to the previous page. Usually the thumb button closer to the user.
     Back,
