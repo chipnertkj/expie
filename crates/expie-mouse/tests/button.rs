@@ -52,10 +52,10 @@ fn clicks_are_handled_by_the_nearest_area_that_uses_the_button() {
         mouse.press(button);
         mouse.release(button, &areas, &bindings)
     };
-    assert_eq!(click(MouseButton::Main), Some(Msg::Select));
-    assert_eq!(click(MouseButton::Secondary), Some(Msg::Menu(10.)));
-    assert_eq!(click(MouseButton::Other(6)), Some(Msg::Split));
-    assert_eq!(click(MouseButton::Other(7)), None);
+    assert_eq!(click(MouseButton::Main), [Msg::Select]);
+    assert_eq!(click(MouseButton::Secondary), [Msg::Menu(10.)]);
+    assert_eq!(click(MouseButton::Other(6)), [Msg::Split]);
+    assert_eq!(click(MouseButton::Other(7)), []);
 }
 
 #[test]
@@ -68,7 +68,8 @@ fn buttons_can_be_clicked_while_another_one_is_held() {
     mouse.press(MouseButton::Secondary);
     let first = mouse.release(MouseButton::Main, &areas, &bindings);
     let second = mouse.release(MouseButton::Secondary, &areas, &bindings);
-    assert_eq!([first, second], [Some(Msg::Select), Some(Msg::Menu(10.))]);
+    assert_eq!(first, [Msg::Select]);
+    assert_eq!(second, [Msg::Menu(10.)]);
 }
 
 #[test]
@@ -85,8 +86,8 @@ fn other_buttons_do_nothing_during_a_drag() {
     mouse.move_to(&areas, Some((25., 10.).into()));
     assert_eq!(mouse.drag(&bindings), Some(Msg::Pan(5.)));
     for button in [MouseButton::Secondary, MouseButton::Main] {
-        assert_eq!(mouse.release(button, &areas, &bindings), None);
+        assert_eq!(mouse.release(button, &areas, &bindings), []);
     }
     let last = mouse.release(MouseButton::Middle, &areas, &bindings);
-    assert_eq!(last, Some(Msg::Pan(0.)));
+    assert_eq!(last, [Msg::Pan(0.)]);
 }

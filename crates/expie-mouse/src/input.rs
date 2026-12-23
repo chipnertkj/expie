@@ -38,11 +38,11 @@ pub enum MouseInputKind {
 }
 
 /// What an app should do after [`Mouse::handle`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 #[must_use]
 pub struct MouseResponse<E> {
-    /// Effect to apply to the state of the app.
-    pub effect: Option<E>,
+    /// Effects to apply to the state of the app, in this order.
+    pub effects: Vec<E>,
     /// Whether a new pass is needed, either to show a different state of areas
     /// or to continue a drag.
     pub redraw: bool,
@@ -66,16 +66,16 @@ impl Mouse {
     {
         let MouseInput { kind, modifiers } = input;
         self.modifiers = modifiers;
-        let (effect, redraw) = match kind {
+        let (effects, redraw) = match kind {
             MouseInputKind::Move(position) => {
                 let changed = self.move_to(areas, Some(position));
-                (None, changed || self.has_press())
+                (Vec::new(), changed || self.has_press())
             }
-            MouseInputKind::Leave => (None, self.move_to(areas, None)),
+            MouseInputKind::Leave => (Vec::new(), self.move_to(areas, None)),
             MouseInputKind::Press(button, position) => {
                 self.move_to(areas, Some(position));
                 self.press(button);
-                (None, true)
+                (Vec::new(), true)
             }
             MouseInputKind::Release(button, position) => {
                 self.move_to(areas, Some(position));
@@ -83,6 +83,6 @@ impl Mouse {
             }
             MouseInputKind::Cancel => (self.cancel(bindings), true),
         };
-        MouseResponse { effect, redraw }
+        MouseResponse { effects, redraw }
     }
 }

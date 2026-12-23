@@ -308,7 +308,7 @@ impl ApplicationHandler for App {
         let scale = window.surface.window().scale_factor();
         for input in window.listener.inputs(scale) {
             let response = state.mouse.handle(input, &shown.areas, &shown.bindings);
-            if let Some(msg) = response.effect {
+            for msg in response.effects {
                 state.update(msg);
             }
             if response.redraw {

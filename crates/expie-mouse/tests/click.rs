@@ -64,10 +64,10 @@ fn drag(from: f64, to: f64) -> (Vec<Name>, Option<Name>) {
     host.mouse.press(MouseButton::Main);
     host.mouse.move_to(&areas, Some((to, 10.).into()));
     let (areas, bindings, pressed) = build(&host);
-    let clicked = host.mouse.release(MouseButton::Main, &areas, &bindings);
+    let mut clicked = host.mouse.release(MouseButton::Main, &areas, &bindings);
     let (.., released) = build(&host);
     assert_eq!(released, []);
-    (pressed, clicked)
+    (pressed, clicked.pop())
 }
 
 #[test]
@@ -86,11 +86,12 @@ fn input_redraws_only_when_needed() {
     use MouseInputKind::{Cancel, Leave, Move, Press, Release};
     let mut host = TestHost::default();
     let (areas, bindings, _) = build(&host);
-    let mut check = |kind, effect, redraw| {
+    let mut check = |kind, effect: Option<Name>, redraw| {
+        let effects = Vec::from_iter(effect);
         let modifiers = Modifiers::default();
         let input = MouseInput { kind, modifiers };
         let response = host.mouse.handle(input, &areas, &bindings);
-        assert_eq!(response, MouseResponse { effect, redraw }, "{kind:?}");
+        assert_eq!(response, MouseResponse { effects, redraw }, "{kind:?}");
     };
     let at = |x| (x, 10.).into();
     let main = MouseButton::Main;

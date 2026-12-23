@@ -176,25 +176,37 @@ impl Mouse {
         button: MouseButton,
         areas: &Areas,
         bindings: &'a [B],
-    ) -> Option<E>
+    ) -> Vec<E>
     where
         E: 'static,
         &'a MouseBinding<E>: TryFrom<&'a B>,
     {
         let mut presses = self.presses.iter();
-        let index = presses.position(|press| press.button == button)?;
+        let Some(index) = presses.position(|press| press.button == button) else {
+            return Vec::new();
+        };
         let mut press = self.presses.remove(index);
         let effect = press.drag(bindings, self.settings, self.modifiers, true);
         if press.dragged.is_some() {
             self.presses.clear();
-            return effect;
+            return Vec::from_iter(effect);
         }
+        Vec::from_iter(self.click(&press, areas, bindings))
+    }
+
+    /// Get the effect of a [`MouseClick`], if the mouse is still over one of
+    /// the areas of a `press` that has ended.
+    fn click<'a, E, B>(&self, press: &Press, areas: &Areas, bindings: &'a [B]) -> Option<E>
+    where
+        E: 'static,
+        &'a MouseBinding<E>: TryFrom<&'a B>,
+    {
         let position = self.position?;
         let mut hovered = self.hovered.iter();
         let area = hovered.find(|area| press.areas.contains(area))?;
         let mut areas = areas.outwards(*area);
         let handler: &Handler<MouseClick, E> =
-            areas.find_map(|area| find_handler(bindings, area, button))?;
+            areas.find_map(|area| find_handler(bindings, area, press.button))?;
         Some(handler.call(&MouseClick {
             position,
             modifiers: self.modifiers,
@@ -209,14 +221,17 @@ impl Mouse {
     ///
     /// This changes the state of pressed areas, so a new pass is needed to show
     /// it.
-    pub fn cancel<'a, E, B>(&mut self, bindings: &'a [B]) -> Option<E>
+    pub fn cancel<'a, E, B>(&mut self, bindings: &'a [B]) -> Vec<E>
     where
         E: 'static,
         &'a MouseBinding<E>: TryFrom<&'a B>,
     {
-        let mut presses = self.presses.drain(..);
-        let mut press = presses.find(|press| press.dragged.is_some())?;
-        press.drag(bindings, self.settings, self.modifiers, true)
+        let dragged = self.presses.drain(..);
+        let mut dragged = dragged.filter(|press| press.dragged.is_some());
+        let last = dragged
+            .next()
+            .and_then(|mut press| press.drag(bindings, self.settings, self.modifiers, true));
+        Vec::from_iter(last)
     }
 
     /// Check if any button is held after being pressed in the window.
