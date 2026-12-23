@@ -8,7 +8,7 @@ use std::{
     rc::Rc,
 };
 
-use parley::{FontFamily, FontStyle, FontWeight, Layout};
+use parley::{Alignment, AlignmentOptions, FontFamily, FontStyle, FontWeight, Layout};
 
 /// Shaped text arranged into lines.
 // PERF: Brushes are left out, so that changing a color reuses the cached text.
@@ -22,7 +22,7 @@ const MAX_AGE: u32 = 8;
 /// Difference in width that is explained by rounding.
 const WIDTH_TOLERANCE: f32 = 0.01;
 
-/// Text and font properties that determine the shape of a text.
+/// Properties that determine the shape of a text.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct TextKey {
     /// The text itself.
@@ -35,6 +35,8 @@ pub(crate) struct TextKey {
     pub(crate) weight: FontWeight,
     /// Slant of the font.
     pub(crate) style: FontStyle,
+    /// Horizontal position of the lines.
+    pub(crate) alignment: Alignment,
 }
 
 impl Eq for TextKey {}
@@ -69,6 +71,8 @@ impl Age {
 pub(crate) struct ShapedText {
     /// Lines split only at explicit line breaks.
     unwrapped: Rc<Lines>,
+    /// Whether lines that fit stay in place when there is more space.
+    left_aligned: bool,
     /// Lines wrapped to recently used widths.
     wrapped: RefCell<Vec<WrappedText>>,
     /// Age of the text.
@@ -89,9 +93,16 @@ struct WrappedText {
 impl ShapedText {
     /// Arrange shaped text into lines.
     #[must_use = "constructor"]
-    fn new(mut shaped: Lines) -> Self {
+    fn new(mut shaped: Lines, alignment: Alignment) -> Self {
+        shaped.set_alignment(alignment, AlignmentOptions::default());
         shaped.break_all_lines(None);
         Self {
+            left_aligned: matches!(
+                (alignment, shaped.is_rtl()),
+                (Alignment::Left, _)
+                    | (Alignment::Start | Alignment::Justify, false)
+                    | (Alignment::End, true)
+            ),
             unwrapped: Rc::new(shaped),
             wrapped: RefCell::default(),
             age: Age::default(),
@@ -108,7 +119,8 @@ impl ShapedText {
     #[must_use = "getter"]
     pub(crate) fn wrapped(&self, max_width: f32) -> Rc<Lines> {
         let max_width = max_width.max(0.) + WIDTH_TOLERANCE;
-        if self.unwrapped.width() <= max_width {
+        // PERF: Most labels fit, so they don't need a copy for each width.
+        if self.left_aligned && self.unwrapped.width() <= max_width {
             return Rc::clone(&self.unwrapped);
         }
         let mut wrapped = self.wrapped.borrow_mut();
@@ -160,7 +172,7 @@ impl TextCache {
         }
         let mut lines = self.unused.pop().unwrap_or_default();
         shape(&key, &mut lines);
-        let text = Rc::new(ShapedText::new(lines));
+        let text = Rc::new(ShapedText::new(lines, key.alignment));
         self.texts.insert(key, Rc::clone(&text));
         text
     }
@@ -195,7 +207,7 @@ impl TextCache {
 mod tests {
     use std::rc::Rc;
 
-    use parley::{FontFamily, FontStyle, FontWeight, GenericFamily};
+    use parley::{Alignment, FontFamily, FontStyle, FontWeight, GenericFamily};
 
     use super::{MAX_AGE, TextKey};
     use crate::{TextEngine, TextStore};
@@ -208,6 +220,7 @@ mod tests {
             font_size: 16.,
             weight: FontWeight::NORMAL,
             style: FontStyle::Normal,
+            alignment: Alignment::Start,
         }
     }
 
@@ -270,6 +283,34 @@ mod tests {
         assert!(half.len() > 1 && half.width() <= width / 2. + 0.01);
         assert!(Rc::ptr_eq(&text.wrapped(width / 2.), &half));
         assert!(!Rc::ptr_eq(&text.wrapped(width / 3.), &half));
+    }
+
+    /// Start of the first line, when wrapped to a width.
+    fn start(content: &'static str, alignment: Alignment, max_width: f32) -> f32 {
+        let key = TextKey {
+            alignment,
+            ..key(content)
+        };
+        let text = TextStore::new(&TextEngine::new()).shape(key);
+        let lines = text.wrapped(max_width);
+        lines.get(0).expect("line").metrics().offset
+    }
+
+    /// Text that fits into a single line is aligned to the available space.
+    #[test]
+    fn short_text_is_aligned() {
+        let start = |content, alignment| start(content, alignment, 1000.);
+        assert_eq!(start("hello", Alignment::Start), 0.);
+        assert_eq!(start("hello", Alignment::Justify), 0.);
+        let end = start("hello", Alignment::End);
+        assert!(end > 900.);
+        let center = start("hello", Alignment::Center);
+        assert!((center - end / 2.).abs() < 0.01);
+        // Right-to-left text starts on the right.
+        assert!(start("שלום", Alignment::Start) > 900.);
+        assert!(start("שלום", Alignment::Justify) > 900.);
+        assert_eq!(start("שלום", Alignment::End), 0.);
+        assert_eq!(start("שלום", Alignment::Left), 0.);
     }
 
     #[test]

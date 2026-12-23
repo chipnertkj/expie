@@ -5,7 +5,9 @@ pub mod term;
 mod cache;
 mod engine;
 
-pub use parley::{FontContext, FontFamily, FontStyle, FontWeight, GenericFamily, fontique};
+pub use parley::{
+    Alignment, FontContext, FontFamily, FontStyle, FontWeight, GenericFamily, fontique,
+};
 
 pub use self::engine::{TextEngine, TextStore};
 

@@ -17,7 +17,7 @@ use expie_paint::{
     peniko::{Brush, color::palette::css},
 };
 use expie_solver::Seed;
-use parley::{FontFamily, FontStyle, FontWeight, GenericFamily, PositionedLayoutItem};
+use parley::{Alignment, FontFamily, FontStyle, FontWeight, GenericFamily, PositionedLayoutItem};
 
 use crate::{
     TextStore,
@@ -35,6 +35,8 @@ pub struct Text<'id> {
     pub brush: Brush,
     /// Whether to wrap lines to the width of the parent.
     pub wrap: bool,
+    /// Horizontal position of the lines.
+    pub alignment: Alignment,
     /// Identity marker for this occurrence.
     pub marker: Option<Marker<'id>>,
     /// Source location of this occurrence.
@@ -73,8 +75,8 @@ impl Default for Font {
 /// Lines are split at line breaks in `content`. Use [`Text::wrap`] to fit them
 /// into the parent term as well.
 ///
-/// The default style is black, 16
-/// scene units tall, and uses the font of the system's user interface.
+/// The default style is black, 16 scene units tall, and uses the font of the
+/// system's user interface.
 #[must_use = "constructor"]
 #[track_caller]
 pub fn text<'id>(content: impl Into<Cow<'static, str>>) -> Text<'id> {
@@ -83,6 +85,7 @@ pub fn text<'id>(content: impl Into<Cow<'static, str>>) -> Text<'id> {
         font: Font::default(),
         brush: css::BLACK.into(),
         wrap: false,
+        alignment: Alignment::Start,
         marker: None,
         location: Location::caller(),
     }
@@ -146,6 +149,16 @@ impl<'id> Text<'id> {
         self
     }
 
+    /// Set the horizontal position of the lines.
+    ///
+    /// Lines are aligned to the width of the parent term when using
+    /// [`Self::wrap`], and to the longest line otherwise.
+    #[must_use = "builder"]
+    pub const fn align(mut self, alignment: Alignment) -> Self {
+        self.alignment = alignment;
+        self
+    }
+
     /// Attach a [`Marker`] for this occurrence.
     #[must_use = "builder"]
     pub const fn mark(mut self, marker: Marker<'id>) -> Self {
@@ -169,6 +182,7 @@ where
             font,
             brush,
             wrap,
+            alignment,
             marker,
             location,
         } = self;
@@ -184,6 +198,7 @@ where
                 family: font.family,
                 weight: font.weight,
                 style: font.style,
+                alignment,
             };
             let store: &TextStore = cx.store().as_ref();
             let text = store.shape(key);

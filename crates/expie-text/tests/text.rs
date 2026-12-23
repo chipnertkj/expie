@@ -13,7 +13,7 @@ use expie_layout::{
     term_prelude::*,
 };
 use expie_paint::{peniko::color::palette::css, term_prelude::*};
-use expie_text::{GenericFamily, term::Text, term_prelude::*};
+use expie_text::{Alignment, GenericFamily, term::Text, term_prelude::*};
 
 /// Get the width and height of a text.
 fn measure(text: Text<'_>) -> [f64; 2] {
@@ -28,6 +28,7 @@ fn measure_with(scene_metrics: SceneMetrics, text: Text<'_>) -> [f64; 2] {
         brush,
         location,
         wrap,
+        alignment,
         marker: _,
     } = text;
     let host = TestHost {
@@ -40,6 +41,7 @@ fn measure_with(scene_metrics: SceneMetrics, text: Text<'_>) -> [f64; 2] {
         brush,
         location,
         wrap,
+        alignment,
         marker: None,
     });
     let root = output.expect("layout").areas[0];
@@ -137,6 +139,33 @@ fn wraps_to_width_of_parent() {
     let lines = output.scene.encoding().resources.glyph_runs.len();
     let lines = u32::try_from(lines).expect("few lines");
     assert_eq!(area.height(), line_height * f64::from(lines));
+}
+
+/// Get the horizontal position of the first glyph in a short and a long line.
+fn line_starts(alignment: Alignment, wrap: bool) -> Vec<f32> {
+    let output = render!(TestHost::default(), |_pass| {
+        let lines = text("i\nlonger").align(alignment);
+        frame(200, 500).child(if wrap { lines.wrap() } else { lines })
+    });
+    let scene = output.expect("layout").scene;
+    let resources = &scene.encoding().resources;
+    let runs = resources.glyph_runs.iter();
+    runs.map(|run| resources.glyphs[run.glyphs.start].x)
+        .collect()
+}
+
+/// Lines are aligned to the parent when wrapped, and to each other otherwise.
+#[test]
+fn aligns_lines() {
+    let unwrapped = line_starts(Alignment::End, false);
+    let wrapped = line_starts(Alignment::End, true);
+    let centered = line_starts(Alignment::Center, true);
+    assert_eq!(unwrapped.len(), 2);
+    assert!(unwrapped[0] > 0.);
+    assert_eq!(unwrapped[1], 0.);
+    assert!(wrapped[1] > 100.);
+    assert!((wrapped[0] - wrapped[1] - unwrapped[0]).abs() < 0.1);
+    assert!((centered[0] - wrapped[0] / 2.).abs() < 0.1);
 }
 
 /// Paragraphs in a column push each other down.

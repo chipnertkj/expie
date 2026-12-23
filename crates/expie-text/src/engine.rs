@@ -79,6 +79,7 @@ impl TextEngine {
                 font_size,
                 weight,
                 style,
+                alignment: _,
             } = key;
             let mut builder = scratch.ranged_builder(fonts, content, SCALE, QUANTIZE);
             builder.push_default(StyleProperty::FontFamily(family.clone()));
