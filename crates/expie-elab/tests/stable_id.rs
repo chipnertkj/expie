@@ -2,7 +2,7 @@
 
 use expie_elab::{
     EffectDialect, Effects, Hierarchy, Host, NoEffects, PassCx, StableId, Term, TermIter,
-    trait_prelude::*,
+    term_prelude::*, trait_prelude::*,
 };
 
 /// Host that outputs the names and identities of [`Probe`]s.
@@ -114,4 +114,35 @@ fn all_collections_give_items_identities() {
     let iter = Ids::of(TermIter(["a", "b"].map(Probe)));
     assert_eq!(vec.0, array.0);
     assert_eq!(vec.0, iter.0);
+}
+
+/// Create a keyed pair for each name, using the name as the key.
+fn keyed_pairs(names: &[&'static str]) -> impl for<'id> Term<'id, ProbeHost, !, !> {
+    each(
+        names.to_vec(),
+        |name| *name,
+        |name| Wrapper((Probe(name), ())),
+    )
+}
+
+#[test]
+fn keyed_items_keep_identities_when_moved() {
+    let before = Ids::of((Probe("other"), keyed_pairs(&["a", "b", "c"])));
+    let after = Ids::of((Probe("other"), keyed_pairs(&["c", "new", "a"])));
+    assert_eq!(before.get("a"), after.get("a"));
+    assert_eq!(before.get("c"), after.get("c"));
+}
+
+#[test]
+fn keys_are_separate_in_each_collection() {
+    let both = Ids::of((keyed_pairs(&["a", "b"]), keyed_pairs(&["a", "b"])));
+    assert_eq!(both.0.len(), 4);
+}
+
+#[test]
+fn repeated_keys_have_different_identities() {
+    let ids = Ids::of(keyed_pairs(&["a", "a", "b", "a"]));
+    let once = Ids::of(keyed_pairs(&["b", "a"]));
+    assert_eq!(ids.get("a"), once.get("a"));
+    assert_eq!(ids.get("b"), once.get("b"));
 }

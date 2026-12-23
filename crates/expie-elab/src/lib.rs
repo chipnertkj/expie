@@ -3,6 +3,7 @@
 mod effect;
 mod host;
 mod identity;
+mod keyed;
 mod pass;
 mod term;
 
@@ -10,6 +11,7 @@ pub use self::{
     effect::{EffectDialect, Effects, MapEffect, NoEffects, TermEffectMapping},
     host::Host,
     identity::{ErasedNodeId, Hierarchy, Marker, MarkerRef, NodeId, Place, StableId},
+    keyed::{Keyed, each, keyed},
     pass::{HostScope, Pass, PassCx},
     term::{DynTerm, ErasedTerm, PureDynTerm, PureTerm, Term, TermErasure, TermIter},
 };
@@ -32,6 +34,11 @@ pub mod trait_prelude {
         ErasedTerm as _, HostScope as _, PureTerm as _, Term as _, TermEffectMapping as _,
         TermErasure as _,
     };
+}
+
+/// Prelude that brings functions for building terms into scope.
+pub mod term_prelude {
+    pub use crate::{each, keyed};
 }
 
 /// Call `$m!(A, B, ...)` for each non-empty prefix of the identifier list.

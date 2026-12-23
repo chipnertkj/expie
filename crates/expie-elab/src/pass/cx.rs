@@ -154,6 +154,22 @@ impl<'id, 'host, 'pass, H: Host, D: EffectDialect, E> PassCx<'id, 'host, 'pass, 
         out
     }
 
+    /// Register nodes at `place` for the duration of `f`.
+    ///
+    /// Uses of the same `place` in a single pass are told apart by their order.
+    pub(crate) fn with_unique_place<T>(
+        &mut self,
+        place: Place,
+        f: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        let uses = self.pass.keys.entry(place.id()).or_default();
+        let place = match std::mem::replace(uses, *uses + 1) {
+            0 => place,
+            repeat => place.child(repeat),
+        };
+        self.with_place(place, f)
+    }
+
     /// Map the current effect type `E` to a new effect type `Inner` according
     /// to the [`EffectDialect`] `D` – this state holds only inside `body`.
     ///

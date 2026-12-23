@@ -2,7 +2,9 @@
 //!
 //! [`Term`]: crate::Term
 
-use crate::{Effects, Hierarchy, Host, Marker, MarkerRef, NodeId, effect::EffectDialect};
+use std::collections::HashMap;
+
+use crate::{Effects, Hierarchy, Host, Marker, MarkerRef, NodeId, StableId, effect::EffectDialect};
 
 mod cx;
 
@@ -28,6 +30,8 @@ pub struct Pass<'id, 'host, H: Host> {
     ///
     /// [lowered]: crate::Term::lower
     hierarchy: Hierarchy<'id>,
+    /// Number of times each key was used, by the identity it describes.
+    keys: HashMap<StableId, usize>,
     /// Target store for [`Term::lower`] in this pass.
     ///
     /// [`Term::lower`]: crate::Term::lower
@@ -48,6 +52,7 @@ impl<'id, 'host, H: Host> Pass<'id, 'host, H> {
         let store = host.new_store();
         Self {
             hierarchy,
+            keys: HashMap::new(),
             store,
             host,
         }
@@ -86,6 +91,7 @@ impl<'id, 'host, H: Host> Pass<'id, 'host, H> {
             hierarchy,
             store,
             host,
+            keys: _,
         } = self;
         host.finalize_pass(hierarchy, store, effects)
     }
