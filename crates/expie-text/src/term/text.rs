@@ -1,4 +1,4 @@
-//! Text [`Term`] with a single style.
+//! Text [`Term`].
 
 use std::{borrow::Cow, cell::OnceCell, panic::Location, rc::Rc, task::Poll};
 
@@ -21,14 +21,17 @@ use parley::{Alignment, FontFamily, FontStyle, FontWeight, GenericFamily, Positi
 
 use crate::{
     TextStore,
-    cache::{FontKey, Lines, ShapedText, TextKey},
+    cache::{FontKey, Lines, ShapedText, SpanKey, TextKey},
+    term::Span,
 };
 
-/// Text [`Term`] with a single style.
+/// Text [`Term`].
 #[derive(Debug)]
 pub struct Text<'id> {
-    /// The text itself.
+    /// Text before the spans.
     pub content: Cow<'static, str>,
+    /// Parts of the text with their own style.
+    pub spans: Vec<Span>,
     /// Font of the text.
     pub font: Font,
     /// Brush for the glyphs, relative to the area of the text.
@@ -75,6 +78,8 @@ impl Default for Font {
 /// Lines are split at line breaks in `content`. Use [`Text::wrap`] to fit them
 /// into the parent term as well.
 ///
+/// Use [`Text::append`] to mix several styles.
+///
 /// The default style is black, 16 scene units tall, and uses the font of the
 /// system's user interface.
 #[must_use = "constructor"]
@@ -82,6 +87,7 @@ impl Default for Font {
 pub fn text<'id>(content: impl Into<Cow<'static, str>>) -> Text<'id> {
     Text {
         content: content.into(),
+        spans: Vec::new(),
         font: Font::default(),
         brush: css::BLACK.into(),
         wrap: false,
@@ -92,6 +98,17 @@ pub fn text<'id>(content: impl Into<Cow<'static, str>>) -> Text<'id> {
 }
 
 impl<'id> Text<'id> {
+    /// Add text to the end, optionally with its own style.
+    ///
+    /// Accepts strings and [`span`]s.
+    ///
+    /// [`span`]: fn@crate::term::span
+    #[must_use = "builder"]
+    pub fn append(mut self, span: impl Into<Span>) -> Self {
+        self.spans.push(span.into());
+        self
+    }
+
     /// Set the size of the font.
     #[must_use = "builder"]
     pub fn size(mut self, size: impl Into<Length<'static>>) -> Self {
@@ -178,7 +195,8 @@ where
         D: EffectDialect,
     {
         let Self {
-            content,
+            mut content,
+            spans,
             font,
             brush,
             wrap,
@@ -192,15 +210,33 @@ where
                 vertical: Sizing::Own,
             };
             cx.register_layout(node, TermInfo::new("text", location, sizing));
+            let metrics = cx.scene_metrics();
+            let font = FontKey {
+                size: font_size(font.size, metrics),
+                family: font.family,
+                weight: font.weight,
+                style: font.style,
+            };
+            let mut span_brushes = Vec::with_capacity(spans.len());
+            let spans = spans.into_iter().map(|span| {
+                let start = content.len();
+                content.to_mut().push_str(&span.content);
+                span_brushes.push(span.brush);
+                SpanKey {
+                    range: start..content.len(),
+                    font: FontKey {
+                        size: span.size.map_or(font.size, |size| font_size(size, metrics)),
+                        family: span.family.unwrap_or_else(|| font.family.clone()),
+                        weight: span.weight.unwrap_or(font.weight),
+                        style: span.style.unwrap_or(font.style),
+                    },
+                }
+            });
+            let spans = spans.collect();
             let key = TextKey {
                 content,
-                font: FontKey {
-                    size: font_size(font.size, cx.scene_metrics()),
-                    family: font.family,
-                    weight: font.weight,
-                    style: font.style,
-                },
-                spans: Vec::new(),
+                font,
+                spans,
                 alignment,
             };
             let store: &TextStore = cx.store().as_ref();
@@ -222,7 +258,11 @@ where
                     cx.extend_constraints(size);
                 });
             }
-            let glyphs = TextGlyphs { lines, brush };
+            let glyphs = TextGlyphs {
+                lines,
+                brush,
+                span_brushes,
+            };
             let paint = GlyphPaint { glyphs, location };
             cx.push_glyphs(Some(node), paint);
         });
@@ -270,8 +310,10 @@ impl<'id> LayoutJob<'id> for WrapJob<'id> {
 struct TextGlyphs {
     /// Lines to draw, known once the layout is solved.
     lines: Rc<OnceCell<Rc<Lines>>>,
-    /// Brush for the glyphs.
+    /// Brush for glyphs outside of spans, and spans without a brush.
     brush: Brush,
+    /// Brush of each span.
+    span_brushes: Vec<Option<Brush>>,
 }
 
 impl<'id> Glyphs<'id> for TextGlyphs {
@@ -289,6 +331,8 @@ impl<'id> Glyphs<'id> for TextGlyphs {
                 continue;
             };
             let run = positioned.run();
+            let span = positioned.style().brush;
+            let span_brush = span.and_then(|index| self.span_brushes.get(index)?.as_ref());
             glyphs.clear();
             glyphs.extend(positioned.positioned_glyphs().map(|glyph| Glyph {
                 id: glyph.id,
@@ -303,7 +347,7 @@ impl<'id> Glyphs<'id> for TextGlyphs {
                 normalized_coords: &coords,
                 skew: run.synthesis().skew(),
                 embolden: run.synthesis().embolden(),
-                brush: &self.brush,
+                brush: span_brush.unwrap_or(&self.brush),
                 glyphs: &glyphs,
             });
         }

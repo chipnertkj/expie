@@ -24,6 +24,7 @@ fn measure(text: Text<'_>) -> [f64; 2] {
 fn measure_with(scene_metrics: SceneMetrics, text: Text<'_>) -> [f64; 2] {
     let Text {
         content,
+        spans,
         font,
         brush,
         location,
@@ -37,6 +38,7 @@ fn measure_with(scene_metrics: SceneMetrics, text: Text<'_>) -> [f64; 2] {
     };
     let output = render!(host, |_pass| Text {
         content,
+        spans,
         font,
         brush,
         location,
@@ -72,6 +74,36 @@ fn style_affects_size() {
         width
     };
     assert_eq!(monospace("iiii"), monospace("wwww"));
+}
+
+/// Spans take their style from the text, unless they set their own.
+#[test]
+fn spans_inherit_style() {
+    assert_eq!(measure(text("hel").append("lo")), measure(text("hello")));
+    assert_eq!(
+        measure(text("").append("hello").append("").size(32).bold()),
+        measure(text("hello").size(32).bold())
+    );
+    let mixed = measure(text("hello ").append(span("hello").size(32).bold()));
+    let [large_width, large_height] = measure(text("hello").size(32).bold());
+    assert!(mixed[0] > large_width);
+    assert_eq!(mixed[1], large_height);
+}
+
+/// Every brush is used for its own span.
+#[test]
+fn draws_spans_with_their_brush() {
+    let output = render!(TestHost::default(), |_pass| {
+        text("a")
+            .append(span("b").fill(css::RED))
+            .append("c")
+            .fill(css::BLUE)
+    });
+    let scene = output.expect("layout").scene;
+    let encoding = scene.encoding();
+    let [blue, red] = [css::BLUE, css::RED].map(|color| color.premultiply().to_rgba8().to_u32());
+    let colors = encoding.draw_data.iter().copied();
+    assert_eq!(colors.collect::<Vec<_>>(), [blue, red, blue]);
 }
 
 /// Font sizes are lengths, and only pixels ignore the scale of the scene.
