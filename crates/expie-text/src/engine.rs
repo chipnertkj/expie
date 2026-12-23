@@ -2,7 +2,10 @@
 
 use std::{cell::RefCell, rc::Rc};
 
-use parley::FontContext;
+use parley::{FontContext, GenericFamily, Layout, LayoutContext, StyleProperty};
+
+/// Shaped text arranged into lines.
+pub(crate) type Lines = Layout<()>;
 
 /// Fonts available to text.
 ///
@@ -18,6 +21,8 @@ pub struct TextEngine {
 struct EngineState {
     /// Available fonts.
     fonts: FontContext,
+    /// Reusable memory for shaping.
+    scratch: LayoutContext<()>,
 }
 
 impl std::fmt::Debug for EngineState {
@@ -39,5 +44,57 @@ impl TextEngine {
     /// If `f` uses the same engine.
     pub fn with_fonts<T>(&self, f: impl FnOnce(&mut FontContext) -> T) -> T {
         f(&mut self.state.borrow_mut().fonts)
+    }
+
+    /// Shape a text and split it at explicit line breaks.
+    #[must_use = "shapes text"]
+    fn shape(&self, content: &str, font_size: f32) -> Lines {
+        /// Font sizes are already in pixels.
+        const SCALE: f32 = 1.;
+        /// Place lines on whole pixels.
+        const QUANTIZE: bool = true;
+        let EngineState { fonts, scratch } = &mut *self.state.borrow_mut();
+        let mut builder = scratch.ranged_builder(fonts, content, SCALE, QUANTIZE);
+        builder.push_default(StyleProperty::FontFamily(GenericFamily::SystemUi.into()));
+        builder.push_default(StyleProperty::FontSize(font_size));
+        let mut lines = builder.build(content);
+        lines.break_all_lines(None);
+        lines
+    }
+}
+
+/// [`TextEngine`] used by a single pass.
+///
+/// Part of a host's store, next to a [`LayoutStore`] and a [`PaintStore`].
+///
+/// [`LayoutStore`]: expie_layout::LayoutStore
+/// [`PaintStore`]: expie_paint::PaintStore
+#[derive(Debug)]
+pub struct TextStore {
+    /// The engine to shape text with.
+    engine: TextEngine,
+}
+
+impl TextStore {
+    /// Begin a pass.
+    #[must_use = "constructor"]
+    pub fn new(engine: &TextEngine) -> Self {
+        let engine = engine.clone();
+        Self { engine }
+    }
+
+    /// Shape a text and split it at explicit line breaks.
+    #[must_use = "shapes text"]
+    pub(crate) fn shape(&self, content: &str, font_size: f32) -> Lines {
+        self.engine.shape(content, font_size)
+    }
+}
+
+/// Implement [`AsRef<Self>`] for [`Text`] usage.
+///
+/// [`Text`]: crate::term::Text
+impl AsRef<Self> for TextStore {
+    fn as_ref(&self) -> &Self {
+        self
     }
 }

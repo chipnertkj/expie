@@ -5,7 +5,13 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+expie-elab.workspace = true
+expie-layout.workspace = true
+expie-solver.workspace = true
 parley.workspace = true
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+expie-paint.workspace = true
