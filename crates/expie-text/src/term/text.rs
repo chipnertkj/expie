@@ -219,12 +219,8 @@ where
                     cx.extend_constraints(size);
                 });
             }
-            let glyphs = TextGlyphs { lines };
-            let paint = GlyphPaint {
-                glyphs,
-                brush,
-                location,
-            };
+            let glyphs = TextGlyphs { lines, brush };
+            let paint = GlyphPaint { glyphs, location };
             cx.push_glyphs(Some(node), paint);
         });
     }
@@ -271,6 +267,8 @@ impl<'id> LayoutJob<'id> for WrapJob<'id> {
 struct TextGlyphs {
     /// Lines to draw, known once the layout is solved.
     lines: Rc<OnceCell<Rc<Lines>>>,
+    /// Brush for the glyphs.
+    brush: Brush,
 }
 
 impl<'id> Glyphs<'id> for TextGlyphs {
@@ -302,6 +300,7 @@ impl<'id> Glyphs<'id> for TextGlyphs {
                 normalized_coords: &coords,
                 skew: run.synthesis().skew(),
                 embolden: run.synthesis().embolden(),
+                brush: &self.brush,
                 glyphs: &glyphs,
             });
         }

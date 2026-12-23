@@ -23,7 +23,7 @@ pub trait Glyphs<'id>: Debug + 'id {
     ) -> Result<(), PaintErrorKind>;
 }
 
-/// A sequence of glyphs that share a font and size.
+/// A sequence of glyphs that share a font, size and brush.
 #[derive(Debug, Clone, Copy)]
 pub struct GlyphRun<'a> {
     /// Font that contains the glyphs.
@@ -38,6 +38,8 @@ pub struct GlyphRun<'a> {
     pub skew: Option<f32>,
     /// Whether to thicken the glyphs, for fonts without a bold weight.
     pub embolden: bool,
+    /// Brush for the glyphs, relative to the area of the layout term.
+    pub brush: &'a Brush,
     /// Glyphs to draw.
     pub glyphs: &'a [Glyph],
 }
@@ -55,13 +57,11 @@ pub struct Glyph {
     pub y: f32,
 }
 
-/// [`Glyphs`] filled with a [`Brush`].
+/// [`Glyphs`] with a source location.
 #[derive(Debug, Clone)]
 pub struct GlyphPaint<G> {
     /// The glyphs to draw.
     pub glyphs: G,
-    /// Brush for the glyphs, relative to the area of the layout term.
-    pub brush: Brush,
     /// Source location to report in errors.
     pub location: &'static Location<'static>,
 }

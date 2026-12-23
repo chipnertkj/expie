@@ -138,6 +138,7 @@ impl<'id, G: Glyphs<'id>> Draw<'id> for GlyphPaint<G> {
                 normalized_coords,
                 skew,
                 embolden,
+                brush,
                 glyphs,
             } = run;
             let skew = skew.map(|angle| Affine::skew(f64::from(angle).to_radians().tan(), 0.));
@@ -160,7 +161,7 @@ impl<'id, G: Glyphs<'id>> Draw<'id> for GlyphPaint<G> {
                 .transform(transform)
                 // Also moves baselines to whole pixels, which keeps text sharp.
                 .hint(true)
-                .brush(&self.brush)
+                .brush(brush)
                 .draw(Fill::NonZero, glyphs);
         })
     }
