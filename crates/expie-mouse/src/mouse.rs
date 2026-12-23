@@ -220,6 +220,11 @@ impl Mouse {
         }))
     }
 
+    /// Check if the main button is held after being pressed in the window.
+    pub(crate) const fn has_press(&self) -> bool {
+        self.press.is_some()
+    }
+
     /// Check if the main button was pressed on an area, or on another area
     /// inside of it, and is still held.
     #[must_use = "getter"]

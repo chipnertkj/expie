@@ -4,9 +4,11 @@ mod common;
 
 use common::TestHost;
 use expie_elab::{Effects, trait_prelude::*};
-use expie_input::{Areas, term_prelude::*};
+use expie_input::{Areas, Modifiers, term_prelude::*};
 use expie_layout::term_prelude::*;
-use expie_mouse::{MouseBinding, MouseDialect, term_prelude::*};
+use expie_mouse::{
+    MouseBinding, MouseDialect, MouseInput, MouseInputKind, MouseResponse, term_prelude::*,
+};
 
 /// Areas used in the test.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -76,4 +78,28 @@ fn clicks_belong_to_the_area_that_was_pressed_and_released() {
     assert_eq!(drag(150., 10.), (vec![Row], Some(Row)));
     assert_eq!(drag(10., 300.), (vec![Row, Left], None));
     assert_eq!(drag(300., 10.), (vec![], None));
+}
+
+#[test]
+fn input_redraws_only_when_needed() {
+    use MouseInputKind::{Cancel, Leave, Move, Press, Release};
+    let mut host = TestHost::default();
+    let (areas, bindings, _) = build(&host);
+    let mut check = |kind, effect, redraw| {
+        let modifiers = Modifiers::default();
+        let input = MouseInput { kind, modifiers };
+        let response = host.mouse.handle(input, &areas, &bindings);
+        assert_eq!(response, MouseResponse { effect, redraw }, "{kind:?}");
+    };
+    let at = |x| (x, 10.).into();
+    check(Move(at(10.)), None, true);
+    check(Move(at(20.)), None, false);
+    check(Press(at(60.)), None, true);
+    check(Move(at(61.)), None, true);
+    check(Release(at(62.)), Some(Name::Right), true);
+    check(Press(at(62.)), None, true);
+    check(Cancel, None, true);
+    check(Release(at(62.)), None, true);
+    check(Leave, None, true);
+    check(Leave, None, false);
 }

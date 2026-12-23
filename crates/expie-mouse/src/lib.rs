@@ -2,6 +2,7 @@
 
 pub mod area;
 pub mod event;
+pub mod input;
 pub mod state;
 
 mod mouse;
@@ -9,6 +10,7 @@ mod mouse;
 pub use self::{
     area::{MouseArea, MouseDragThreshold},
     event::{MouseBinding, MouseClick, MouseDialect, MouseDrag},
+    input::{MouseInput, MouseInputKind, MouseResponse},
     mouse::{Mouse, MouseSettings},
     state::MouseState,
 };
