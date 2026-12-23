@@ -2,8 +2,10 @@
 
 mod common;
 
+use std::cell::RefCell;
+
 use common::{TestHost, TestOutput, render};
-use expie_elab::{markers, trait_prelude::*};
+use expie_elab::{EffectDialect, PassCx, StableId, Term, markers, trait_prelude::*};
 use expie_layout::{
     error::LayoutError,
     primitive::{
@@ -380,4 +382,32 @@ fn wrapping_inside_of_hug_is_a_cycle() {
     };
     assert_eq!(cycle.child.info.expect("term info").name, "text");
     assert_eq!(cycle.axes, axes(true, false));
+}
+
+/// Term with a size that records its identity.
+struct Probe<'a>(&'a RefCell<Vec<StableId>>);
+
+impl<'id, D: EffectDialect, E> Term<'id, TestHost, D, E> for Probe<'_> {
+    fn lower(self, cx: &mut PassCx<'id, '_, '_, TestHost, D, E>) {
+        self.0.borrow_mut().push(cx.stable_id());
+        frame(10, 10).lower(cx);
+    }
+}
+
+#[test]
+fn hidden_items_keep_the_identity_of_other_terms() {
+    let [shown, hidden] = [true, false].map(|shown| {
+        let ids = RefCell::default();
+        let probe = || inline(Probe(&ids));
+        let host = TestHost::default();
+        render!(host, |_pass| text((
+            shown.then(|| ("optional", probe())),
+            span((probe(), "text")),
+            [probe(), probe()],
+        )))
+        .expect("layout");
+        ids.into_inner()
+    });
+    assert_eq!(shown[1..], hidden);
+    assert!((1..shown.len()).all(|n| !shown[n..].contains(&shown[n - 1])));
 }

@@ -4,7 +4,7 @@
 
 use std::borrow::Cow;
 
-use expie_elab::{EffectDialect, Host, NodeId, PassCx, for_each_tuple_12};
+use expie_elab::{EffectDialect, Host, NodeId, PassCx, Place, for_each_tuple_12};
 use expie_layout::LayoutPass;
 
 use crate::{
@@ -109,6 +109,13 @@ impl<'id, 'host, 'pass, H: Host, D: EffectDialect, E> TextCx<'_, 'id, 'host, 'pa
         self.cx
     }
 
+    /// Change the place of everything added inside of `f`.
+    fn with_place(&mut self, place: Place, f: impl FnOnce(&mut Self)) {
+        let previous = self.cx.replace_place(place);
+        f(self);
+        self.cx.replace_place(previous);
+    }
+
     /// Add a character to be replaced by a term, and get its position in bytes.
     pub(crate) fn push_box(&mut self) -> usize {
         /// Reserved for objects that are not text.
@@ -189,13 +196,26 @@ macro_rules! impl_tuple_item {
             {
                 #[allow(non_snake_case, reason = "macro expansion")]
                 let ($($name),*,) = self;
-                $($name.add(cx);)*
+                let (place, mut position) = (cx.cx.place(), 0..);
+                $(cx.with_place(place.child(position.next().unwrap_or_default()), |cx| $name.add(cx));)*
             }
         }
     };
 }
 
 for_each_tuple_12!(impl_tuple_item);
+
+impl<'id, H, D, E, I: TextItem<'id, H, D, E>> TextItem<'id, H, D, E> for Option<I> {
+    fn add(self, cx: &mut TextCx<'_, 'id, '_, '_, H, D, E>)
+    where
+        H: Host,
+        D: EffectDialect,
+    {
+        if let Some(item) = self {
+            item.add(cx);
+        }
+    }
+}
 
 /// Implement [`TextItem`] for a collection of items.
 macro_rules! impl_collection_item {
@@ -209,14 +229,14 @@ macro_rules! impl_collection_item {
                 H: Host,
                 D: EffectDialect,
             {
-                for item in self {
-                    item.add(cx);
+                let (place, len) = (cx.cx.place(), self.len());
+                for (index, item) in self.into_iter().enumerate() {
+                    cx.with_place(place.item(index, len), |cx| item.add(cx));
                 }
             }
         }
     };
 }
 
-impl_collection_item!(Option<I>);
 impl_collection_item!(Vec<I>);
 impl_collection_item!([I; N], const N);
