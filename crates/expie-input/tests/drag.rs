@@ -16,8 +16,9 @@ enum Msg {
     Reset,
     /// The button next to the fader was clicked.
     Button,
-    /// The knob was dragged by a horizontal distance.
-    Knob(f64),
+    /// The knob was dragged by a horizontal distance, with whether this was the
+    /// first and the last event.
+    Knob(f64, bool, bool),
     /// The knob was clicked.
     KnobReset,
 }
@@ -35,7 +36,7 @@ fn build(host: &TestHost, handle: bool) -> (Areas, Vec<InputBinding<Msg>>) {
         let fader = frame(50, 50).child(fader.on_click(Msg::Reset));
         let button = frame(50, 50).child(area(|_| ()).on_click(Msg::Button));
         let knob = area(|_| ()).with(DragThreshold(0.));
-        let knob = knob.on_drag(|drag| Msg::Knob(drag.delta.x));
+        let knob = knob.on_drag(|drag| Msg::Knob(drag.delta.x, drag.first, drag.last));
         let knob = frame(50, 50).child(knob.on_click(Msg::KnobReset));
         pass.cx(&mut effects, |mut cx| {
             let row = Array::horizontal().child((fader, button, knob));
@@ -53,7 +54,7 @@ fn drag<const N: usize>(from: f64, to: [f64; N]) -> ([Option<Msg>; N], Option<Ms
 
 /// Press the pointer at one position, and release it after moving to others.
 ///
-/// Returns the effect of each movement, and of the click.
+/// Returns the effect of each movement, and of the release.
 fn drag_with<const N: usize>(
     settings: InputSettings,
     from: f64,
@@ -70,25 +71,23 @@ fn drag_with<const N: usize>(
         host.input.move_pointer(&areas, Some((x, 10.).into()));
         host.input.drag_pointer(&areas, &bindings)
     });
-    let click = host.input.release_pointer();
-    let click = click.and_then(|(area, click)| areas.send(&bindings, area, &click));
-    (moves, click)
+    (moves, host.input.release_pointer(&areas, &bindings))
 }
 
 #[test]
 fn drags_stay_with_the_area_that_was_pressed() {
     let fader = |delta| Some(Msg::Fader(delta));
-    assert_eq!(
-        drag(10., [15., 80., 80.]),
-        ([fader(5.), fader(65.), None], None)
-    );
-    assert_eq!(drag(10., [500., 10.]), ([fader(490.), fader(-490.)], None));
+    let moves = [fader(5.), fader(65.), None];
+    assert_eq!(drag(10., [15., 80., 80.]), (moves, fader(0.)));
+    let moves = [fader(490.), fader(-490.)];
+    assert_eq!(drag(10., [500., 10.]), (moves, fader(0.)));
 }
 
 #[test]
 fn small_movement_is_still_a_click() {
     assert_eq!(drag(10., [12.]), ([None], Some(Msg::Reset)));
-    assert_eq!(drag(10., [12., 15.]), ([None, Some(Msg::Fader(5.))], None));
+    let moves = [None, Some(Msg::Fader(5.))];
+    assert_eq!(drag(10., [12., 15.]), (moves, Some(Msg::Fader(0.))));
 }
 
 #[test]
@@ -102,13 +101,49 @@ fn settings_decide_when_a_drag_starts() {
     let settings = InputSettings {
         drag_threshold: 20.,
     };
-    let moves = [None, Some(Msg::Fader(25.))];
-    assert_eq!(drag_with(settings, 10., [25., 35.]), (moves, None));
+    let (moves, _) = drag_with(settings, 10., [25., 35.]);
+    assert_eq!(moves, [None, Some(Msg::Fader(25.))]);
 }
 
 #[test]
 fn areas_can_have_their_own_threshold() {
-    assert_eq!(drag(110., [111.]), ([Some(Msg::Knob(1.))], None));
+    let (moves, _) = drag(110., [111.]);
+    assert_eq!(moves, [Some(Msg::Knob(1., true, false))]);
     assert_eq!(drag(110., [110.]), ([None], Some(Msg::KnobReset)));
     assert_eq!(drag(10., [11.]), ([None], Some(Msg::Reset)));
+}
+
+#[test]
+fn first_and_last_events_are_marked() {
+    let knob = |delta, first, last| Some(Msg::Knob(delta, first, last));
+    let moves = [knob(5., true, false), knob(3., false, false)];
+    assert_eq!(drag(110., [115., 118.]), (moves, knob(0., false, true)));
+}
+
+#[test]
+fn release_includes_movement_since_the_last_frame() {
+    let mut host = TestHost::default();
+    let (areas, bindings) = build(&host, false);
+    let input = &mut host.input;
+    input.move_pointer(&areas, Some((110., 10.).into()));
+    input.press_pointer();
+    input.move_pointer(&areas, Some((120., 10.).into()));
+    let last = input.release_pointer(&areas, &bindings);
+    assert_eq!(last, Some(Msg::Knob(10., true, true)));
+    assert_eq!(input.release_pointer(&areas, &bindings), None);
+}
+
+#[test]
+fn drags_end_outside_of_the_window() {
+    let mut host = TestHost::default();
+    let (areas, bindings) = build(&host, false);
+    let input = &mut host.input;
+    input.move_pointer(&areas, Some((110., 10.).into()));
+    input.press_pointer();
+    input.move_pointer(&areas, Some((120., 10.).into()));
+    let first = input.drag_pointer(&areas, &bindings);
+    assert_eq!(first, Some(Msg::Knob(10., true, false)));
+    input.move_pointer(&areas, None);
+    let last = input.release_pointer(&areas, &bindings);
+    assert_eq!(last, Some(Msg::Knob(0., false, true)));
 }

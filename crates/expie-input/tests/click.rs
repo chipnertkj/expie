@@ -58,10 +58,9 @@ fn drag(from: f64, to: f64) -> (Vec<Name>, Option<Name>) {
     host.input.press_pointer();
     host.input.move_pointer(&areas, Some((to, 10.).into()));
     let (areas, bindings, pressed) = build(&host);
-    let click = host.input.release_pointer();
+    let clicked = host.input.release_pointer(&areas, &bindings);
     let (.., released) = build(&host);
     assert_eq!(released, []);
-    let clicked = click.and_then(|(area, click)| areas.send(&bindings, area, &click));
     (pressed, clicked)
 }
 

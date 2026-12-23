@@ -44,6 +44,16 @@ pub struct Drag {
     /// Movement since the previous event of the same drag, or since
     /// [`Self::start`] for the first one.
     pub delta: Vec2,
+    /// Whether this is the first event of the drag.
+    ///
+    /// Use it to begin an undo step or to start recording automation. The event
+    /// can already contain movement.
+    pub first: bool,
+    /// Whether the button was released, which ends the drag.
+    ///
+    /// A quick drag can consist of a single event that is both the first and
+    /// the last one.
+    pub last: bool,
 }
 
 /// Changes [`InputSettings::drag_threshold`] for a single area.

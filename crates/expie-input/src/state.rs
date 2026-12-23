@@ -109,9 +109,7 @@ impl InputState {
     ///
     /// Returns the effect of the [`Drag`], given the areas and effects of the
     /// pass that is currently shown. It includes all movement since the
-    /// previous call, so calling this once per frame is enough. Also call it
-    /// right before [`Self::release_pointer`], which would otherwise miss the
-    /// last movement.
+    /// previous call, so calling this once per frame is enough.
     ///
     /// The drag is handled by the innermost of the pressed areas that has a
     /// handler for it. It starts once the pointer has moved by the
@@ -123,9 +121,45 @@ impl InputState {
         E: 'static,
         &'a InputBinding<E>: TryFrom<&'a B>,
     {
-        let (position, press) = (self.pointer?, self.press.as_mut()?);
+        self.send_drag(areas, bindings, false)
+    }
+
+    /// Release the main button.
+    ///
+    /// Returns the effect of the [last](Drag::last) event of a drag, or of a
+    /// [`Click`] if the press did not become a drag. Uses the areas and effects
+    /// of the pass that is currently shown.
+    ///
+    /// This changes the state of pressed areas, so a new pass is needed to show
+    /// it.
+    pub fn release_pointer<'a, E, B>(&mut self, areas: &Areas, bindings: &'a [B]) -> Option<E>
+    where
+        E: 'static,
+        &'a InputBinding<E>: TryFrom<&'a B>,
+    {
+        let effect = self.send_drag(areas, bindings, true);
+        let press = self.press.take()?;
+        if press.dragged.is_some() {
+            return effect;
+        }
+        let position = self.pointer?;
+        let mut hovered = self.hovered.iter();
+        let area = hovered.find(|area| press.areas.contains(area))?;
+        areas.send(bindings, *area, &Click { position })
+    }
+
+    /// Start or continue a drag, and end it if this is the `last` event.
+    fn send_drag<'a, E, B>(&mut self, areas: &Areas, bindings: &'a [B], last: bool) -> Option<E>
+    where
+        E: 'static,
+        &'a InputBinding<E>: TryFrom<&'a B>,
+    {
+        let press = self.press.as_mut()?;
+        // A drag has to end even if the pointer is outside of the window.
+        let position = self.pointer.unwrap_or(press.last);
         let (start, delta) = (press.start, position - press.last);
-        if delta == Vec2::ZERO {
+        let first = press.dragged.is_none();
+        if delta == Vec2::ZERO && (first || !last) {
             return None;
         }
         let handler: &Handler<Drag, E> = if let Some(area) = press.dragged {
@@ -145,26 +179,9 @@ impl InputState {
             start,
             position,
             delta,
+            first,
+            last,
         }))
-    }
-
-    /// Release the main button.
-    ///
-    /// Returns the resulting [`Click`] and the area to [send](Areas::send) it
-    /// to, unless the press became a drag or the pointer has left every area
-    /// that was pressed.
-    ///
-    /// This changes the state of pressed areas, so a new pass is needed to show
-    /// it.
-    pub fn release_pointer(&mut self) -> Option<(StableId, Click)> {
-        let press = self.press.take()?;
-        if press.dragged.is_some() {
-            return None;
-        }
-        let position = self.pointer?;
-        let mut hovered = self.hovered.iter();
-        let area = hovered.find(|area| press.areas.contains(area))?;
-        Some((*area, Click { position }))
     }
 
     /// Check if the main button was pressed on an area, or on another area
