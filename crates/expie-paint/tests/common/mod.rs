@@ -1,15 +1,18 @@
 //! Host used by paint tests, holding both layout and paint.
 
 use expie_elab::{EffectDialect, Effects, Hierarchy, Host};
-use expie_layout::LayoutStore;
+use expie_layout::{LayoutStore, primitive::unit::SceneMetrics};
 use expie_paint::{PaintStore, Scene, error::PaintError};
 use expie_solver::Tolerance;
 
 /// A host that solves layout, then draws paints using the result.
-pub struct TestHost;
+#[derive(Default)]
+pub struct TestHost {
+    /// Metrics used for both layout and paint.
+    pub scene_metrics: SceneMetrics,
+}
 
 /// Store of the [`TestHost`].
-#[derive(Default)]
 pub struct TestStore<'id> {
     /// Layout part of the store.
     layout: LayoutStore<'id>,
@@ -40,7 +43,10 @@ impl Host for TestHost {
     type Output<'id, D: EffectDialect + 'id, E: 'id> = Result<Scene, PaintError>;
 
     fn new_store<'id>(&self) -> Self::Store<'id> {
-        TestStore::default()
+        TestStore {
+            layout: LayoutStore::new(self.scene_metrics),
+            paint: PaintStore::default(),
+        }
     }
 
     fn finalize_pass<'id, D: EffectDialect + 'id, E: 'id>(
@@ -53,16 +59,22 @@ impl Host for TestHost {
         let layout = layout
             .solve(&hierarchy, Tolerance::default())
             .expect("layout");
-        paint.render(&hierarchy, &layout)
+        paint.render(&hierarchy, &layout, self.scene_metrics)
     }
 }
 
 /// Lower a tree and draw its paints.
+///
+/// Optionally takes a host and a name for the pass, for allocating markers.
 macro_rules! render {
     ($term:expr) => {
-        $crate::common::TestHost.scope(|mut pass, mut effects: ::expie_elab::NoEffects| {
-            pass.cx(&mut effects, |mut cx| $term.lower(&mut cx));
-            pass.finalize(effects)
+        render!($crate::common::TestHost::default(), |pass| $term)
+    };
+    ($host:expr, |$pass:ident| $term:expr) => {
+        $host.scope(|mut $pass, mut effects: ::expie_elab::NoEffects| {
+            let term = $term;
+            $pass.cx(&mut effects, |mut cx| term.lower(&mut cx));
+            $pass.finalize(effects)
         })
     };
 }

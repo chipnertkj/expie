@@ -6,11 +6,16 @@
 use std::fmt::Debug;
 
 use expie_elab::{Hierarchy, NodeId};
-use expie_layout::primitive::{Aabb, Float, Layout};
+use expie_layout::{
+    ProtocolSlot,
+    primitive::{
+        Aabb, Float, Layout, Length, LengthConvertError, LengthPending, unit::SceneMetrics,
+    },
+};
 
 use crate::{
     error::PaintErrorKind,
-    kurbo::{self, Rect},
+    kurbo::{self, Rect, RoundedRect},
     peniko::Brush,
     term::Paint,
 };
@@ -18,7 +23,7 @@ use crate::{
 /// Explicit prelude for this module to be exported from
 /// [`crate::term_prelude`].
 pub(crate) mod prelude {
-    pub use super::{Content, Full, Shape as _, content, full};
+    pub use super::{Content, Full, Rounded, Shape as _, content, full, rounded};
 }
 
 /// An outline that depends on the solved layout.
@@ -48,8 +53,12 @@ pub trait Shape<'id>: Debug + 'id {
 /// Context for resolving a [`Shape`] against a solved layout.
 #[derive(Debug)]
 pub struct ShapeCx<'id, 'a> {
+    /// Hierarchy that the layout was solved for.
+    hierarchy: &'a Hierarchy<'id>,
     /// The solved layout.
     layout: &'a Layout<'id, Float>,
+    /// Metrics that the layout was solved with.
+    scene_metrics: SceneMetrics,
     /// The layout node that the shape belongs to.
     node: NodeId<'id>,
     /// Area taken by [`Self::node`].
@@ -66,12 +75,19 @@ impl<'id, 'a> ShapeCx<'id, 'a> {
     pub(crate) fn new(
         hierarchy: &'a Hierarchy<'id>,
         layout: &'a Layout<'id, Float>,
+        scene_metrics: SceneMetrics,
         target: Option<NodeId<'id>>,
     ) -> Result<Self, PaintErrorKind> {
         std::iter::successors(target, |&node| hierarchy.parent_of(node))
             .find_map(|node| {
                 let take = to_rect(layout.get(node)?);
-                Some(Self { layout, node, take })
+                Some(Self {
+                    hierarchy,
+                    layout,
+                    scene_metrics,
+                    node,
+                    take,
+                })
             })
             .ok_or(PaintErrorKind::NoArea)
     }
@@ -89,6 +105,37 @@ impl<'id, 'a> ShapeCx<'id, 'a> {
     pub fn give(&self) -> Result<Rect, PaintErrorKind> {
         let give = self.layout.give(self.node);
         give.map(to_rect).ok_or(PaintErrorKind::NoContent)
+    }
+
+    /// Convert a [`Length`] to a distance in scene coordinates.
+    ///
+    /// The length may refer to any layout node in the tree.
+    ///
+    /// # Errors
+    /// - [`PaintErrorKind::UnknownNode`] or [`PaintErrorKind::NotLayout`] if
+    ///   the length refers to a node without layout.
+    /// - [`PaintErrorKind::NoContent`] if the length depends on the area given
+    ///   to children by a term that does not describe it.
+    /// - [`PaintErrorKind::Infer`] if the length is to be inferred.
+    pub fn length(&self, length: Length<'id>) -> Result<f64, PaintErrorKind> {
+        let raw = match length.to_layout(self.scene_metrics) {
+            Ok(length) => length.raw(),
+            Err(LengthConvertError::Pending(LengthPending(length))) => {
+                let node = self.hierarchy.marked_node(length.target);
+                let node = node.ok_or(PaintErrorKind::UnknownNode)?;
+                let take = self.layout.get(node).ok_or(PaintErrorKind::NotLayout)?;
+                let coord = match length.slot {
+                    ProtocolSlot::Take(slot) => slot.coord_ref(take),
+                    ProtocolSlot::Give(slot) => {
+                        let give = self.layout.give(node);
+                        slot.coord_ref(give.ok_or(PaintErrorKind::NoContent)?)
+                    }
+                };
+                coord * length.coeff
+            }
+            Err(LengthConvertError::Infer) => return Err(PaintErrorKind::Infer),
+        };
+        Ok(raw.into())
     }
 }
 
@@ -134,5 +181,31 @@ impl<'id> Shape<'id> for Content {
 
     fn resolve(&self, cx: &ShapeCx<'id, '_>) -> Result<Self::Path, PaintErrorKind> {
         cx.give()
+    }
+}
+
+/// The whole area of the surrounding layout term, with rounded corners.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Rounded<'id> {
+    /// Radius of all corners.
+    pub radius: Length<'id>,
+}
+
+/// The whole area of the surrounding layout term, with corners rounded by
+/// `radius`.
+///
+/// The radius is limited to half of the shorter side.
+#[must_use = "constructor"]
+pub fn rounded<'id>(radius: impl Into<Length<'id>>) -> Rounded<'id> {
+    Rounded {
+        radius: radius.into(),
+    }
+}
+
+impl<'id> Shape<'id> for Rounded<'id> {
+    type Path = RoundedRect;
+
+    fn resolve(&self, cx: &ShapeCx<'id, '_>) -> Result<Self::Path, PaintErrorKind> {
+        Ok(cx.take().to_rounded_rect(cx.length(self.radius)?))
     }
 }

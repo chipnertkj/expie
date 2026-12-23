@@ -6,7 +6,7 @@ use std::{fmt::Debug, panic::Location};
 
 use ::vello::Scene;
 use expie_elab::Hierarchy;
-use expie_layout::primitive::{Float, Layout};
+use expie_layout::primitive::{Float, Layout, unit::SceneMetrics};
 
 use crate::{
     PaintStore, Shape, ShapeCx,
@@ -48,9 +48,11 @@ impl<'id> PaintStore<'id> {
     ///
     /// Hosts that embed a [`PaintStore`] in their own store should call this
     /// from [`Host::finalize_pass`], after solving `layout` for the same
-    /// `hierarchy`.
+    /// `hierarchy`. Pass the same `scene_metrics` that the [`LayoutStore`] was
+    /// created with, so that paints are scaled along with the layout.
     ///
     /// [`Host::finalize_pass`]: expie_elab::Host::finalize_pass
+    /// [`LayoutStore`]: expie_layout::LayoutStore
     ///
     /// # Errors
     /// If a paint depends on geometry that is not a part of `layout`. See
@@ -59,10 +61,11 @@ impl<'id> PaintStore<'id> {
         &self,
         hierarchy: &Hierarchy<'id>,
         layout: &Layout<'id, Float>,
+        scene_metrics: SceneMetrics,
     ) -> Result<Scene, PaintError> {
         let mut scene = Scene::new();
         for PaintOp { node, paint } in &self.ops {
-            ShapeCx::new(hierarchy, layout, *node)
+            ShapeCx::new(hierarchy, layout, scene_metrics, *node)
                 .and_then(|cx| paint.draw(&cx, &mut scene))
                 .map_err(|kind| PaintError {
                     kind,
