@@ -61,10 +61,10 @@ fn drag(from: f64, to: f64) -> (Vec<Name>, Option<Name>) {
     let mut host = TestHost::default();
     let (areas, ..) = build(&host);
     host.mouse.move_to(&areas, Some((from, 10.).into()));
-    host.mouse.press();
+    host.mouse.press(MouseButton::Main);
     host.mouse.move_to(&areas, Some((to, 10.).into()));
     let (areas, bindings, pressed) = build(&host);
-    let clicked = host.mouse.release(&areas, &bindings);
+    let clicked = host.mouse.release(MouseButton::Main, &areas, &bindings);
     let (.., released) = build(&host);
     assert_eq!(released, []);
     (pressed, clicked)

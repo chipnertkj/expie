@@ -72,17 +72,14 @@ impl Mouse {
                 (None, changed || self.has_press())
             }
             MouseInputKind::Leave => (None, self.move_to(areas, None)),
-            MouseInputKind::Press(MouseButton::Main, position) => {
+            MouseInputKind::Press(button, position) => {
                 self.move_to(areas, Some(position));
-                self.press();
+                self.press(button);
                 (None, true)
             }
-            MouseInputKind::Release(MouseButton::Main, position) => {
+            MouseInputKind::Release(button, position) => {
                 self.move_to(areas, Some(position));
-                (self.release(areas, bindings), true)
-            }
-            MouseInputKind::Press(_, position) | MouseInputKind::Release(_, position) => {
-                (None, self.move_to(areas, Some(position)))
+                (self.release(button, areas, bindings), true)
             }
             MouseInputKind::Cancel => (self.cancel(bindings), true),
         };

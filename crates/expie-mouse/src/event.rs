@@ -4,9 +4,15 @@ use expie_elab::{EffectDialect, StableId};
 use expie_input::{Event, Modifiers, event::Handler};
 use expie_paint::kurbo::{Point, Vec2};
 
-/// The main button was pressed and released within the same area.
+use crate::MouseButton;
+
+/// A button was pressed and released within the same area.
 ///
 /// Sent to the innermost area that contained the mouse both times.
+///
+/// Using [`Area::on`] with this event handles clicks of the main button.
+///
+/// [`Area::on`]: expie_input::term::Area::on
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MouseClick {
     /// Position of the mouse in the window, at the time of the release.
@@ -15,11 +21,15 @@ pub struct MouseClick {
     pub modifiers: Modifiers,
 }
 
-/// The mouse was moved while holding the main button.
+/// The mouse was moved while holding a button.
 ///
 /// Sent to the area that the button was pressed on, even after the mouse
 /// leaves it. A press that was handled as a drag does not end in a
-/// [`MouseClick`].
+/// [`MouseClick`]. Other buttons do nothing during a drag.
+///
+/// Using [`Area::on`] with this event handles drags with the main button.
+///
+/// [`Area::on`]: expie_input::term::Area::on
 ///
 /// # Examples
 ///
@@ -65,17 +75,26 @@ pub struct MouseDrag {
 ///
 /// Apps that also use events from other crates should make this a variant of
 /// their own [`EffectDialect::Binding`].
-#[derive(Debug, derive_more::From)]
+#[derive(Debug)]
 #[non_exhaustive]
 pub enum MouseBinding<E> {
     /// Handler of [`MouseClick`].
-    Click(Handler<MouseClick, E>),
+    Click {
+        /// The button that has to be clicked.
+        button: MouseButton,
+        /// The function to call.
+        handler: Handler<MouseClick, E>,
+    },
     /// Handler of [`MouseDrag`].
-    Drag(Handler<MouseDrag, E>),
+    Drag {
+        /// The button that has to be held.
+        button: MouseButton,
+        /// The function to call.
+        handler: Handler<MouseDrag, E>,
+    },
     /// Drag threshold of a single area, set by [`MouseDragThreshold`].
     ///
     /// [`MouseDragThreshold`]: crate::MouseDragThreshold
-    #[from(skip)]
     DragThreshold {
         /// The area that handles the drag.
         area: StableId,
@@ -93,8 +112,14 @@ impl<E: 'static> MouseBinding<E> {
     #[must_use = "conversion"]
     pub fn map<New: 'static>(self, map: impl Fn(E) -> New + 'static) -> MouseBinding<New> {
         match self {
-            Self::Click(handler) => handler.map(map).into(),
-            Self::Drag(handler) => handler.map(map).into(),
+            Self::Click { button, handler } => MouseBinding::Click {
+                button,
+                handler: handler.map(map),
+            },
+            Self::Drag { button, handler } => MouseBinding::Drag {
+                button,
+                handler: handler.map(map),
+            },
             Self::DragThreshold { area, distance } => {
                 MouseBinding::DragThreshold { area, distance }
             }
@@ -119,32 +144,62 @@ impl EffectDialect for MouseDialect {
     }
 }
 
-impl Event for MouseClick {
-    type Binding<E: 'static> = MouseBinding<E>;
-
-    fn bind<E: 'static>(handler: Handler<Self, E>) -> Self::Binding<E> {
-        handler.into()
-    }
-
-    fn handler<E: 'static>(binding: &Self::Binding<E>) -> Option<&Handler<Self, E>> {
-        match binding {
-            MouseBinding::Click(handler) => Some(handler),
-            _ => None,
-        }
-    }
+/// Event that is caused by one of the buttons.
+pub(crate) trait ButtonEvent: Sized {
+    /// Get the handler of this event, and its button.
+    fn button_handler<E>(binding: &MouseBinding<E>) -> Option<(MouseButton, &Handler<Self, E>)>;
 }
 
-impl Event for MouseDrag {
-    type Binding<E: 'static> = MouseBinding<E>;
-
-    fn bind<E: 'static>(handler: Handler<Self, E>) -> Self::Binding<E> {
-        handler.into()
-    }
-
-    fn handler<E: 'static>(binding: &Self::Binding<E>) -> Option<&Handler<Self, E>> {
-        match binding {
-            MouseBinding::Drag(handler) => Some(handler),
-            _ => None,
-        }
-    }
+/// Find the handler attached to `area` for events caused by `button`.
+///
+/// The last one is returned if there are several.
+pub(crate) fn find_handler<'a, Ev, E, B>(
+    bindings: &'a [B],
+    area: StableId,
+    button: MouseButton,
+) -> Option<&'a Handler<Ev, E>>
+where
+    Ev: ButtonEvent + 'static,
+    E: 'static,
+    &'a MouseBinding<E>: TryFrom<&'a B>,
+{
+    let mut bindings = bindings.iter().rev();
+    bindings.find_map(|binding| {
+        let binding: &MouseBinding<E> = binding.try_into().ok()?;
+        let (pressed, handler) = Ev::button_handler(binding)?;
+        (pressed == button && handler.area() == area).then_some(handler)
+    })
 }
+
+/// Implement events that are caused by one of the buttons.
+macro_rules! impl_button_event {
+    ($event:ty, $binding:ident) => {
+        impl ButtonEvent for $event {
+            fn button_handler<E>(
+                binding: &MouseBinding<E>,
+            ) -> Option<(MouseButton, &Handler<Self, E>)> {
+                match binding {
+                    MouseBinding::$binding { button, handler } => Some((*button, handler)),
+                    _ => None,
+                }
+            }
+        }
+
+        impl Event for $event {
+            type Binding<E: 'static> = MouseBinding<E>;
+
+            fn bind<E: 'static>(handler: Handler<Self, E>) -> Self::Binding<E> {
+                let button = MouseButton::Main;
+                MouseBinding::$binding { button, handler }
+            }
+
+            fn handler<E: 'static>(binding: &Self::Binding<E>) -> Option<&Handler<Self, E>> {
+                let (button, handler) = Self::button_handler(binding)?;
+                (button == MouseButton::Main).then_some(handler)
+            }
+        }
+    };
+}
+
+impl_button_event!(MouseClick, Click);
+impl_button_event!(MouseDrag, Drag);

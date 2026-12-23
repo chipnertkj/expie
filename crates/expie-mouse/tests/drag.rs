@@ -6,7 +6,7 @@ use common::TestHost;
 use expie_elab::{Effects, trait_prelude::*};
 use expie_input::{Areas, Modifiers, term_prelude::*};
 use expie_layout::term_prelude::*;
-use expie_mouse::{Mouse, MouseBinding, MouseDialect, MouseSettings, term_prelude::*};
+use expie_mouse::{Mouse, MouseBinding, MouseButton, MouseDialect, MouseSettings, term_prelude::*};
 
 /// Message of the test tree.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -64,14 +64,17 @@ fn drag_with<const N: usize>(
     let mut host = TestHost { mouse };
     let (areas, _) = build(&host, true);
     host.mouse.move_to(&areas, Some((from, 10.).into()));
-    host.mouse.press();
+    host.mouse.press(MouseButton::Main);
     // The handle that was pressed is gone in later passes.
     let (areas, bindings) = build(&host, false);
     let moves = to.map(|x| {
         host.mouse.move_to(&areas, Some((x, 10.).into()));
         host.mouse.drag(&bindings)
     });
-    (moves, host.mouse.release(&areas, &bindings))
+    (
+        moves,
+        host.mouse.release(MouseButton::Main, &areas, &bindings),
+    )
 }
 
 #[test]
@@ -126,11 +129,11 @@ fn release_includes_movement_since_the_last_frame() {
     let (areas, bindings) = build(&host, false);
     let mouse = &mut host.mouse;
     mouse.move_to(&areas, Some((110., 10.).into()));
-    mouse.press();
+    mouse.press(MouseButton::Main);
     mouse.move_to(&areas, Some((120., 10.).into()));
-    let last = mouse.release(&areas, &bindings);
+    let last = mouse.release(MouseButton::Main, &areas, &bindings);
     assert_eq!(last, Some(Msg::Knob(10., true, true)));
-    assert_eq!(mouse.release(&areas, &bindings), None);
+    assert_eq!(mouse.release(MouseButton::Main, &areas, &bindings), None);
 }
 
 #[test]
@@ -139,7 +142,7 @@ fn drags_end_outside_of_the_window() {
     let (areas, bindings) = build(&host, false);
     let mouse = &mut host.mouse;
     mouse.move_to(&areas, Some((110., 10.).into()));
-    mouse.press();
+    mouse.press(MouseButton::Main);
     mouse.move_to(&areas, Some((120., 10.).into()));
     let first = mouse.drag(&bindings);
     assert_eq!(first, Some(Msg::Knob(10., true, false)));
@@ -147,7 +150,7 @@ fn drags_end_outside_of_the_window() {
     mouse.move_to(&areas, None);
     let outside = mouse.drag(&bindings);
     assert_eq!(outside, Some(Msg::Knob(380., false, false)));
-    let last = mouse.release(&areas, &bindings);
+    let last = mouse.release(MouseButton::Main, &areas, &bindings);
     assert_eq!(last, Some(Msg::Knob(0., false, true)));
 }
 
@@ -169,16 +172,16 @@ fn events_include_modifier_keys() {
     };
     let mouse = &mut host.mouse;
     mouse.move_to(&areas, Some((10., 10.).into()));
-    mouse.press();
+    mouse.press(MouseButton::Main);
     mouse.modifiers = shift;
-    let clicked = mouse.release(&areas, &bindings);
+    let clicked = mouse.release(MouseButton::Main, &areas, &bindings);
     assert_eq!(clicked, Some(shift));
-    mouse.press();
+    mouse.press(MouseButton::Main);
     mouse.move_to(&areas, Some((20., 10.).into()));
     let dragged = mouse.drag(&bindings);
     assert_eq!(dragged, Some(shift));
     mouse.modifiers = Modifiers::default();
-    let last = mouse.release(&areas, &bindings);
+    let last = mouse.release(MouseButton::Main, &areas, &bindings);
     assert_eq!(last, Some(Modifiers::default()));
 }
 
@@ -188,13 +191,13 @@ fn cancelling_ends_a_drag_without_a_click() {
     let (areas, bindings) = build(&host, false);
     let mouse = &mut host.mouse;
     mouse.move_to(&areas, Some((110., 10.).into()));
-    mouse.press();
+    mouse.press(MouseButton::Main);
     assert_eq!(mouse.cancel(&bindings), None);
-    assert_eq!(mouse.release(&areas, &bindings), None);
-    mouse.press();
+    assert_eq!(mouse.release(MouseButton::Main, &areas, &bindings), None);
+    mouse.press(MouseButton::Main);
     mouse.move_to(&areas, Some((115., 10.).into()));
     assert_eq!(mouse.drag(&bindings), Some(Msg::Knob(5., true, false)));
     mouse.move_to(&areas, Some((117., 10.).into()));
     assert_eq!(mouse.cancel(&bindings), Some(Msg::Knob(2., false, true)));
-    assert_eq!(mouse.release(&areas, &bindings), None);
+    assert_eq!(mouse.release(MouseButton::Main, &areas, &bindings), None);
 }
