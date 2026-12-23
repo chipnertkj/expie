@@ -2,7 +2,7 @@
 
 use std::{
     borrow::Cow,
-    cell::Cell,
+    cell::{Cell, RefCell},
     collections::HashMap,
     hash::{Hash, Hasher},
     rc::Rc,
@@ -69,7 +69,20 @@ impl Age {
 pub(crate) struct ShapedText {
     /// Lines split only at explicit line breaks.
     unwrapped: Rc<Lines>,
+    /// Lines wrapped to recently used widths.
+    wrapped: RefCell<Vec<WrappedText>>,
     /// Age of the text.
+    age: Age,
+}
+
+/// Lines of a [`ShapedText`] wrapped to a limited width.
+#[derive(Debug)]
+struct WrappedText {
+    /// The width limit.
+    max_width: f32,
+    /// The resulting lines.
+    lines: Rc<Lines>,
+    /// Age of the lines.
     age: Age,
 }
 
@@ -80,6 +93,7 @@ impl ShapedText {
         shaped.break_all_lines(None);
         Self {
             unwrapped: Rc::new(shaped),
+            wrapped: RefCell::default(),
             age: Age::default(),
         }
     }
@@ -97,11 +111,25 @@ impl ShapedText {
         if self.unwrapped.width() <= max_width {
             return Rc::clone(&self.unwrapped);
         }
+        let mut wrapped = self.wrapped.borrow_mut();
+        let cached = wrapped
+            .iter()
+            .find(|wrapped| wrapped.max_width.to_bits() == max_width.to_bits());
+        if let Some(cached) = cached {
+            cached.age.reset();
+            return Rc::clone(&cached.lines);
+        }
         // PERF: Breaking a copy of the lines avoids shaping the text again
         // whenever the width changes, e.g. while resizing a window.
         let mut lines = Lines::clone(&self.unwrapped);
         lines.break_all_lines(Some(max_width));
-        Rc::new(lines)
+        let lines = Rc::new(lines);
+        wrapped.push(WrappedText {
+            max_width,
+            lines: Rc::clone(&lines),
+            age: Age::default(),
+        });
+        lines
     }
 }
 
@@ -132,7 +160,11 @@ impl TextCache {
 
     /// Count another pass and remove unused texts.
     pub(crate) fn advance(&mut self) {
-        self.texts.retain(|_, text| text.age.advance());
+        self.texts.retain(|_, text| {
+            let mut wrapped = text.wrapped.borrow_mut();
+            wrapped.retain(|wrapped| wrapped.age.advance());
+            text.age.advance()
+        });
     }
 
     /// Remove all texts.
@@ -191,7 +223,7 @@ mod tests {
     }
 
     #[test]
-    fn text_is_wrapped() {
+    fn text_is_wrapped_once() {
         let engine = TextEngine::new();
         let text = TextStore::new(&engine).shape(key("words that need more than one line"));
         let width = text.unwrapped().width();
@@ -199,6 +231,8 @@ mod tests {
         assert!(Rc::ptr_eq(&text.wrapped(width - 0.001), text.unwrapped()));
         let half = text.wrapped(width / 2.);
         assert!(half.len() > 1 && half.width() <= width / 2. + 0.01);
+        assert!(Rc::ptr_eq(&text.wrapped(width / 2.), &half));
+        assert!(!Rc::ptr_eq(&text.wrapped(width / 3.), &half));
     }
 
     #[test]
