@@ -6,12 +6,14 @@ pub mod state;
 pub mod term;
 
 mod areas;
+mod modifiers;
 mod part;
 mod store;
 
 pub use self::{
     areas::Areas,
     event::Event,
+    modifiers::Modifiers,
     part::AreaPart,
     pointer::{Click, Drag, DragThreshold, InputBinding, InputDialect},
     state::{AreaState, InputSettings, InputState, ReadState},

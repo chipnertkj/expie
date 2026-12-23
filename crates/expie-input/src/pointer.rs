@@ -4,7 +4,7 @@ use expie_elab::{EffectDialect, Host, PassCx, StableId};
 use expie_paint::kurbo::{Point, Vec2};
 
 use crate::{
-    AreaPart, Event, InputStore,
+    AreaPart, Event, InputStore, Modifiers,
     event::{Handler, On},
     term::Area,
 };
@@ -16,6 +16,8 @@ use crate::{
 pub struct Click {
     /// Position of the pointer in the window, at the time of the release.
     pub position: Point,
+    /// Modifier keys held at the time of the release.
+    pub modifiers: Modifiers,
 }
 
 /// The pointer was moved while holding the main button.
@@ -25,14 +27,16 @@ pub struct Click {
 ///
 /// # Examples
 ///
-/// A fader can add up [`Self::delta`] to follow the pointer:
+/// A fader can add up [`Self::delta`] to follow the pointer, and move slower
+/// while Shift is held:
 ///
 /// ```
 /// use expie_input::Drag;
 ///
 /// /// Move a fader that is `height` pixels tall, with values from 0 to 1.
 /// fn move_fader(value: f64, height: f64, drag: &Drag) -> f64 {
-///     (value - drag.delta.y / height).clamp(0., 1.)
+///     let speed = if drag.modifiers.shift { 0.1 } else { 1. };
+///     (value - speed * drag.delta.y / height).clamp(0., 1.)
 /// }
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -54,6 +58,8 @@ pub struct Drag {
     /// A quick drag can consist of a single event that is both the first and
     /// the last one.
     pub last: bool,
+    /// Modifier keys held at the time of this event.
+    pub modifiers: Modifiers,
 }
 
 /// Changes [`InputSettings::drag_threshold`] for a single area.

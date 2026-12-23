@@ -4,7 +4,9 @@ mod common;
 
 use common::TestHost;
 use expie_elab::{Effects, trait_prelude::*};
-use expie_input::{Areas, InputBinding, InputDialect, InputSettings, InputState, term_prelude::*};
+use expie_input::{
+    Areas, InputBinding, InputDialect, InputSettings, InputState, Modifiers, term_prelude::*,
+};
 use expie_layout::term_prelude::*;
 
 /// Message of the test tree.
@@ -146,4 +148,35 @@ fn drags_end_outside_of_the_window() {
     input.move_pointer(&areas, None);
     let last = input.release_pointer(&areas, &bindings);
     assert_eq!(last, Some(Msg::Knob(0., false, true)));
+}
+
+#[test]
+fn events_include_modifier_keys() {
+    let mut host = TestHost::default();
+    let (areas, bindings) = host.scope(|mut pass, mut effects: Effects<InputDialect, _>| {
+        let area = area(|_| ()).on_drag(|drag| drag.modifiers);
+        let area = area.on(|click: &Click| click.modifiers);
+        pass.cx(&mut effects, |mut cx| {
+            frame(50, 50).child(area).lower(&mut cx);
+        });
+        let (areas, effects) = pass.finalize(effects);
+        (areas, effects.into_vec())
+    });
+    let shift = Modifiers {
+        shift: true,
+        ..Modifiers::default()
+    };
+    let input = &mut host.input;
+    input.move_pointer(&areas, Some((10., 10.).into()));
+    input.press_pointer();
+    input.modifiers = shift;
+    let clicked = input.release_pointer(&areas, &bindings);
+    assert_eq!(clicked, Some(shift));
+    input.press_pointer();
+    input.move_pointer(&areas, Some((20., 10.).into()));
+    let dragged = input.drag_pointer(&areas, &bindings);
+    assert_eq!(dragged, Some(shift));
+    input.modifiers = Modifiers::default();
+    let last = input.release_pointer(&areas, &bindings);
+    assert_eq!(last, Some(Modifiers::default()));
 }

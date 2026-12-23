@@ -3,7 +3,7 @@
 use expie_elab::{StableId, for_each_tuple_12};
 use expie_paint::kurbo::{Point, Vec2};
 
-use crate::{Areas, Click, Drag, InputBinding, InputStore, event::Handler};
+use crate::{Areas, Click, Drag, InputBinding, InputStore, Modifiers, event::Handler};
 
 /// State of the pointer, kept by an app between passes.
 ///
@@ -18,6 +18,10 @@ pub struct InputState {
     /// Can be changed at any time, for example when the window moves to a
     /// monitor with a different scale.
     pub settings: InputSettings,
+    /// Modifier keys to include in events.
+    ///
+    /// Should be changed whenever the window reports a different set of keys.
+    pub modifiers: Modifiers,
     /// Position of the pointer, if it is inside of the window.
     pointer: Option<Point>,
     /// The area under the pointer, followed by all areas around it.
@@ -145,7 +149,14 @@ impl InputState {
         let position = self.pointer?;
         let mut hovered = self.hovered.iter();
         let area = hovered.find(|area| press.areas.contains(area))?;
-        areas.send(bindings, *area, &Click { position })
+        areas.send(
+            bindings,
+            *area,
+            &Click {
+                position,
+                modifiers: self.modifiers,
+            },
+        )
     }
 
     /// Start or continue a drag, and end it if this is the `last` event.
@@ -181,6 +192,7 @@ impl InputState {
             delta,
             first,
             last,
+            modifiers: self.modifiers,
         }))
     }
 
