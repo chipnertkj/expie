@@ -10,4 +10,4 @@ pub(crate) mod prelude {
     pub use super::text::{Text, text};
 }
 
-pub use self::prelude::*;
+pub use self::{prelude::*, text::Font};

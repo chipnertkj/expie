@@ -5,11 +5,14 @@ mod common;
 use common::{TestHost, render};
 use expie_elab::{markers, trait_prelude::*};
 use expie_layout::{
-    primitive::unit::{SceneMetrics, SceneScale},
+    primitive::{
+        IntoLength as _,
+        unit::{SceneMetrics, SceneScale},
+    },
     term_prelude::*,
 };
 use expie_paint::{peniko::color::palette::css, term_prelude::*};
-use expie_text::{term::Text, term_prelude::*};
+use expie_text::{GenericFamily, term::Text, term_prelude::*};
 
 /// Get the width and height of a text.
 fn measure(text: Text<'_>) -> [f64; 2] {
@@ -20,6 +23,7 @@ fn measure(text: Text<'_>) -> [f64; 2] {
 fn measure_with(scene_metrics: SceneMetrics, text: Text<'_>) -> [f64; 2] {
     let Text {
         content,
+        font,
         brush,
         location,
         ..
@@ -30,6 +34,7 @@ fn measure_with(scene_metrics: SceneMetrics, text: Text<'_>) -> [f64; 2] {
     };
     let output = render!(host, |_pass| Text {
         content,
+        font,
         brush,
         location,
         marker: None,
@@ -51,14 +56,34 @@ fn takes_size_of_text() {
 }
 
 #[test]
+fn style_affects_size() {
+    let [width, height] = measure(text("hello"));
+    let [large_width, large_height] = measure(text("hello").size(32));
+    assert!(large_width > width && large_height > height);
+    let [bold, _] = measure(text("hello").bold());
+    assert!(bold > width);
+    let monospace = |content: &'static str| {
+        let [width, _] = measure(text(content).family(GenericFamily::Monospace));
+        width
+    };
+    assert_eq!(monospace("iiii"), monospace("wwww"));
+}
+
+/// Font sizes are lengths, and only pixels ignore the scale of the scene.
+#[test]
 fn size_is_scaled() {
     let double = SceneMetrics {
         scene_scale: SceneScale(2.),
         ..SceneMetrics::default()
     };
-    let [width, height] = measure(text("hello"));
-    let [double_width, double_height] = measure_with(double, text("hello"));
-    assert!(double_width > width && double_height > height);
+    assert_eq!(
+        measure_with(double, text("hello")),
+        measure(text("hello").size(32))
+    );
+    assert_eq!(
+        measure_with(double, text("hello").size(16.px())),
+        measure(text("hello"))
+    );
 }
 
 /// Glyphs are drawn between the paints lowered before and after them.

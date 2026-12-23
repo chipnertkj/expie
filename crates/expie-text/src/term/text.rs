@@ -5,7 +5,7 @@ use std::{borrow::Cow, panic::Location};
 use expie_elab::{EffectDialect, Host, Marker, PassCx, Term};
 use expie_layout::{
     LayoutPass, LayoutVar, Rule, Sizing, TermInfo,
-    primitive::{Axes, aa_size, unit::SceneUnit},
+    primitive::{Axes, Length, aa_size, unit::SceneMetrics},
 };
 use expie_paint::{
     PaintPass, ShapeCx,
@@ -14,24 +14,47 @@ use expie_paint::{
     peniko::{Brush, color::palette::css},
 };
 use expie_solver::Seed;
-use parley::PositionedLayoutItem;
+use parley::{FontFamily, FontStyle, FontWeight, GenericFamily, PositionedLayoutItem};
 
 use crate::{TextStore, engine::Lines};
-
-/// Default size of the font.
-const FONT_SIZE: SceneUnit = SceneUnit(16.);
 
 /// Text [`Term`] with a single style.
 #[derive(Debug)]
 pub struct Text<'id> {
     /// The text itself.
     pub content: Cow<'static, str>,
+    /// Font of the text.
+    pub font: Font,
     /// Brush for the glyphs, relative to the area of the text.
     pub brush: Brush,
     /// Identity marker for this occurrence.
     pub marker: Option<Marker<'id>>,
     /// Source location of this occurrence.
     pub location: &'static Location<'static>,
+}
+
+/// Font properties of a [`Text`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct Font {
+    /// Font to use, with fallbacks.
+    pub family: FontFamily<'static>,
+    /// Size of the font. [`Length::Infer`] selects the default size.
+    pub size: Length<'static>,
+    /// Weight of the font.
+    pub weight: FontWeight,
+    /// Slant of the font.
+    pub style: FontStyle,
+}
+
+impl Default for Font {
+    fn default() -> Self {
+        Self {
+            family: GenericFamily::SystemUi.into(),
+            size: Length::Infer,
+            weight: FontWeight::NORMAL,
+            style: FontStyle::Normal,
+        }
+    }
 }
 
 /// Build a [`Text`].
@@ -46,6 +69,7 @@ pub struct Text<'id> {
 pub fn text<'id>(content: impl Into<Cow<'static, str>>) -> Text<'id> {
     Text {
         content: content.into(),
+        font: Font::default(),
         brush: css::BLACK.into(),
         marker: None,
         location: Location::caller(),
@@ -53,6 +77,43 @@ pub fn text<'id>(content: impl Into<Cow<'static, str>>) -> Text<'id> {
 }
 
 impl<'id> Text<'id> {
+    /// Set the size of the font.
+    #[must_use = "builder"]
+    pub fn size(mut self, size: impl Into<Length<'static>>) -> Self {
+        self.font.size = size.into();
+        self
+    }
+
+    /// Set the font.
+    ///
+    /// Accepts a [`GenericFamily`] or a list of names in the format of the CSS
+    /// `font-family` property, e.g. `"Inter, sans-serif"`.
+    #[must_use = "builder"]
+    pub fn family(mut self, family: impl Into<FontFamily<'static>>) -> Self {
+        self.font.family = family.into();
+        self
+    }
+
+    /// Set the weight of the font.
+    #[must_use = "builder"]
+    pub const fn weight(mut self, weight: FontWeight) -> Self {
+        self.font.weight = weight;
+        self
+    }
+
+    /// Set the weight of the font to [`FontWeight::BOLD`].
+    #[must_use = "builder"]
+    pub const fn bold(self) -> Self {
+        self.weight(FontWeight::BOLD)
+    }
+
+    /// Set the slant of the font to [`FontStyle::Italic`].
+    #[must_use = "builder"]
+    pub const fn italic(mut self) -> Self {
+        self.font.style = FontStyle::Italic;
+        self
+    }
+
     /// Set the brush for the glyphs.
     ///
     /// Gradients and images are positioned relative to the area of the text.
@@ -82,6 +143,7 @@ where
     {
         let Self {
             content,
+            font,
             brush,
             marker,
             location,
@@ -89,9 +151,9 @@ where
         cx.register(marker, |cx, node| {
             let info = TermInfo::new("text", location, Axes::uniform(Sizing::Own));
             cx.register_layout(node, info);
-            let font_size = FONT_SIZE.to_layout(cx.scene_metrics()).raw();
+            let font_size = font_size(font.size, cx.scene_metrics());
             let store: &TextStore = cx.store().as_ref();
-            let lines = store.shape(&content, font_size);
+            let lines = store.shape(&content, &font, font_size);
             // Whole pixels keep the terms placed after the text sharp.
             let size = aa_size(lines.width().ceil(), lines.height().ceil());
             cx.with_rule(node, Rule::Size, |cx| {
@@ -106,6 +168,16 @@ where
             cx.push_glyphs(Some(node), paint);
         });
     }
+}
+
+/// Convert the size of a font to pixels.
+fn font_size(size: Length<'static>, metrics: SceneMetrics) -> f32 {
+    /// Default size in scene units.
+    const DEFAULT: i32 = 16;
+    let size = size
+        .to_layout(metrics)
+        .or_else(|_| Length::from(DEFAULT).to_layout(metrics));
+    size.map_or(0., |size| size.raw().max(0.))
 }
 
 /// Glyphs of a [`Text`].

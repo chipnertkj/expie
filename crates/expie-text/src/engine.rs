@@ -2,7 +2,9 @@
 
 use std::{cell::RefCell, rc::Rc};
 
-use parley::{FontContext, GenericFamily, Layout, LayoutContext, StyleProperty};
+use parley::{FontContext, Layout, LayoutContext, StyleProperty};
+
+use crate::term::Font;
 
 /// Shaped text arranged into lines.
 pub(crate) type Lines = Layout<()>;
@@ -48,15 +50,17 @@ impl TextEngine {
 
     /// Shape a text and split it at explicit line breaks.
     #[must_use = "shapes text"]
-    fn shape(&self, content: &str, font_size: f32) -> Lines {
+    fn shape(&self, content: &str, font: &Font, font_size: f32) -> Lines {
         /// Font sizes are already in pixels.
         const SCALE: f32 = 1.;
         /// Place lines on whole pixels.
         const QUANTIZE: bool = true;
         let EngineState { fonts, scratch } = &mut *self.state.borrow_mut();
         let mut builder = scratch.ranged_builder(fonts, content, SCALE, QUANTIZE);
-        builder.push_default(StyleProperty::FontFamily(GenericFamily::SystemUi.into()));
+        builder.push_default(StyleProperty::FontFamily(font.family.clone()));
         builder.push_default(StyleProperty::FontSize(font_size));
+        builder.push_default(StyleProperty::FontWeight(font.weight));
+        builder.push_default(StyleProperty::FontStyle(font.style));
         let mut lines = builder.build(content);
         lines.break_all_lines(None);
         lines
@@ -85,8 +89,8 @@ impl TextStore {
 
     /// Shape a text and split it at explicit line breaks.
     #[must_use = "shapes text"]
-    pub(crate) fn shape(&self, content: &str, font_size: f32) -> Lines {
-        self.engine.shape(content, font_size)
+    pub(crate) fn shape(&self, content: &str, font: &Font, font_size: f32) -> Lines {
+        self.engine.shape(content, font, font_size)
     }
 }
 
