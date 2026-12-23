@@ -1,11 +1,14 @@
 //! State accumulation for painting.
 
+use std::panic::Location;
+
 use expie_elab::{EffectDialect, Host, NodeId, PassCx};
 
 use crate::{
     Shape,
     glyphs::{GlyphPaint, Glyphs},
     image::ImagePaint,
+    outline::ResolveOutline,
     term::{Clip, Paint},
     vello::Draw,
 };
@@ -25,14 +28,23 @@ pub struct PaintStore<'id> {
 /// A single drawing operation.
 #[derive(Debug)]
 pub(crate) enum PaintOp<'id> {
-    /// Draw a paint, glyphs, an image or begin a clip layer.
+    /// Draw a paint, glyphs or an image.
     Draw {
         /// The node under which the operation was lowered.
         node: Option<NodeId<'id>>,
-        /// The paint, glyphs, image or clip to draw.
+        /// The paint, glyphs or image to draw.
         // PERF: Boxing costs one small allocation per paint, which is little
         // compared to solving the layout of the node it belongs to.
         draw: Box<dyn Draw<'id> + 'id>,
+    },
+    /// Begin a layer limited to the interior of a shape.
+    PushClip {
+        /// The node under which the operation was lowered.
+        node: Option<NodeId<'id>>,
+        /// The shape to clip to.
+        shape: Box<dyn ResolveOutline<'id> + 'id>,
+        /// Source location of the clip.
+        location: &'static Location<'static>,
     },
     /// Begin a layer with the given opacity.
     PushOpacity(f32),
@@ -45,6 +57,19 @@ impl<'id> PaintStore<'id> {
     fn push_draw(&mut self, node: Option<NodeId<'id>>, draw: impl Draw<'id> + 'id) {
         let draw = Box::new(draw);
         self.ops.push(PaintOp::Draw { node, draw });
+    }
+
+    /// Append a [`PaintOp::PushClip`].
+    fn push_clip<S: Shape<'id>>(&mut self, node: Option<NodeId<'id>>, clip: Clip<S>) {
+        let Clip {
+            shape, location, ..
+        } = clip;
+        let shape = Box::new(shape);
+        self.ops.push(PaintOp::PushClip {
+            node,
+            shape,
+            location,
+        });
     }
 }
 
@@ -108,7 +133,7 @@ impl<'id> PaintPass<'id> for PaintStore<'id> {
         clip: Clip<S>,
         f: impl FnOnce(&mut Self) -> R,
     ) -> R {
-        self.push_draw(node, clip);
+        self.push_clip(node, clip);
         let result = f(self);
         self.ops.push(PaintOp::PopLayer);
         result
@@ -147,7 +172,7 @@ where
         clip: Clip<S>,
         f: impl FnOnce(&mut Self) -> R,
     ) -> R {
-        self.store_mut().as_mut().push_draw(node, clip);
+        self.store_mut().as_mut().push_clip(node, clip);
         let result = f(self);
         self.store_mut().as_mut().ops.push(PaintOp::PopLayer);
         result

@@ -15,9 +15,10 @@ use crate::{
     glyphs::{GlyphPaint, GlyphRun, Glyphs},
     image::ImagePaint,
     kurbo::{self, Affine, Cap, Diagonal2, Join, Rect},
+    outline::Outline,
     peniko::{BlendMode, Brush, Fill},
     store::PaintOp,
-    term::{Clip, Dash, Paint, Stroke, StrokeStyle},
+    term::{Dash, Paint, Stroke, StrokeStyle},
 };
 
 /// Clip for layers that should show all of their contents, since vello requires
@@ -39,8 +40,7 @@ const MIN_DASH: f64 = 0.01;
 /// How far to move outlines of emboldened glyphs, relative to the font size.
 const EMBOLDEN: f64 = 1. / 48.;
 
-/// Dyn-compatible drawing of a [`Paint`], [`Clip`], [`GlyphPaint`] or
-/// [`ImagePaint`].
+/// Dyn-compatible drawing of a [`Paint`], [`GlyphPaint`] or [`ImagePaint`].
 pub(crate) trait Draw<'id>: Debug {
     /// Draw into `scene`, resolving the shape using `cx`.
     fn draw(&self, cx: &ShapeCx<'id, '_>, scene: &mut Scene) -> Result<(), PaintErrorKind>;
@@ -116,16 +116,13 @@ fn brush_transform(brush: &Brush, cx: &ShapeCx<'_, '_>) -> Option<Affine> {
     }
 }
 
-/// Begins a layer. It must be ended separately, after drawing its contents.
-impl<'id, S: Shape<'id>> Draw<'id> for Clip<S> {
-    fn draw(&self, cx: &ShapeCx<'id, '_>, scene: &mut Scene) -> Result<(), PaintErrorKind> {
-        let path = self.shape.resolve(cx)?;
-        scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &path);
-        Ok(())
-    }
-
-    fn location(&self) -> &'static Location<'static> {
-        self.location
+/// Begin a layer limited to the interior of `outline`.
+fn push_clip(scene: &mut Scene, outline: &Outline) {
+    let (rule, transform) = (Fill::NonZero, Affine::IDENTITY);
+    match outline {
+        Outline::Rect(rect) => scene.push_clip_layer(rule, transform, rect),
+        Outline::Rounded(rounded) => scene.push_clip_layer(rule, transform, rounded),
+        Outline::Path(path) => scene.push_clip_layer(rule, transform, path),
     }
 }
 
@@ -239,6 +236,16 @@ impl<'id> PaintStore<'id> {
                             kind,
                             location: draw.location(),
                         })?;
+                }
+                PaintOp::PushClip {
+                    node,
+                    shape,
+                    location,
+                } => {
+                    let outline = ShapeCx::new(hierarchy, layout, scene_metrics, *node)
+                        .and_then(|cx| shape.outline(&cx))
+                        .map_err(|kind| PaintError { kind, location })?;
+                    push_clip(&mut scene, &outline);
                 }
                 PaintOp::PushOpacity(alpha) => {
                     let blend = BlendMode::default();

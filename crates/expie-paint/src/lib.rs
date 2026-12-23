@@ -7,6 +7,7 @@ pub mod image;
 pub mod shape;
 pub mod term;
 
+mod outline;
 mod store;
 mod vello;
 
