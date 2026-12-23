@@ -127,10 +127,21 @@ impl<'id, S: Shape<'id>> Draw<'id> for Clip<S> {
     }
 }
 
+/// Move a horizontal line to whole pixels, given the vertical position that it
+/// is relative to.
+///
+/// Keeps thin lines sharp, and at least one pixel thick.
+fn snap_line(rect: Rect, origin: f64) -> Rect {
+    let top = (origin + rect.y0).round() - origin;
+    let height = rect.height().round().max(1.);
+    Rect::new(rect.x0, top, rect.x1, top + height)
+}
+
 impl<'id, G: Glyphs<'id>> Draw<'id> for GlyphPaint<G> {
     fn draw(&self, cx: &ShapeCx<'id, '_>, scene: &mut Scene) -> Result<(), PaintErrorKind> {
         // Glyphs are positioned relative to the area, and so is the brush.
-        let transform = Affine::translate(cx.take().origin().to_vec2());
+        let origin = cx.take().origin();
+        let transform = Affine::translate(origin.to_vec2());
         self.glyphs.runs(cx, &mut |run| {
             let GlyphRun {
                 font,
@@ -140,7 +151,12 @@ impl<'id, G: Glyphs<'id>> Draw<'id> for GlyphPaint<G> {
                 embolden,
                 brush,
                 glyphs,
+                decorations,
             } = run;
+            for rect in decorations {
+                let rect = snap_line(*rect, origin.y);
+                scene.fill(Fill::NonZero, transform, brush, None, &rect);
+            }
             let skew = skew.map(|angle| Affine::skew(f64::from(angle).to_radians().tan(), 0.));
             let amount = if embolden {
                 f64::from(font_size) * EMBOLDEN

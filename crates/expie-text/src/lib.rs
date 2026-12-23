@@ -3,6 +3,7 @@
 pub mod term;
 
 mod cache;
+mod decoration;
 mod engine;
 mod item;
 mod style;

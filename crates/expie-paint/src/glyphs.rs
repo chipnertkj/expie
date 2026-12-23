@@ -5,6 +5,7 @@ use std::{fmt::Debug, panic::Location};
 use crate::{
     ShapeCx,
     error::PaintErrorKind,
+    kurbo::Rect,
     peniko::{Brush, FontData},
 };
 
@@ -42,6 +43,10 @@ pub struct GlyphRun<'a> {
     pub brush: &'a Brush,
     /// Glyphs to draw.
     pub glyphs: &'a [Glyph],
+    /// Lines to draw below the glyphs using the same brush, e.g. an underline.
+    ///
+    /// Relative to the area of the layout term.
+    pub decorations: &'a [Rect],
 }
 
 /// A single glyph of a [`GlyphRun`].

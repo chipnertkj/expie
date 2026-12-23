@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{TestHost, render};
+use common::{TestHost, TestOutput, render};
 use expie_elab::{markers, trait_prelude::*};
 use expie_layout::{
     error::LayoutError,
@@ -98,6 +98,44 @@ fn draws_spans_with_their_brush() {
         [css::BLUE, css::RED, css::GREEN].map(|color| color.premultiply().to_rgba8().to_u32());
     let colors = encoding.draw_data.iter().copied();
     assert_eq!(colors.collect::<Vec<_>>(), [blue, red, green, red, blue]);
+}
+
+/// Get the horizontal extent of each decoration, and check that it is on whole
+/// pixels vertically.
+fn decorations(output: &TestOutput) -> Vec<[f32; 2]> {
+    // Rectangles are the only paths besides glyphs, made of five points each.
+    let path = &output.scene.encoding().path_data;
+    let coords: Vec<_> = path.iter().map(|&word| f32::from_bits(word)).collect();
+    let rects = coords.as_chunks::<10>().0.iter();
+    rects
+        .map(|&[left, top, right, _, _, bottom, ..]| {
+            assert!(top.fract() == 0. && bottom.fract() == 0. && bottom > top);
+            [left, right]
+        })
+        .collect()
+}
+
+/// Lines are drawn only where text is visible.
+#[test]
+fn draws_decorations() {
+    let output = render!(TestHost::default(), |_pass| {
+        text(("plain ", span("under").underline().strikethrough()))
+    });
+    let [width, _] = measure!(text("plain "));
+    let output = output.expect("layout");
+    let [under, through] = decorations(&output)[..] else {
+        panic!("expected two decorations");
+    };
+    assert_eq!(under, through);
+    assert!((f64::from(under[0]) - width).abs() < 1.);
+
+    let output = render!(TestHost::default(), |_pass| {
+        frame(100, 500).child(text(WORDS).wrap().align(Alignment::End).underline())
+    });
+    let lines = decorations(&output.expect("layout"));
+    assert!(lines.len() > 1);
+    // Spaces that the lines were split at are left out.
+    assert!(lines.iter().all(|[_, end]| (end - 100.).abs() < 0.1));
 }
 
 /// Font sizes are lengths, and only pixels ignore the scale of the scene.

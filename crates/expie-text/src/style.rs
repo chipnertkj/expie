@@ -24,6 +24,10 @@ pub struct TextStyle {
     pub slant: Option<FontStyle>,
     /// Brush for the glyphs, relative to the area of the whole text.
     pub brush: Option<Brush>,
+    /// Whether to draw a line below the text.
+    pub underline: Option<bool>,
+    /// Whether to draw a line through the text.
+    pub strikethrough: Option<bool>,
 }
 
 impl TextStyle {
@@ -36,6 +40,8 @@ impl TextStyle {
             weight: None,
             slant: None,
             brush: None,
+            underline: None,
+            strikethrough: None,
         }
     }
 }
@@ -92,6 +98,20 @@ pub trait Styled: Sized {
         self.style_mut().brush = Some(brush.into());
         self
     }
+
+    /// Draw a line below the text.
+    #[must_use = "builder"]
+    fn underline(mut self) -> Self {
+        self.style_mut().underline = Some(true);
+        self
+    }
+
+    /// Draw a line through the text.
+    #[must_use = "builder"]
+    fn strikethrough(mut self) -> Self {
+        self.style_mut().strikethrough = Some(true);
+        self
+    }
 }
 
 /// A [`TextStyle`] with a value for every property.
@@ -106,8 +126,12 @@ pub(crate) struct ResolvedStyle {
 /// Properties that only affect how text is drawn.
 #[derive(Debug, Clone)]
 pub(crate) struct PaintStyle {
-    /// Brush for the glyphs.
+    /// Brush for the glyphs and lines.
     pub(crate) brush: Brush,
+    /// Whether to draw a line below the text.
+    pub(crate) underline: bool,
+    /// Whether to draw a line through the text.
+    pub(crate) strikethrough: bool,
 }
 
 impl ResolvedStyle {
@@ -125,6 +149,8 @@ impl ResolvedStyle {
             },
             paint: PaintStyle {
                 brush: css::BLACK.into(),
+                underline: false,
+                strikethrough: false,
             },
         }
     }
@@ -139,6 +165,8 @@ impl ResolvedStyle {
             weight,
             slant,
             brush,
+            underline,
+            strikethrough,
         } = style;
         Self {
             font: FontKey {
@@ -151,6 +179,8 @@ impl ResolvedStyle {
             },
             paint: PaintStyle {
                 brush: brush.unwrap_or_else(|| paint.brush.clone()),
+                underline: underline.unwrap_or(paint.underline),
+                strikethrough: strikethrough.unwrap_or(paint.strikethrough),
             },
         }
     }

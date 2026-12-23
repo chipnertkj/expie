@@ -21,6 +21,7 @@ use parley::{Alignment, PositionedLayoutItem};
 use crate::{
     TextStore,
     cache::{Lines, ShapedText, TextKey},
+    decoration::{Decorations, visible_extent},
     item::{TextContent, TextCx, TextItem},
     style::{PaintStyle, ResolvedStyle, Styled, TextStyle},
 };
@@ -212,36 +213,50 @@ impl<'id> Glyphs<'id> for TextGlyphs {
         _cx: &ShapeCx<'id, '_>,
         draw: &mut dyn FnMut(GlyphRun<'_>),
     ) -> Result<(), PaintErrorKind> {
-        // PERF: Both buffers are reused by all runs of the text.
+        let Some(lines) = self.lines.get() else {
+            return Ok(());
+        };
+        let is_decorated = |style: &PaintStyle| style.underline || style.strikethrough;
+        let is_decorated = self.styles.iter().any(is_decorated);
+        let mut decorations = Decorations::default();
+        // PERF: The buffers are reused by all runs of the text.
+        let mut rects = Vec::new();
         let mut glyphs = Vec::new();
         let mut coords = Vec::new();
-        let lines = self.lines.get().into_iter().flat_map(|lines| lines.lines());
-        for item in lines.flat_map(|line| line.items()) {
-            let PositionedLayoutItem::GlyphRun(positioned) = item else {
-                continue;
-            };
-            let run = positioned.run();
-            let style = positioned.style().brush.map_or(0, |span| span + 1);
-            let Some(style) = self.styles.get(style) else {
-                continue;
-            };
-            glyphs.clear();
-            glyphs.extend(positioned.positioned_glyphs().map(|glyph| Glyph {
-                id: glyph.id,
-                x: glyph.x,
-                y: glyph.y,
-            }));
-            coords.clear();
-            coords.extend(run.normalized_coords().iter().map(|coord| coord.to_bits()));
-            draw(GlyphRun {
-                font: run.font(),
-                font_size: run.font_size(),
-                normalized_coords: &coords,
-                skew: run.synthesis().skew(),
-                embolden: run.synthesis().embolden(),
-                brush: &style.brush,
-                glyphs: &glyphs,
-            });
+        for line in lines.lines() {
+            let extent = is_decorated.then(|| visible_extent(&line, lines.is_rtl()));
+            for item in line.items() {
+                let PositionedLayoutItem::GlyphRun(positioned) = item else {
+                    continue;
+                };
+                let run = positioned.run();
+                let style = positioned.style().brush.map_or(0, |span| span + 1);
+                let Some(style) = self.styles.get(style) else {
+                    continue;
+                };
+                rects.clear();
+                if let Some(extent) = extent {
+                    rects.extend(decorations.place(style, &positioned, extent));
+                }
+                glyphs.clear();
+                glyphs.extend(positioned.positioned_glyphs().map(|glyph| Glyph {
+                    id: glyph.id,
+                    x: glyph.x,
+                    y: glyph.y,
+                }));
+                coords.clear();
+                coords.extend(run.normalized_coords().iter().map(|coord| coord.to_bits()));
+                draw(GlyphRun {
+                    font: run.font(),
+                    font_size: run.font_size(),
+                    normalized_coords: &coords,
+                    skew: run.synthesis().skew(),
+                    embolden: run.synthesis().embolden(),
+                    brush: &style.brush,
+                    glyphs: &glyphs,
+                    decorations: &rects,
+                });
+            }
         }
         Ok(())
     }
