@@ -1,11 +1,12 @@
-//! State accumulation for input.
+//! Input part of the store of a host.
 
 use expie_elab::StableId;
 use expie_paint::Regions;
 
 use crate::{Areas, InputState};
 
-/// Areas collected while lowering terms.
+/// Gives areas their state while they are built, and collects them into
+/// [`Areas`].
 ///
 /// Meant to be a part of a host's own store, next to a [`PaintStore`].
 ///

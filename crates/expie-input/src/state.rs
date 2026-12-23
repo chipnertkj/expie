@@ -1,4 +1,4 @@
-//! State of areas that depends on input.
+//! State that the contents of an area can depend on.
 
 use expie_elab::{StableId, for_each_tuple_12};
 use expie_paint::kurbo::Point;
@@ -48,16 +48,21 @@ impl InputState {
     }
 }
 
-/// State that can be read while building an area.
+/// State that can be passed to the contents of an area using [`area_with`].
 ///
 /// Implemented for each kind of state, using the part of the store `S` that it
 /// comes from. Tuples read several kinds of state, in any order.
+///
+/// [`area_with`]: crate::term::area_with
 pub trait ReadState<S> {
     /// Get the state of an area.
     fn read(store: &S, area: StableId) -> Self;
 }
 
-/// What the pointer is doing to an area.
+/// State passed to the contents of an [`area()`], for example to highlight a
+/// button under the pointer.
+///
+/// [`area()`]: crate::term::area()
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct AreaState {
     /// Whether the pointer is over the area, or over another area inside of it.

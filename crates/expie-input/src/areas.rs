@@ -1,4 +1,4 @@
-//! Areas of a finished pass.
+//! Finding areas by position.
 
 use expie_elab::StableId;
 use expie_paint::{Regions, kurbo::Point};
