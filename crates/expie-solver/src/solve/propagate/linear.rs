@@ -47,21 +47,23 @@ impl<K, V> SeededSystem<K, V> {
         K: Clone,
         V: Real,
     {
+        let eq = &self.linear_eqs[index];
         let SeededLinearEq {
             eq_index,
             residual,
             unknowns,
-            ref terms,
-        } = self.linear_eqs[index];
+            ..
+        } = *eq;
         match unknowns {
             // This equation is fully known, so the residual must be close to 0.
             0 if tolerance.relevant_residual(residual) => {
+                let eq_index = eq_index.get();
                 Err(LinearPropagateError::Unsatisfied { eq_index, residual })
             }
             // Exactly one unknown remains. The equation uniquely determines its
             // value, so we can bind it directly.
             1 => {
-                let term = self.terms[terms.clone()]
+                let term = self.terms[eq.terms()]
                     .iter()
                     .find(|t| !t.coeff.is_zero() && self.vars.value(t.target).is_none())
                     .cloned();

@@ -94,7 +94,7 @@ impl<K, V> SolveSession<K, V> {
     {
         let vars = &self.seeded.vars;
         let binding = vars.binding(vars.find(var)?)?;
-        Some(binding.origin)
+        Some(binding.origin.get())
     }
 
     /// Iterate over the variables referenced by the equation at a constraint

@@ -1,6 +1,6 @@
 //! Dense variable storage.
 
-use crate::DenseKey;
+use crate::{DenseKey, solve::packed_index::PackedIndex};
 
 /// An error indicating that a variable is already bound to a different value.
 #[derive(thiserror::Error, Debug, Clone, Copy, PartialEq, Eq)]
@@ -20,13 +20,13 @@ pub struct BindError<K, V> {
 ///
 /// Allocated consecutively in the order variables are first mentioned.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::solve) struct VarId(u32);
+pub(in crate::solve) struct VarId(PackedIndex);
 
 impl VarId {
     /// Get the position as an index.
     #[must_use = "getter"]
     pub(in crate::solve) const fn index(self) -> usize {
-        self.0 as usize
+        self.0.get()
     }
 }
 
@@ -40,7 +40,7 @@ pub(in crate::solve) struct Binding<V> {
     ///
     /// [`Constraint`]: crate::Constraint
     /// [`System`]: crate::System
-    pub(in crate::solve) origin: usize,
+    pub(in crate::solve) origin: PackedIndex,
 }
 
 /// A structure mapping variables in a [`System`] to values.
@@ -79,7 +79,7 @@ impl<K, V> VarTable<K, V> {
     /// mention.
     ///
     /// # Panics
-    /// If the table exceeds [`u32::MAX`] variables.
+    /// If the table exceeds the range of a [`PackedIndex`].
     pub(in crate::solve) fn mention(&mut self, key: K) -> VarId
     where
         K: DenseKey,
@@ -89,10 +89,10 @@ impl<K, V> VarTable<K, V> {
             self.ids.resize(index + 1, None);
         }
         *self.ids[index].get_or_insert_with(|| {
-            let id = u32::try_from(self.keys.len()).expect("too many variables");
+            let id = VarId(PackedIndex::new(self.keys.len()));
             self.keys.push(key);
             self.bindings.push(None);
-            VarId(id)
+            id
         })
     }
 
@@ -133,7 +133,7 @@ impl<K, V> VarTable<K, V> {
         &mut self,
         var: VarId,
         value: V,
-        origin: usize,
+        origin: PackedIndex,
     ) -> Result<(), BindError<K, V>>
     where
         K: Clone,
@@ -145,7 +145,7 @@ impl<K, V> VarTable<K, V> {
                 target: self.keys[var.index()].clone(),
                 has: existing.value.clone(),
                 tried: value,
-                origin: existing.origin,
+                origin: existing.origin.get(),
             })
         } else {
             *slot = Some(Binding { value, origin });
@@ -161,10 +161,11 @@ impl<K, V> VarTable<K, V> {
 
     /// Iterate over the variables which are not bound yet.
     pub(in crate::solve) fn unbound(&self) -> impl Iterator<Item = VarId> {
-        (0..)
-            .map(VarId)
-            .zip(&self.bindings)
-            .filter_map(|(var, binding)| binding.is_none().then_some(var))
+        self.bindings
+            .iter()
+            .enumerate()
+            .filter(|(_, binding)| binding.is_none())
+            .map(|(index, _)| VarId(PackedIndex::new(index)))
     }
 
     /// Iterate over the variable-value pairs of every bound variable.

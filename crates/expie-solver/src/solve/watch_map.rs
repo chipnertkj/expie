@@ -1,6 +1,6 @@
 //! Solver dependency tracking.
 
-use crate::solve::var_table::VarId;
+use crate::solve::{packed_index::PackedIndex, var_table::VarId};
 
 /// An index into the lists of [`LinearEq`]s or [`ForwardEq`]s in a
 /// [`SeededSystem`].
@@ -22,11 +22,11 @@ pub(in crate::solve) enum EqWatchIndex {
     /// An index into the [`SeededSystem::linear_eqs`] list.
     ///
     /// [`SeededSystem::linear_eqs`]: crate::solve::seed::SeededSystem::linear_eqs
-    Linear(usize),
+    Linear(PackedIndex),
     /// An index into the [`SeededSystem::forward_eqs`] list.
     ///
     /// [`SeededSystem::forward_eqs`]: crate::solve::seed::SeededSystem::forward_eqs
-    Forward(usize),
+    Forward(PackedIndex),
 }
 
 /// An equation that depends on a variable.

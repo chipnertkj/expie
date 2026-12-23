@@ -5,6 +5,7 @@ use num_traits::real::Real;
 use crate::{
     Tolerance,
     solve::{
+        packed_index::PackedIndex,
         seed::SeededSystem,
         var_table::VarId,
         watch_map::{EqWatchIndex, Watch},
@@ -65,16 +66,18 @@ impl<K, V> SeededSystem<K, V> {
             let Watch { eq, coeff } = self.watching.watches(var)[i];
             match eq {
                 EqWatchIndex::Linear(index) => {
-                    let eq = &mut self.linear_eqs[index];
+                    let eq = &mut self.linear_eqs[index.get()];
                     // The equation that produced this bind is already
                     // satisfied by it.
                     if eq.eq_index == binding.origin {
                         continue;
                     }
                     eq.fold(coeff * binding.value);
-                    self.propagate_linear_eq(index, tolerance)?;
+                    self.propagate_linear_eq(index.get(), tolerance)?;
                 }
-                EqWatchIndex::Forward(index) => self.propagate_forward_eq(index, tolerance)?,
+                EqWatchIndex::Forward(index) => {
+                    self.propagate_forward_eq(index.get(), tolerance)?;
+                }
             }
         }
         Ok(())
@@ -84,14 +87,15 @@ impl<K, V> SeededSystem<K, V> {
     ///
     /// # Panics
     /// If `var` is already bound.
-    fn bind_derived(&mut self, var: VarId, value: V, eq_index: usize)
+    fn bind_derived(&mut self, var: VarId, value: V, eq_index: PackedIndex)
     where
         K: Clone,
         V: Clone,
     {
         assert!(
             self.vars.bind(var, value, eq_index).is_ok(),
-            "attempted to rebind var while propagating eq `{eq_index}`"
+            "attempted to rebind var while propagating eq `{}`",
+            eq_index.get()
         );
         self.bind_log.record(var);
     }

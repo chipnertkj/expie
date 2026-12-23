@@ -60,9 +60,9 @@ impl<K, V> SeededSystem<K, V> {
                     target: self.vars.key(target).clone(),
                     has,
                     tried: expected,
-                    origin,
+                    origin: origin.get(),
                 },
-                eq_index,
+                eq_index: eq_index.get(),
             }),
         }
     }

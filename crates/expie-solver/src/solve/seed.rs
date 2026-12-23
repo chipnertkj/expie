@@ -25,6 +25,7 @@ use crate::{
     solve::{
         BindError, Solution,
         bind_log::BindLog,
+        packed_index::PackedIndex,
         var_table::{VarId, VarTable},
         watch_map::{EqWatchIndex, Watch, WatchMap},
     },
@@ -131,16 +132,26 @@ pub(in crate::solve) struct SeededLinearEq<V> {
     /// The index of the [`LinearEq`] in the source [`System`].
     ///
     /// [`System`]: crate::System
-    pub(in crate::solve) eq_index: usize,
-    /// Range of the equation's terms in [`SeededSystem::terms`].
+    pub(in crate::solve) eq_index: PackedIndex,
+    /// Start of the equation's terms in [`SeededSystem::terms`].
     ///
     /// Like terms are combined. Terms with an irrelevant coefficient are kept
     /// with a coefficient of zero, only to record that they were mentioned.
-    pub(in crate::solve) terms: Range<usize>,
+    terms_start: PackedIndex,
+    /// End of the equation's terms in [`SeededSystem::terms`].
+    terms_end: PackedIndex,
     /// Constant term minus contributions from variables folded so far.
     pub(in crate::solve) residual: V,
     /// Number of relevant terms that were not folded into the residual yet.
-    pub(in crate::solve) unknowns: usize,
+    pub(in crate::solve) unknowns: u32,
+}
+
+impl<V> SeededLinearEq<V> {
+    /// Range of the equation's terms in [`SeededSystem::terms`].
+    #[must_use = "getter"]
+    pub(in crate::solve) const fn terms(&self) -> Range<usize> {
+        self.terms_start.get()..self.terms_end.get()
+    }
 }
 
 /// A [`ForwardEq`] that has been [seeded].
@@ -155,7 +166,7 @@ pub(in crate::solve) struct SeededForwardEq<V> {
     /// The index of the [`ForwardEq`] in the source [`System`].
     ///
     /// [`System`]: crate::System
-    pub(in crate::solve) eq_index: usize,
+    pub(in crate::solve) eq_index: PackedIndex,
 }
 
 /// Bookkeeping needed only while constraints are being seeded.
@@ -229,21 +240,21 @@ impl<K, V> SeededSystem<K, V> {
         // Equations are seeded in order, so both lists are sorted by index.
         let linear = self
             .linear_eqs
-            .binary_search_by_key(&eq_index, |eq| eq.eq_index)
+            .binary_search_by_key(&eq_index, |eq| eq.eq_index.get())
             .into_iter()
-            .flat_map(|index| &self.terms[self.linear_eqs[index].terms.clone()])
+            .flat_map(|index| &self.terms[self.linear_eqs[index].terms()])
             .map(|term| &term.target);
         let forward = self
             .forward_eqs
-            .binary_search_by_key(&eq_index, |eq| eq.eq_index)
+            .binary_search_by_key(&eq_index, |eq| eq.eq_index.get())
             .into_iter()
             .flat_map(|index| self.forward_eqs[index].inner.vars());
         linear.chain(forward).map(|&var| self.vars.key(var))
     }
 
     /// Allocates the index of the next constraint.
-    const fn alloc_eq_index(&mut self) -> usize {
-        let eq_index = self.next_eq_index;
+    fn alloc_eq_index(&mut self) -> PackedIndex {
+        let eq_index = PackedIndex::new(self.next_eq_index);
         self.next_eq_index += 1;
         eq_index
     }
@@ -308,7 +319,10 @@ impl<K, V> SeededSystem<K, V> {
                 SeedProvenance::Computed if tolerance.eq_residual(value, source.has) => Ok(()),
                 // Otherwise, the variable is already bound to a different
                 // value.
-                _ => Err(SeedError::AlreadyBound { source, eq_index }),
+                _ => Err(SeedError::AlreadyBound {
+                    source,
+                    eq_index: eq_index.get(),
+                }),
             },
         }
     }
@@ -327,7 +341,7 @@ impl<K, V> SeededSystem<K, V> {
         V: Real,
     {
         let eq_index = self.alloc_eq_index();
-        let eq = EqWatchIndex::Linear(self.linear_eqs.len());
+        let eq = EqWatchIndex::Linear(PackedIndex::new(self.linear_eqs.len()));
         let LinearEq {
             terms,
             const_term: residual,
@@ -363,7 +377,8 @@ impl<K, V> SeededSystem<K, V> {
         }
         self.linear_eqs.push(SeededLinearEq {
             eq_index,
-            terms: start..self.terms.len(),
+            terms_start: PackedIndex::new(start),
+            terms_end: PackedIndex::new(self.terms.len()),
             residual,
             unknowns,
         });
@@ -378,7 +393,7 @@ impl<K, V> SeededSystem<K, V> {
         V: Real,
     {
         let eq_index = self.alloc_eq_index();
-        let eq = EqWatchIndex::Forward(self.forward_eqs.len());
+        let eq = EqWatchIndex::Forward(PackedIndex::new(self.forward_eqs.len()));
         let inner = forward_eq.map_vars(|key| self.vars.mention(key));
         let [_, &lhs, &rhs] = inner.vars();
         let coeff = V::one();
@@ -394,7 +409,7 @@ mod tests {
     use super::EqWatchIndex;
     use crate::{
         AbsDiff, Constraint, LinearEq, LinearEqTerm, Max, Min, Seed, Tolerance,
-        solve::seed::SeededSystem,
+        solve::{packed_index::PackedIndex, seed::SeededSystem},
     };
 
     // Regression test.
@@ -422,6 +437,7 @@ mod tests {
         let tolerance = Tolerance::default();
         let seeded = SeededSystem::seed(system, tolerance).expect("seeded system");
 
+        let [linear, first, second, third] = [0, 0, 1, 2].map(PackedIndex::new);
         // Verify an equation mentions the variables it watches.
         macro_rules! assert_watch {
             ($yes:expr, !$no:expr, $index:expr) => {
@@ -439,10 +455,10 @@ mod tests {
             };
         }
 
-        assert_watch!([s], ![lhs, rhs, target], EqWatchIndex::Linear(0)); // linear eq
-        assert_watch!([lhs, rhs], ![s, target], EqWatchIndex::Forward(0)); // abs diff
-        assert_watch!([lhs, rhs], ![s, target], EqWatchIndex::Forward(1)); // min
-        assert_watch!([lhs, rhs], ![s, target], EqWatchIndex::Forward(2)); // max
+        assert_watch!([s], ![lhs, rhs, target], EqWatchIndex::Linear(linear)); // linear eq
+        assert_watch!([lhs, rhs], ![s, target], EqWatchIndex::Forward(first)); // abs diff
+        assert_watch!([lhs, rhs], ![s, target], EqWatchIndex::Forward(second)); // min
+        assert_watch!([lhs, rhs], ![s, target], EqWatchIndex::Forward(third)); // max
     }
 
     // Regression test.
@@ -462,8 +478,8 @@ mod tests {
             let var = seeded.vars.find(&key).expect("mentioned variable");
             for watch in seeded.watching.watches(var) {
                 match watch.eq {
-                    EqWatchIndex::Linear(index) => assert!(index < seeded.linear_eqs.len()),
-                    EqWatchIndex::Forward(index) => assert!(index < seeded.forward_eqs.len()),
+                    EqWatchIndex::Linear(index) => assert!(index.get() < seeded.linear_eqs.len()),
+                    EqWatchIndex::Forward(index) => assert!(index.get() < seeded.forward_eqs.len()),
                 }
             }
         }
