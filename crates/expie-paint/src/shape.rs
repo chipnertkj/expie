@@ -18,7 +18,7 @@ use crate::{
 /// Explicit prelude for this module to be exported from
 /// [`crate::term_prelude`].
 pub(crate) mod prelude {
-    pub use super::{Full, Shape as _, full};
+    pub use super::{Content, Full, Shape as _, content, full};
 }
 
 /// An outline that depends on the solved layout.
@@ -113,5 +113,26 @@ impl<'id> Shape<'id> for Full {
 
     fn resolve(&self, cx: &ShapeCx<'id, '_>) -> Result<Self::Path, PaintErrorKind> {
         Ok(cx.take())
+    }
+}
+
+/// The area that the surrounding layout term gives to its children.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Content;
+
+/// The area that the surrounding layout term gives to its children, i.e. its
+/// give-AABB.
+///
+/// This is smaller than [`full`] in terms such as `inset` and `margin`.
+#[must_use = "constructor"]
+pub const fn content() -> Content {
+    Content
+}
+
+impl<'id> Shape<'id> for Content {
+    type Path = Rect;
+
+    fn resolve(&self, cx: &ShapeCx<'id, '_>) -> Result<Self::Path, PaintErrorKind> {
+        cx.give()
     }
 }

@@ -35,6 +35,22 @@ fn fill_uses_surrounding_term_in_tree_order() {
     });
 }
 
+/// `full` covers the whole term, while `content` leaves out the inset edges.
+#[test]
+fn content_excludes_inset() {
+    let scene = render!(
+        frame(240, 120)
+            .child(Inset::uniform(10).child((full().fill(css::RED), content().fill(css::BLUE))))
+    )
+    .expect("scene");
+    assert_scene_eq(&scene, |scene| {
+        let rule = Fill::NonZero;
+        let id = Affine::IDENTITY;
+        scene.fill(rule, id, css::RED, None, &Rect::new(0., 0., 240., 120.));
+        scene.fill(rule, id, css::BLUE, None, &Rect::new(10., 10., 230., 110.));
+    });
+}
+
 /// Gradients move along with the term.
 #[test]
 fn gradient_is_relative_to_term() {
