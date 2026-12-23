@@ -49,6 +49,7 @@ fn takes_size_of_image() {
             scene_scale: SceneScale(2.),
             ..SceneMetrics::default()
         },
+        ..TestHost::default()
     };
     let scene = render!(host, |_pass| Array::horizontal()
         .child((frame(10, 5), image(data.clone()))));

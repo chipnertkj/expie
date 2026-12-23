@@ -1,13 +1,15 @@
-//! Verify that groups affect only the paints inside of them.
+//! Verify that groups affect only the paints and regions inside of them.
 
 mod common;
 
-use common::{assert_scene_eq, render};
-use expie_elab::trait_prelude::*;
+use std::panic::Location;
+
+use common::{TestHost, TestStore, assert_scene_eq, render};
+use expie_elab::{EffectDialect, Host, PassCx, StableId, Term, trait_prelude::*};
 use expie_layout::term_prelude::*;
 use expie_paint::{
-    Scene,
-    kurbo::{Affine, Rect},
+    PaintPass, Scene, Shape,
+    kurbo::{Affine, Point, Rect},
     peniko::{BlendMode, Color, Fill, color::palette::css},
     term_prelude::*,
 };
@@ -85,4 +87,78 @@ fn opacity_groups_nested_paints() {
 fn opacity_needs_no_area() {
     let scene = render!(opacity(0.5).child(frame(40, 20).child(full().fill(css::RED))));
     assert!(scene.is_ok());
+}
+
+/// Term that adds a region with its own identity.
+struct Region<S>(S);
+
+impl<'id, H, D, E, S> Term<'id, H, D, E> for Region<S>
+where
+    H: Host<Store<'id> = TestStore<'id>>,
+    D: EffectDialect,
+    S: Shape<'id>,
+{
+    fn lower(self, cx: &mut PassCx<'id, '_, '_, H, D, E>) {
+        let Self(shape) = self;
+        let (node, id) = (cx.target_node(), cx.stable_id());
+        cx.push_region(node, id, shape, Location::caller());
+    }
+}
+
+/// Get the regions at each position, numbered in the order they were added.
+macro_rules! regions_at {
+    ($term:expr, $positions:expr) => {{
+        let host = TestHost::default();
+        render!(host, |pass| $term).expect("scene");
+        let regions = host.regions.take();
+        // The first position is expected to be inside of all regions.
+        let mut all: Vec<StableId> = regions.at($positions[0].into()).collect();
+        all.reverse();
+        let index = |id| all.iter().position(|other| *other == id).expect("region");
+        $positions.map(|position: (f64, f64)| {
+            let at = regions.at(Point::from(position));
+            at.map(index).collect::<Vec<_>>()
+        })
+    }};
+}
+
+/// Regions added later are on top, no matter how deep they are.
+#[test]
+fn regions_are_found_from_the_top() {
+    let found = regions_at!(
+        frame(240, 120).child((
+            Region(full()),
+            frame(100, 100).child(Region(full())),
+            frame(40, 20).child(Region(full())),
+        )),
+        [(10., 10.), (60., 60.), (200., 60.), (300., 60.)]
+    );
+    assert_eq!(found, [vec![2, 1, 0], vec![1, 0], vec![0], vec![]]);
+}
+
+/// Corners that are cut off do not belong to a region.
+#[test]
+fn regions_follow_their_shape() {
+    let found = regions_at!(
+        frame(100, 100).child((Region(full()), Region(rounded(50)))),
+        [(50., 50.), (5., 5.)]
+    );
+    assert_eq!(found, [vec![1, 0], vec![0]]);
+}
+
+/// Regions are visible only inside of all clips around them.
+#[test]
+fn clips_limit_regions() {
+    let found = regions_at!(
+        frame(240, 120).child((
+            Region(full()),
+            clip(rounded(60)).child(frame(100, 100).child((
+                Region(full()),
+                opacity(0.5).child(clip(full()).child(frame(240, 40).child(Region(full())))),
+            ))),
+            Region(full()),
+        )),
+        [(60., 30.), (2., 2.), (150., 30.)]
+    );
+    assert_eq!(found, [vec![3, 2, 1, 0], vec![3, 0], vec![3, 0]]);
 }

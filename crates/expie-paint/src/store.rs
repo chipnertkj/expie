@@ -2,7 +2,7 @@
 
 use std::panic::Location;
 
-use expie_elab::{EffectDialect, Host, NodeId, PassCx};
+use expie_elab::{EffectDialect, Host, NodeId, PassCx, StableId};
 
 use crate::{
     Shape,
@@ -44,6 +44,17 @@ pub(crate) enum PaintOp<'id> {
         /// The shape to clip to.
         shape: Box<dyn ResolveOutline<'id> + 'id>,
         /// Source location of the clip.
+        location: &'static Location<'static>,
+    },
+    /// Add one of the [`Regions`](crate::Regions).
+    Region {
+        /// The node under which the operation was lowered.
+        node: Option<NodeId<'id>>,
+        /// Identity of the region.
+        id: StableId,
+        /// Shape of the region.
+        shape: Box<dyn ResolveOutline<'id> + 'id>,
+        /// Source location of the region.
         location: &'static Location<'static>,
     },
     /// Begin a layer with the given opacity.
@@ -98,6 +109,18 @@ pub trait PaintPass<'id> {
     /// The image uses the same area as a paint pushed with `node`.
     fn push_image(&mut self, node: Option<NodeId<'id>>, image: ImagePaint);
 
+    /// Add a region on top of everything drawn so far, without drawing it.
+    ///
+    /// The shape uses the same area as a paint pushed with `node`. The region
+    /// can be found using [`PaintStore::regions`].
+    fn push_region<S: Shape<'id>>(
+        &mut self,
+        node: Option<NodeId<'id>>,
+        id: StableId,
+        shape: S,
+        location: &'static Location<'static>,
+    );
+
     /// Clip everything drawn inside of `f`.
     ///
     /// The shape of the clip uses the same area as a paint pushed with `node`.
@@ -125,6 +148,22 @@ impl<'id> PaintPass<'id> for PaintStore<'id> {
 
     fn push_image(&mut self, node: Option<NodeId<'id>>, image: ImagePaint) {
         self.push_draw(node, image);
+    }
+
+    fn push_region<S: Shape<'id>>(
+        &mut self,
+        node: Option<NodeId<'id>>,
+        id: StableId,
+        shape: S,
+        location: &'static Location<'static>,
+    ) {
+        let shape = Box::new(shape);
+        self.ops.push(PaintOp::Region {
+            node,
+            id,
+            shape,
+            location,
+        });
     }
 
     fn with_clip<S: Shape<'id>, R>(
@@ -164,6 +203,17 @@ where
 
     fn push_image(&mut self, node: Option<NodeId<'id>>, image: ImagePaint) {
         self.store_mut().as_mut().push_image(node, image);
+    }
+
+    fn push_region<S: Shape<'id>>(
+        &mut self,
+        node: Option<NodeId<'id>>,
+        id: StableId,
+        shape: S,
+        location: &'static Location<'static>,
+    ) {
+        let store = self.store_mut().as_mut();
+        store.push_region(node, id, shape, location);
     }
 
     fn with_clip<S: Shape<'id>, R>(

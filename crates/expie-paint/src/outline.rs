@@ -5,7 +5,7 @@ use std::fmt::Debug;
 use crate::{
     Shape, ShapeCx,
     error::PaintErrorKind,
-    kurbo::{BezPath, Rect, RoundedRect, Shape as _},
+    kurbo::{BezPath, Point, Rect, RoundedRect, Shape as _},
 };
 
 /// How far curves of an [`Outline::Path`] may be from the exact shape, in
@@ -21,6 +21,17 @@ pub(crate) enum Outline {
     Rounded(RoundedRect),
     /// Any other outline.
     Path(BezPath),
+}
+
+impl Outline {
+    /// Check if `position` is inside of the outline.
+    pub(crate) fn contains(&self, position: Point) -> bool {
+        match self {
+            Self::Rect(rect) => rect.contains(position),
+            Self::Rounded(rounded) => rounded.contains(position),
+            Self::Path(path) => path.contains(position),
+        }
+    }
 }
 
 /// Dyn-compatible part of a [`Shape`].

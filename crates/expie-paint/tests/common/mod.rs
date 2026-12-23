@@ -1,8 +1,10 @@
 //! Host used by paint tests, holding both layout and paint.
 
+use std::cell::RefCell;
+
 use expie_elab::{EffectDialect, Effects, Hierarchy, Host};
 use expie_layout::{LayoutStore, primitive::unit::SceneMetrics};
-use expie_paint::{PaintStore, Scene, error::PaintError};
+use expie_paint::{PaintStore, Regions, Scene, error::PaintError};
 use expie_solver::Tolerance;
 
 /// A host that solves layout, then draws paints using the result.
@@ -10,6 +12,8 @@ use expie_solver::Tolerance;
 pub struct TestHost {
     /// Metrics used for both layout and paint.
     pub scene_metrics: SceneMetrics,
+    /// Regions of the last pass.
+    pub regions: RefCell<Regions>,
 }
 
 /// Store of the [`TestHost`].
@@ -59,6 +63,8 @@ impl Host for TestHost {
         let layout = layout
             .solve(&hierarchy, Tolerance::default())
             .expect("layout");
+        let regions = paint.regions(&hierarchy, &layout, self.scene_metrics)?;
+        self.regions.replace(regions);
         paint.render(&hierarchy, &layout, self.scene_metrics)
     }
 }

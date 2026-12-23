@@ -8,12 +8,14 @@ pub mod shape;
 pub mod term;
 
 mod outline;
+mod region;
 mod store;
 mod vello;
 
 pub use ::vello::{Scene, kurbo, peniko};
 
 pub use self::{
+    region::Regions,
     shape::{Shape, ShapeCx},
     store::{PaintPass, PaintStore},
 };

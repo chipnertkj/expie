@@ -34,7 +34,11 @@ fn lengths_use_scene_metrics() {
         scene_scale: SceneScale(2.),
         ppi: Ppi(100.),
     };
-    let scene = render!(TestHost { scene_metrics }, |pass| frame(120, 60).child((
+    let host = TestHost {
+        scene_metrics,
+        ..TestHost::default()
+    };
+    let scene = render!(host, |pass| frame(120, 60).child((
         rounded(8.su()).fill(css::RED),
         rounded(8.px()).fill(css::RED),
         rounded(0.25.in_()).fill(css::RED),

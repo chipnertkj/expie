@@ -247,6 +247,7 @@ impl<'id> PaintStore<'id> {
                         .map_err(|kind| PaintError { kind, location })?;
                     push_clip(&mut scene, &outline);
                 }
+                PaintOp::Region { .. } => {}
                 PaintOp::PushOpacity(alpha) => {
                     let blend = BlendMode::default();
                     scene.push_layer(Fill::NonZero, blend, *alpha, Affine::IDENTITY, &UNCLIPPED);
