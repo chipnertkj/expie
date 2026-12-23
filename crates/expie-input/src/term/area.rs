@@ -8,16 +8,18 @@ use expie_paint::{
     shape::{Full, full},
 };
 
-use crate::{AreaState, InputStore, ReadState};
+use crate::{AreaPart, AreaState, InputStore, ReadState};
 
 /// Interactive area [`Term`].
 #[derive(derive_more::Debug, Clone)]
-pub struct Area<R, F, S = Full> {
+pub struct Area<R, F, S = Full, P = ()> {
     /// Builds the contents of the area from its state.
     #[debug(skip)]
     pub build: F,
     /// The shape that responds to the pointer.
     pub shape: S,
+    /// Settings added using [`Self::with`].
+    pub parts: P,
     /// Source location of this occurrence.
     pub location: &'static Location<'static>,
     /// The type of state passed to [`Self::build`].
@@ -54,31 +56,55 @@ pub const fn area_with<R, T, F: FnOnce(R) -> T>(build: F) -> Area<R, F> {
     Area {
         build,
         shape: full(),
+        parts: (),
         location: Location::caller(),
         state: PhantomData,
     }
 }
 
-impl<R, F> Area<R, F> {
+impl<R, F, P> Area<R, F, Full, P> {
     /// Respond to the pointer only inside of `shape`.
     #[must_use = "builder"]
-    pub fn shape<S>(self, shape: S) -> Area<R, F, S> {
+    pub fn shape<S>(self, shape: S) -> Area<R, F, S, P> {
         let Self {
             build,
             shape: _,
+            parts,
             location,
             state,
         } = self;
         Area {
             build,
             shape,
+            parts,
             location,
             state,
         }
     }
 }
 
-impl<'id, H, D, E, R, F, T, S> Term<'id, H, D, E> for Area<R, F, S>
+impl<R, F, S, P> Area<R, F, S, P> {
+    /// Add a setting defined by another crate, see [`AreaPart`].
+    #[must_use = "builder"]
+    pub fn with<N>(self, part: N) -> Area<R, F, S, (P, N)> {
+        let Self {
+            build,
+            shape,
+            parts,
+            location,
+            state,
+        } = self;
+        Area {
+            build,
+            shape,
+            parts: (parts, part),
+            location,
+            state,
+        }
+    }
+}
+
+impl<'id, H, D, E, R, F, T, S, P> Term<'id, H, D, E> for Area<R, F, S, P>
 where
     H: Host,
     for<'a, 'b> PassCx<'id, 'a, 'b, H, D, E>: PaintPass<'id>,
@@ -87,6 +113,7 @@ where
     F: FnOnce(R) -> T,
     T: Term<'id, H, D, E>,
     S: Shape<'id>,
+    P: AreaPart<'id, H, D, E>,
 {
     fn lower(self, cx: &mut PassCx<'id, '_, '_, H, D, E>)
     where
@@ -95,6 +122,7 @@ where
         let Self {
             build,
             shape,
+            parts,
             location,
             state: _,
         } = self;
@@ -102,6 +130,7 @@ where
         let state = R::read(cx.store(), id);
         cx.push_region(node, id, shape, location);
         let outer = cx.store_mut().as_mut().begin_area(id);
+        parts.attach(id, cx);
         // An area can be the only child of another one, so its contents need a
         // place of their own.
         let contents = cx.place().child(0);

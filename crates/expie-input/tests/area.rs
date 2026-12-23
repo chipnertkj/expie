@@ -3,10 +3,10 @@
 use std::cell::RefCell;
 
 use expie_elab::{
-    EffectDialect, Effects, Hierarchy, Host, NoEffects, StableId, Term, term_prelude::*,
+    EffectDialect, Effects, Hierarchy, Host, NoEffects, PassCx, StableId, Term, term_prelude::*,
     trait_prelude::*,
 };
-use expie_input::{Areas, InputState, InputStore, ReadState, term_prelude::*};
+use expie_input::{AreaPart, Areas, InputState, InputStore, ReadState, term_prelude::*};
 use expie_layout::{LayoutStore, primitive::unit::SceneMetrics, term_prelude::*};
 use expie_paint::{PaintStore, term_prelude::*};
 use expie_solver::Tolerance;
@@ -230,4 +230,35 @@ fn reads_several_types_of_state() {
         panic!("unexpected state: {ids:?}");
     };
     assert!(a != b && b != c && a != c);
+}
+
+/// Part that records which area it is attached to.
+struct Record<'a>(&'static str, &'a RefCell<Vec<(&'static str, StableId)>>);
+
+impl<'id, H: Host, D: EffectDialect, E> AreaPart<'id, H, D, E> for Record<'_> {
+    fn attach(self, area: StableId, _cx: &mut PassCx<'id, '_, '_, H, D, E>) {
+        let Self(name, records) = self;
+        records.borrow_mut().push((name, area));
+    }
+}
+
+#[test]
+fn attaches_parts_to_areas() {
+    let records = RefCell::new(Vec::new());
+    let areas = build!(
+        TestHost::default(),
+        frame(10, 10).child(
+            area(|_| area(|_| ()).with(Record("inner", &records)))
+                .with(Record("first", &records))
+                .shape(rounded(2))
+                .with(Record("second", &records))
+        ),
+    );
+    let records = records.into_inner();
+    let [("first", first), ("second", second), ("inner", inner)] = records[..] else {
+        panic!("unexpected parts: {records:?}");
+    };
+    assert_eq!(first, second);
+    assert_eq!(areas.at((5., 5.).into()), Some(inner));
+    assert_eq!(areas.outwards(inner).collect::<Vec<_>>(), [inner, first]);
 }

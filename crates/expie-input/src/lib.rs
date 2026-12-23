@@ -4,10 +4,12 @@ pub mod state;
 pub mod term;
 
 mod areas;
+mod part;
 mod store;
 
 pub use self::{
     areas::Areas,
+    part::AreaPart,
     state::{AreaState, InputState, ReadState},
     store::InputStore,
 };
