@@ -143,7 +143,10 @@ fn drags_end_outside_of_the_window() {
     mouse.move_to(&areas, Some((120., 10.).into()));
     let first = mouse.drag(&bindings);
     assert_eq!(first, Some(Msg::Knob(10., true, false)));
+    mouse.move_to(&areas, Some((500., 10.).into()));
     mouse.move_to(&areas, None);
+    let outside = mouse.drag(&bindings);
+    assert_eq!(outside, Some(Msg::Knob(380., false, false)));
     let last = mouse.release(&areas, &bindings);
     assert_eq!(last, Some(Msg::Knob(0., false, true)));
 }

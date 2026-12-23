@@ -61,6 +61,9 @@ struct Press {
     start: Point,
     /// Position of the mouse in the last [`MouseDrag`], or [`Self::start`].
     last: Point,
+    /// The last known position of the mouse, which is kept when it leaves the
+    /// window.
+    position: Point,
     /// The area that handles the drag, once the press has become one.
     dragged: Option<StableId>,
 }
@@ -81,6 +84,9 @@ impl Mouse {
     /// Returns `true` if this changes the state of any area.
     pub fn move_to(&mut self, areas: &Areas, position: Option<Point>) -> bool {
         self.position = position;
+        if let (Some(press), Some(position)) = (&mut self.press, position) {
+            press.position = position;
+        }
         self.update(areas)
     }
 
@@ -109,6 +115,7 @@ impl Mouse {
             areas: self.hovered.clone(),
             start,
             last: start,
+            position: start,
             dragged: None,
         });
     }
@@ -190,9 +197,8 @@ impl Mouse {
         &'a MouseBinding<E>: TryFrom<&'a B>,
     {
         let press = self.press.as_mut()?;
-        // A drag has to end even if the mouse is outside of the window.
-        let position = self.position.unwrap_or(press.last);
-        let (start, delta) = (press.start, position - press.last);
+        let (start, position) = (press.start, press.position);
+        let delta = position - press.last;
         let first = press.dragged.is_none();
         if delta == Vec2::ZERO && (first || !last) {
             return None;
