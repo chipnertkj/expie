@@ -5,14 +5,17 @@ use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
     hash::{Hash, Hasher},
+    ops::Range,
     rc::Rc,
 };
 
 use parley::{Alignment, AlignmentOptions, FontFamily, FontStyle, FontWeight, Layout};
 
 /// Shaped text arranged into lines.
+///
+/// Glyphs are labeled with the index of their span, if they are inside of one.
 // PERF: Brushes are left out, so that changing a color reuses the cached text.
-pub(crate) type Lines = Layout<()>;
+pub(crate) type Lines = Layout<Option<usize>>;
 
 /// Number of passes that unused text is kept for.
 ///
@@ -27,16 +30,34 @@ const WIDTH_TOLERANCE: f32 = 0.01;
 pub(crate) struct TextKey {
     /// The text itself.
     pub(crate) content: Cow<'static, str>,
+    /// Font outside of the spans.
+    pub(crate) font: FontKey,
+    /// Parts of the text with their own font.
+    pub(crate) spans: Vec<SpanKey>,
+    /// Horizontal position of the lines.
+    pub(crate) alignment: Alignment,
+}
+
+/// Properties of a font.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct FontKey {
     /// Font to use, with fallbacks.
     pub(crate) family: FontFamily<'static>,
     /// Size of the font in pixels.
-    pub(crate) font_size: f32,
+    pub(crate) size: f32,
     /// Weight of the font.
     pub(crate) weight: FontWeight,
     /// Slant of the font.
     pub(crate) style: FontStyle,
-    /// Horizontal position of the lines.
-    pub(crate) alignment: Alignment,
+}
+
+/// Part of a text with its own font.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct SpanKey {
+    /// Bytes of the text that belong to the span.
+    pub(crate) range: Range<usize>,
+    /// Font of the span.
+    pub(crate) font: FontKey,
 }
 
 impl Eq for TextKey {}
@@ -45,7 +66,7 @@ impl Hash for TextKey {
     fn hash<H: Hasher>(&self, state: &mut H) {
         // Texts rarely differ only by the remaining properties.
         self.content.hash(state);
-        self.font_size.to_bits().hash(state);
+        self.font.size.to_bits().hash(state);
     }
 }
 
@@ -207,19 +228,29 @@ impl TextCache {
 mod tests {
     use std::rc::Rc;
 
-    use parley::{Alignment, FontFamily, FontStyle, FontWeight, GenericFamily};
+    use parley::{
+        Alignment, FontFamily, FontStyle, FontWeight, GenericFamily, PositionedLayoutItem,
+    };
 
-    use super::{MAX_AGE, TextKey};
+    use super::{FontKey, MAX_AGE, SpanKey, TextKey};
     use crate::{TextEngine, TextStore};
+
+    /// The default font in the given size.
+    fn font(size: f32) -> FontKey {
+        FontKey {
+            family: FontFamily::from(GenericFamily::SystemUi),
+            size,
+            weight: FontWeight::NORMAL,
+            style: FontStyle::Normal,
+        }
+    }
 
     /// Key of `content` in the default font.
     fn key(content: &'static str) -> TextKey {
         TextKey {
             content: content.into(),
-            family: FontFamily::from(GenericFamily::SystemUi),
-            font_size: 16.,
-            weight: FontWeight::NORMAL,
-            style: FontStyle::Normal,
+            font: font(16.),
+            spans: Vec::new(),
             alignment: Alignment::Start,
         }
     }
@@ -231,11 +262,40 @@ mod tests {
         let second = TextStore::new(&engine).shape(key("hello"));
         assert!(Rc::ptr_eq(&first, &second));
         let larger = TextKey {
-            font_size: 32.,
+            font: font(32.),
             ..key("hello")
         };
         let larger = TextStore::new(&engine).shape(larger);
         assert!(larger.unwrapped().width() > first.unwrapped().width());
+    }
+
+    /// Fonts of spans affect the size, while their boundaries don't.
+    #[test]
+    fn spans_are_shaped_together() {
+        let store = TextStore::new(&TextEngine::new());
+        let shape = |sizes: &[f32]| {
+            let spans = sizes.iter().enumerate();
+            let spans = spans.map(|(index, &size)| SpanKey {
+                range: index..index + 1,
+                font: font(size),
+            });
+            let spans = spans.collect();
+            let key = key("AVA");
+            store.shape(TextKey { spans, ..key })
+        };
+        let plain = shape(&[]);
+        // Letters that overlap still do so.
+        let same = shape(&[16., 16.]);
+        assert_eq!(same.unwrapped().width(), plain.unwrapped().width());
+        let larger = shape(&[16., 32.]);
+        assert!(larger.unwrapped().width() > plain.unwrapped().width());
+        assert!(larger.unwrapped().height() > plain.unwrapped().height());
+        let line = larger.unwrapped().get(0).expect("line");
+        let labels = line.items().filter_map(|item| match item {
+            PositionedLayoutItem::GlyphRun(run) => Some(run.style().brush),
+            PositionedLayoutItem::InlineBox(_) => None,
+        });
+        assert_eq!(labels.collect::<Vec<_>>(), [Some(0), Some(1), None]);
     }
 
     #[test]

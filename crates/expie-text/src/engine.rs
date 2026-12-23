@@ -4,7 +4,7 @@ use std::{cell::RefCell, rc::Rc};
 
 use parley::{FontContext, LayoutContext, StyleProperty};
 
-use crate::cache::{ShapedText, TextCache, TextKey};
+use crate::cache::{FontKey, ShapedText, TextCache, TextKey};
 
 /// Fonts and a cache of shaped text.
 ///
@@ -22,7 +22,7 @@ struct EngineState {
     /// Available fonts.
     fonts: FontContext,
     /// Reusable memory for shaping.
-    scratch: LayoutContext<()>,
+    scratch: LayoutContext<Option<usize>>,
     /// Recently used texts.
     cache: TextCache,
 }
@@ -75,20 +75,33 @@ impl TextEngine {
         cache.get(key, |key, lines| {
             let TextKey {
                 content,
-                family,
-                font_size,
-                weight,
-                style,
+                font,
+                spans,
                 alignment: _,
             } = key;
             let mut builder = scratch.ranged_builder(fonts, content, SCALE, QUANTIZE);
-            builder.push_default(StyleProperty::FontFamily(family.clone()));
-            builder.push_default(StyleProperty::FontSize(*font_size));
-            builder.push_default(StyleProperty::FontWeight(*weight));
-            builder.push_default(StyleProperty::FontStyle(*style));
+            for property in font_properties(font) {
+                builder.push_default(property);
+            }
+            for (index, span) in spans.iter().enumerate() {
+                builder.push(StyleProperty::Brush(Some(index)), span.range.clone());
+                for property in font_properties(&span.font) {
+                    builder.push(property, span.range.clone());
+                }
+            }
             builder.build_into(lines, content);
         })
     }
+}
+
+/// Get the properties that select a font.
+fn font_properties(font: &FontKey) -> [StyleProperty<'static, Option<usize>>; 4] {
+    [
+        StyleProperty::FontFamily(font.family.clone()),
+        StyleProperty::FontSize(font.size),
+        StyleProperty::FontWeight(font.weight),
+        StyleProperty::FontStyle(font.style),
+    ]
 }
 
 /// [`TextEngine`] used by a single pass.

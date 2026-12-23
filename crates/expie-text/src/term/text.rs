@@ -21,7 +21,7 @@ use parley::{Alignment, FontFamily, FontStyle, FontWeight, GenericFamily, Positi
 
 use crate::{
     TextStore,
-    cache::{Lines, ShapedText, TextKey},
+    cache::{FontKey, Lines, ShapedText, TextKey},
 };
 
 /// Text [`Term`] with a single style.
@@ -194,10 +194,13 @@ where
             cx.register_layout(node, TermInfo::new("text", location, sizing));
             let key = TextKey {
                 content,
-                font_size: font_size(font.size, cx.scene_metrics()),
-                family: font.family,
-                weight: font.weight,
-                style: font.style,
+                font: FontKey {
+                    size: font_size(font.size, cx.scene_metrics()),
+                    family: font.family,
+                    weight: font.weight,
+                    style: font.style,
+                },
+                spans: Vec::new(),
                 alignment,
             };
             let store: &TextStore = cx.store().as_ref();
