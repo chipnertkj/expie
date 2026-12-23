@@ -12,6 +12,7 @@ expie-elab = { path = "crates/expie-elab", version = "0.0.0" }
 expie-solver = { path = "crates/expie-solver", version = "0.0.0" }
 expie-layout = { path = "crates/expie-layout", version = "0.0.0" }
 expie-paint = { path = "crates/expie-paint", version = "0.0.0" }
+expie-text = { path = "crates/expie-text", version = "0.0.0" }
 expie-window = { path = "crates/expie-window", version = "0.0.0" }
 # Error handling
 thiserror = "2.0.21"
@@ -25,6 +26,8 @@ num-traits = "0.2.19"
 # Graphics
 vello = { version = "0.12.1", default-features = false }
 winit = "0.30.13"
+# Text
+parley = "0.14.0"
 # Async
 pollster = "1.0.1"
 
