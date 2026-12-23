@@ -10,6 +10,7 @@ expie-paint = { workspace = true }
 derive_more = { workspace = true, features = ["debug"] }
 
 [dev-dependencies]
+derive_more = { workspace = true, features = ["from", "try_into"] }
 expie-layout = { workspace = true }
 expie-solver = { workspace = true }
 

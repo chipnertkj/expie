@@ -1,5 +1,6 @@
 #![doc = include_str!("../README.md")]
 
+pub mod event;
 pub mod state;
 pub mod term;
 
@@ -9,6 +10,7 @@ mod store;
 
 pub use self::{
     areas::Areas,
+    event::Event,
     part::AreaPart,
     state::{AreaState, InputState, ReadState},
     store::InputStore,

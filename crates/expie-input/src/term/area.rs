@@ -8,7 +8,7 @@ use expie_paint::{
     shape::{Full, full},
 };
 
-use crate::{AreaPart, AreaState, InputStore, ReadState};
+use crate::{AreaPart, AreaState, Event, InputStore, ReadState, event::On};
 
 /// Interactive area [`Term`].
 #[derive(derive_more::Debug, Clone)]
@@ -101,6 +101,19 @@ impl<R, F, S, P> Area<R, F, S, P> {
             location,
             state,
         }
+    }
+
+    /// Handle events of type `Ev` by turning them into an effect.
+    ///
+    /// The type is decided by the argument of `handler`. The handler is kept
+    /// after the pass, so it has to own the data it uses.
+    #[must_use = "builder"]
+    pub fn on<Ev, E, G>(self, handler: G) -> Area<R, F, S, (P, On<Ev, G>)>
+    where
+        Ev: Event,
+        G: Fn(&Ev) -> E + 'static,
+    {
+        self.with(On::new(handler))
     }
 }
 
