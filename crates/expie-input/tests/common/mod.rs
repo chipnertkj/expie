@@ -1,17 +1,13 @@
 //! Host used by input tests, holding layout, paint and input.
 
 use expie_elab::{EffectDialect, Effects, Hierarchy, Host};
-use expie_input::{Areas, InputState, InputStore};
+use expie_input::{Areas, InputStore};
 use expie_layout::{LayoutStore, primitive::unit::SceneMetrics};
 use expie_paint::PaintStore;
 use expie_solver::Tolerance;
 
 /// Host that outputs the areas and effects of a pass.
-#[derive(Default)]
-pub struct TestHost {
-    /// State used to build the areas.
-    pub input: InputState,
-}
+pub struct TestHost;
 
 /// Store of the [`TestHost`].
 pub struct TestStore<'id> {
@@ -52,7 +48,7 @@ impl Host for TestHost {
         TestStore {
             layout: LayoutStore::new(SceneMetrics::default()),
             paint: PaintStore::default(),
-            input: InputStore::new(&self.input),
+            input: InputStore::default(),
         }
     }
 

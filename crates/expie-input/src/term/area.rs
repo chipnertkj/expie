@@ -16,7 +16,7 @@ pub struct Area<R, F, S = Full, P = ()> {
     /// Builds the contents of the area from its state.
     #[debug(skip)]
     pub build: F,
-    /// The shape that responds to the pointer.
+    /// The shape that responds to input.
     pub shape: S,
     /// Settings added using [`Self::with`].
     pub parts: P,
@@ -63,7 +63,7 @@ pub const fn area_with<R, T, F: FnOnce(R) -> T>(build: F) -> Area<R, F> {
 }
 
 impl<R, F, P> Area<R, F, Full, P> {
-    /// Respond to the pointer only inside of `shape`.
+    /// Respond to input only inside of `shape`.
     #[must_use = "builder"]
     pub fn shape<S>(self, shape: S) -> Area<R, F, S, P> {
         let Self {

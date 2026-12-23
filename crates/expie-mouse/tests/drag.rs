@@ -4,10 +4,9 @@ mod common;
 
 use common::TestHost;
 use expie_elab::{Effects, trait_prelude::*};
-use expie_input::{
-    Areas, InputBinding, InputDialect, InputSettings, InputState, Modifiers, term_prelude::*,
-};
+use expie_input::{Areas, Modifiers, term_prelude::*};
 use expie_layout::term_prelude::*;
+use expie_mouse::{Mouse, MouseBinding, MouseDialect, MouseSettings, term_prelude::*};
 
 /// Message of the test tree.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -29,16 +28,16 @@ enum Msg {
 /// wide.
 ///
 /// The handle inside of the fader is a separate area that can be left out.
-fn build(host: &TestHost, handle: bool) -> (Areas, Vec<InputBinding<Msg>>) {
-    host.scope(|mut pass, mut effects: Effects<InputDialect, Msg>| {
+fn build(host: &TestHost, handle: bool) -> (Areas, Vec<MouseBinding<Msg>>) {
+    host.scope(|mut pass, mut effects: Effects<MouseDialect, Msg>| {
         let handle = handle.then(|| area(()));
         let fader = area(Array::horizontal().child(handle.map(|area| frame(50, 50).child(area))));
-        let fader = fader.on_drag(|drag| Msg::Fader(drag.delta.x));
-        let fader = frame(50, 50).child(fader.on_click(Msg::Reset));
-        let button = frame(50, 50).child(area(()).on_click(Msg::Button));
-        let knob = area(()).with(DragThreshold(0.));
-        let knob = knob.on_drag(|drag| Msg::Knob(drag.delta.x, drag.first, drag.last));
-        let knob = frame(50, 50).child(knob.on_click(Msg::KnobReset));
+        let fader = fader.on_mouse_drag(|drag| Msg::Fader(drag.delta.x));
+        let fader = frame(50, 50).child(fader.on_mouse_click(Msg::Reset));
+        let button = frame(50, 50).child(area(()).on_mouse_click(Msg::Button));
+        let knob = area(()).with(MouseDragThreshold(0.));
+        let knob = knob.on_mouse_drag(|drag| Msg::Knob(drag.delta.x, drag.first, drag.last));
+        let knob = frame(50, 50).child(knob.on_mouse_click(Msg::KnobReset));
         pass.cx(&mut effects, |mut cx| {
             let row = Array::horizontal().child((fader, button, knob));
             frame(200, 50).child(row).lower(&mut cx);
@@ -50,29 +49,29 @@ fn build(host: &TestHost, handle: bool) -> (Areas, Vec<InputBinding<Msg>>) {
 
 /// Call [`drag_with`] using default settings.
 fn drag<const N: usize>(from: f64, to: [f64; N]) -> ([Option<Msg>; N], Option<Msg>) {
-    drag_with(InputSettings::default(), from, to)
+    drag_with(MouseSettings::default(), from, to)
 }
 
-/// Press the pointer at one position, and release it after moving to others.
+/// Press the mouse at one position, and release it after moving to others.
 ///
 /// Returns the effect of each movement, and of the release.
 fn drag_with<const N: usize>(
-    settings: InputSettings,
+    settings: MouseSettings,
     from: f64,
     to: [f64; N],
 ) -> ([Option<Msg>; N], Option<Msg>) {
-    let input = InputState::new(settings);
-    let mut host = TestHost { input };
+    let mouse = Mouse::new(settings);
+    let mut host = TestHost { mouse };
     let (areas, _) = build(&host, true);
-    host.input.move_pointer(&areas, Some((from, 10.).into()));
-    host.input.press_pointer();
+    host.mouse.move_to(&areas, Some((from, 10.).into()));
+    host.mouse.press();
     // The handle that was pressed is gone in later passes.
     let (areas, bindings) = build(&host, false);
     let moves = to.map(|x| {
-        host.input.move_pointer(&areas, Some((x, 10.).into()));
-        host.input.drag_pointer(&areas, &bindings)
+        host.mouse.move_to(&areas, Some((x, 10.).into()));
+        host.mouse.drag(&bindings)
     });
-    (moves, host.input.release_pointer(&areas, &bindings))
+    (moves, host.mouse.release(&areas, &bindings))
 }
 
 #[test]
@@ -99,7 +98,7 @@ fn areas_that_ignore_drags_are_clicked_after_any_movement() {
 
 #[test]
 fn settings_decide_when_a_drag_starts() {
-    let settings = InputSettings {
+    let settings = MouseSettings {
         drag_threshold: 20.,
     };
     let (moves, _) = drag_with(settings, 10., [25., 35.]);
@@ -125,36 +124,36 @@ fn first_and_last_events_are_marked() {
 fn release_includes_movement_since_the_last_frame() {
     let mut host = TestHost::default();
     let (areas, bindings) = build(&host, false);
-    let input = &mut host.input;
-    input.move_pointer(&areas, Some((110., 10.).into()));
-    input.press_pointer();
-    input.move_pointer(&areas, Some((120., 10.).into()));
-    let last = input.release_pointer(&areas, &bindings);
+    let mouse = &mut host.mouse;
+    mouse.move_to(&areas, Some((110., 10.).into()));
+    mouse.press();
+    mouse.move_to(&areas, Some((120., 10.).into()));
+    let last = mouse.release(&areas, &bindings);
     assert_eq!(last, Some(Msg::Knob(10., true, true)));
-    assert_eq!(input.release_pointer(&areas, &bindings), None);
+    assert_eq!(mouse.release(&areas, &bindings), None);
 }
 
 #[test]
 fn drags_end_outside_of_the_window() {
     let mut host = TestHost::default();
     let (areas, bindings) = build(&host, false);
-    let input = &mut host.input;
-    input.move_pointer(&areas, Some((110., 10.).into()));
-    input.press_pointer();
-    input.move_pointer(&areas, Some((120., 10.).into()));
-    let first = input.drag_pointer(&areas, &bindings);
+    let mouse = &mut host.mouse;
+    mouse.move_to(&areas, Some((110., 10.).into()));
+    mouse.press();
+    mouse.move_to(&areas, Some((120., 10.).into()));
+    let first = mouse.drag(&bindings);
     assert_eq!(first, Some(Msg::Knob(10., true, false)));
-    input.move_pointer(&areas, None);
-    let last = input.release_pointer(&areas, &bindings);
+    mouse.move_to(&areas, None);
+    let last = mouse.release(&areas, &bindings);
     assert_eq!(last, Some(Msg::Knob(0., false, true)));
 }
 
 #[test]
 fn events_include_modifier_keys() {
     let mut host = TestHost::default();
-    let (areas, bindings) = host.scope(|mut pass, mut effects: Effects<InputDialect, _>| {
-        let area = area(()).on_drag(|drag| drag.modifiers);
-        let area = area.on(|click: &Click| click.modifiers);
+    let (areas, bindings) = host.scope(|mut pass, mut effects: Effects<MouseDialect, _>| {
+        let area = area(()).on_mouse_drag(|drag| drag.modifiers);
+        let area = area.on(|click: &MouseClick| click.modifiers);
         pass.cx(&mut effects, |mut cx| {
             frame(50, 50).child(area).lower(&mut cx);
         });
@@ -165,17 +164,17 @@ fn events_include_modifier_keys() {
         shift: true,
         ..Modifiers::default()
     };
-    let input = &mut host.input;
-    input.move_pointer(&areas, Some((10., 10.).into()));
-    input.press_pointer();
-    input.modifiers = shift;
-    let clicked = input.release_pointer(&areas, &bindings);
+    let mouse = &mut host.mouse;
+    mouse.move_to(&areas, Some((10., 10.).into()));
+    mouse.press();
+    mouse.modifiers = shift;
+    let clicked = mouse.release(&areas, &bindings);
     assert_eq!(clicked, Some(shift));
-    input.press_pointer();
-    input.move_pointer(&areas, Some((20., 10.).into()));
-    let dragged = input.drag_pointer(&areas, &bindings);
+    mouse.press();
+    mouse.move_to(&areas, Some((20., 10.).into()));
+    let dragged = mouse.drag(&bindings);
     assert_eq!(dragged, Some(shift));
-    input.modifiers = Modifiers::default();
-    let last = input.release_pointer(&areas, &bindings);
+    mouse.modifiers = Modifiers::default();
+    let last = mouse.release(&areas, &bindings);
     assert_eq!(last, Some(Modifiers::default()));
 }
