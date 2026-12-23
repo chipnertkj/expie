@@ -2,10 +2,10 @@
 
 use std::{panic::Location, rc::Rc};
 
-use expie_elab::{EffectDialect, Host, Marker, PassCx, Term};
+use expie_elab::{EffectDialect, Host, Marker, NodeId, PassCx, Term};
 use expie_layout::{
     LayoutPass, LayoutStore, LayoutVar, Rule, Sizing, TermInfo, helpers,
-    primitive::{Axes, Axis, Length, aa_size},
+    primitive::{Axes, Axis, Length, aa_size, unit::SceneMetrics},
 };
 use expie_paint::{
     PaintPass, ShapeCx,
@@ -18,7 +18,7 @@ use parley::{Alignment, PositionedLayoutItem};
 use crate::{
     TextStore,
     arrange::{ArrangeJob, ArrangedText, MaxWidth},
-    cache::TextKey,
+    cache::{Lines, TextKey},
     decoration::{Decorations, visible_extent},
     item::{TextContent, TextCx, TextItem},
     style::{PaintStyle, ResolvedStyle, Styled, TextStyle, to_pixels},
@@ -80,6 +80,33 @@ pub const fn text<'id, I>(items: I) -> Text<'id, I> {
         alignment: Alignment::Start,
         marker: None,
         location: Location::caller(),
+    }
+}
+
+impl Wrap {
+    /// Get how the size of the text is determined.
+    #[must_use = "conversion"]
+    const fn sizing(self) -> Axes<Sizing> {
+        let horizontal = match self {
+            Self::Parent => Sizing::Fill,
+            Self::Never | Self::Width(_) => Sizing::Own,
+        };
+        Axes {
+            horizontal,
+            vertical: Sizing::Own,
+        }
+    }
+
+    /// Get the width to fit the lines into.
+    #[must_use = "conversion"]
+    fn max_width(self, metrics: SceneMetrics) -> MaxWidth {
+        match self {
+            Self::Never => MaxWidth::None,
+            Self::Parent => MaxWidth::Node,
+            Self::Width(width) => {
+                to_pixels(Some(width), metrics).map_or(MaxWidth::None, MaxWidth::Fixed)
+            }
+        }
     }
 }
 
@@ -148,15 +175,7 @@ where
             location,
         } = self;
         cx.register(marker, |cx, node| {
-            let sizing = Axes {
-                horizontal: if wrap == Wrap::Parent {
-                    Sizing::Fill
-                } else {
-                    Sizing::Own
-                },
-                vertical: Sizing::Own,
-            };
-            cx.register_layout(node, TermInfo::new("text", location, sizing));
+            cx.register_layout(node, TermInfo::new("text", location, wrap.sizing()));
             let metrics = cx.scene_metrics();
             let mut base = ResolvedStyle::new(metrics);
             base.apply(style, metrics);
@@ -182,46 +201,45 @@ where
                 boxes: Vec::new(),
                 alignment,
             };
-            let max_width = match wrap {
-                Wrap::Never => MaxWidth::None,
-                Wrap::Parent => MaxWidth::Node,
-                Wrap::Width(width) => {
-                    to_pixels(Some(width), metrics).map_or(MaxWidth::None, MaxWidth::Fixed)
-                }
-            };
+            let max_width = wrap.max_width(metrics);
             let store: &TextStore = cx.store().as_ref();
             // PERF: Most texts don't depend on anything else, which avoids a
             // job.
             if inline.is_empty() && max_width != MaxWidth::Node {
                 let text = store.shape(key);
                 if let Some(lines) = max_width.arrange(&text, None) {
-                    let size = aa_size(lines.width(), lines.height()).map(f32::ceil);
+                    seed_size(cx, node, &lines);
                     let _ = arranged.lines.set(lines);
-                    cx.with_rule(node, Rule::Size, |cx| {
-                        let size = LayoutVar::size_take(node).merge(size, Seed::authorative);
-                        cx.extend_constraints(size);
-                    });
                 }
                 return;
             }
-            let engine = store.engine().clone();
+            let job = ArrangeJob {
+                node,
+                engine: store.engine().clone(),
+                key: Some(key),
+                inline,
+                max_width,
+                arranged,
+            };
             let (store, hierarchy, ..) = cx.split_borrow();
             let store = store.as_mut();
             if wrap == Wrap::Parent {
                 helpers::fill_parent_give_along(store, hierarchy, node, Axis::Horizontal);
             }
             store.with_rule(node, Rule::Custom("arranges its lines"), |store| {
-                store.push_job(ArrangeJob {
-                    node,
-                    engine,
-                    key: Some(key),
-                    inline,
-                    max_width,
-                    arranged,
-                });
+                store.push_job(job);
             });
         });
     }
+}
+
+/// Make a node take the size of its `lines`.
+fn seed_size<'id>(cx: &mut impl LayoutPass<'id>, node: NodeId<'id>, lines: &Lines) {
+    let size = aa_size(lines.width(), lines.height()).map(f32::ceil);
+    cx.with_rule(node, Rule::Size, |cx| {
+        let size = LayoutVar::size_take(node).merge(size, Seed::authorative);
+        cx.extend_constraints(size);
+    });
 }
 
 /// Glyphs of a [`Text`].
