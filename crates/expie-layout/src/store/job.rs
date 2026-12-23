@@ -8,7 +8,7 @@ use expie_solver::{Seed, SeedProvenance, SolveSession, Tolerance, error::SeedErr
 use crate::{
     ErasedLayoutVar, LayoutSlot, LayoutStore, LayoutVar, ProtocolSlot,
     primitive::{Aabb, Float},
-    store::KnownKey,
+    store::{KnownKey, RuleSource},
     var::EraseLayoutKeys,
 };
 
@@ -34,20 +34,28 @@ pub(in crate::store) struct QueuedJob<'id> {
     id: JobId,
     /// The job to poll.
     job: Box<dyn LayoutJob<'id>>,
+    /// The rule that the job originates from.
+    source: Option<RuleSource<'id>>,
 }
 
 impl<'id> QueuedJob<'id> {
     /// Create a new queued job.
     #[must_use = "constructor"]
-    fn new<J: LayoutJob<'id> + 'id>(job: J, id: JobId) -> Self {
+    fn new<J: LayoutJob<'id> + 'id>(job: J, id: JobId, source: Option<RuleSource<'id>>) -> Self {
         let job = Box::new(job);
-        Self { id, job }
+        Self { id, job, source }
     }
 
     /// Get the stable identity of the job.
     #[must_use = "getter"]
     pub(in crate::store) const fn id(&self) -> JobId {
         self.id
+    }
+
+    /// Get the rule that the job originates from.
+    #[must_use = "getter"]
+    pub(in crate::store) const fn source(&self) -> Option<RuleSource<'id>> {
+        self.source
     }
 
     /// Poll the job. Forwards to [`LayoutJob::poll`].
@@ -99,8 +107,12 @@ impl<'id> JobQueue<'id> {
     }
 
     /// Push a job onto the queue.
-    pub(in crate::store) fn push<J: LayoutJob<'id>>(&mut self, job: J) {
-        let job = QueuedJob::new(job, Self::alloc_id(&mut self.next_id));
+    pub(in crate::store) fn push<J: LayoutJob<'id>>(
+        &mut self,
+        job: J,
+        source: Option<RuleSource<'id>>,
+    ) {
+        let job = QueuedJob::new(job, Self::alloc_id(&mut self.next_id), source);
         self.jobs.push(job);
     }
 
@@ -108,10 +120,11 @@ impl<'id> JobQueue<'id> {
     pub(in crate::store) fn extend<J: LayoutJob<'id>>(
         &mut self,
         jobs: impl IntoIterator<Item = J>,
+        source: Option<RuleSource<'id>>,
     ) {
         let iter = jobs
             .into_iter()
-            .map(|job| QueuedJob::new(job, Self::alloc_id(&mut self.next_id)));
+            .map(|job| QueuedJob::new(job, Self::alloc_id(&mut self.next_id), source));
         self.jobs.extend(iter);
     }
 

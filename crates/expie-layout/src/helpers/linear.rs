@@ -5,7 +5,7 @@ use expie_elab::{Hierarchy, NodeId};
 use expie_solver::{LinearEq, LinearEqTerm, Seed, SeedProvenance};
 
 use crate::{
-    LayoutPass, LayoutVar, helpers,
+    LayoutPass, LayoutVar, Rule, RuleSource, helpers,
     primitive::{AaSize, Aabb, Axis, CrossAlign, Extent, Float, Length, LinearDirection},
 };
 
@@ -100,16 +100,22 @@ where
     ///    configured [`CrossAlign`] against the owner give-AABB.
     #[must_use = "explicitly ignore this if done"]
     pub fn pack(mut self) -> Self {
+        self.with_rule(Rule::Pack, Self::place_all);
+        self
+    }
+
+    /// Place all children along the packing axis. See [`Self::pack`].
+    fn place_all(&mut self) {
         let n = self.track_node_count();
         if n == 0 {
-            return self;
+            return;
         }
         // Place the first child in travel order at the owner give-AABB origin.
         let first = self.track_at(0);
         self.place_first(first);
         // `gap` is bound when the owner has two or more children.
         let Some(gap) = self.gap else {
-            return self;
+            return;
         };
         // Place each later child after the previous take-AABB far edge plus
         // gap.
@@ -119,7 +125,6 @@ where
             self.place_after(previous, next, gap);
             previous = next;
         }
-        self
     }
 
     /// Size `target` from the take-AABB sizes of the owner node's children.
@@ -133,12 +138,20 @@ where
     /// - `n = 0`: `target` size is zero.
     #[must_use = "explicitly ignore this if done"]
     pub fn hug(mut self, target: Aabb<LayoutVar<'id>>) -> Self {
-        match self.track_node_count() {
-            0 => self.hug_empty(target),
-            1 => self.hug_single(target, self.track_at(0)),
-            _ => self.hug_folded(target),
-        }
+        self.with_rule(Rule::Hug, |pack| match pack.track_node_count() {
+            0 => pack.hug_empty(target),
+            1 => pack.hug_single(target, pack.track_at(0)),
+            _ => pack.hug_folded(target),
+        });
         self
+    }
+
+    /// Attribute everything added by `f` to a `rule` applied by the owner node.
+    fn with_rule(&mut self, rule: Rule, f: impl FnOnce(&mut Self)) {
+        let node = self.node;
+        let previous = self.cx.set_source(Some(RuleSource { node, rule }));
+        f(self);
+        self.cx.set_source(previous);
     }
 
     /// Place the take-AABB start of the first child in travel order on the
@@ -293,7 +306,9 @@ fn bind_shared_gap<'id>(
 ) -> Option<LayoutVar<'id>> {
     (child_count >= 2).then(|| {
         let gap_var = cx.alloc_local(node, "pack-gap");
-        helpers::bind_length(cx, gap, gap_var, provenance);
+        cx.with_rule(node, Rule::Pack, |cx| {
+            helpers::bind_length(cx, gap, gap_var, provenance);
+        });
         gap_var
     })
 }

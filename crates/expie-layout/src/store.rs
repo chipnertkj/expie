@@ -19,15 +19,18 @@ use crate::{
 mod deps;
 mod info;
 mod job;
+mod rule;
 
 use self::{
     deps::{KnownDeps, KnownKey},
     info::TermTable,
     job::JobQueue,
+    rule::RuleSpans,
 };
 pub use self::{
     info::{Sizing, TermInfo},
     job::{JobCx, JobError, LayoutJob},
+    rule::{Rule, RuleSource},
 };
 
 /// Error that may occur when running deferred layout jobs.
@@ -92,7 +95,9 @@ pub struct LayoutStore<'id> {
     /// The currently used [`SceneMetrics`].
     scene_metrics: SceneMetrics,
     /// Recorded length binds to resolve.
-    length_binds: Vec<LengthBind<'id>>,
+    length_binds: Vec<QueuedLengthBind<'id>>,
+    /// Rules that the constraints in [`Self::system`] originate from.
+    rules: RuleSpans<'id>,
     /// Next identity for [`LocalSlot`] allocations during lowering.
     ///
     /// [`LocalSlot`]: crate::LocalSlot
@@ -119,10 +124,10 @@ impl<'id> LayoutStore<'id> {
     /// Seed take-origin coordinates of `nodes` to zero.
     pub(crate) fn seed_take_origins_zero(&mut self, nodes: impl IntoIterator<Item = NodeId<'id>>) {
         for node in nodes {
-            for var in LayoutVar::position_take(node) {
-                let seed = Seed::authorative(var, 0.);
-                self.system.push(seed.into());
-            }
+            self.with_rule(node, Rule::Root, |store| {
+                let origin = LayoutVar::position_take(node);
+                store.extend_constraints(origin.map(|var| Seed::authorative(var, 0.)));
+            });
         }
     }
 
@@ -216,6 +221,7 @@ impl<'id> LayoutStore<'id> {
             let mut job_progress = false;
             let mut pending = vec![];
             for mut job in queue {
+                self.rules.begin(session.next_eq_index(), job.source());
                 let mut cx = self.job_cx(job.id(), tolerance, hierarchy, &mut session);
                 match job.poll(&mut cx)? {
                     Poll::Ready(()) => job_progress = true,
@@ -274,11 +280,12 @@ impl<'id> LayoutStore<'id> {
         // Iterate until we skip all unresolvable.
         while skipped < self.length_binds.len() {
             // This is the next unskipped bind.
+            let QueuedLengthBind { bind, source } = &self.length_binds[skipped];
             let LengthBind {
                 sink,
                 pending: LengthPending(pending),
                 provenance,
-            } = &self.length_binds[skipped];
+            } = bind;
             let Some(target) = hierarchy.marked_node(pending.target) else {
                 return Err(ResolveLengthError::UnknownNode);
             };
@@ -295,6 +302,7 @@ impl<'id> LayoutStore<'id> {
             let value = known * pending.coeff;
             let sink = *sink;
             // Push a new seed into the progressive session.
+            self.rules.begin(session.next_eq_index(), *source);
             let seed = Seed::new(sink, value, *provenance);
             session
                 .push_seed(seed, tolerance)
@@ -357,6 +365,24 @@ pub trait LayoutPass<'id> {
     fn push_length_bind(&mut self, length_bind: LengthBind<'id>);
     /// Allocate a node-local layout variable for intermediate equations.
     fn alloc_local(&mut self, node: NodeId<'id>, hint: &'static str) -> LayoutVar<'id>;
+    /// Set the source that following constraints, length binds and jobs are
+    /// attributed to. Returns the previous source.
+    ///
+    /// Prefer [`Self::with_rule`], which restores the previous source.
+    fn set_source(&mut self, source: Option<RuleSource<'id>>) -> Option<RuleSource<'id>>;
+    /// Attribute everything added by `f` to a `rule` applied by `node`.
+    ///
+    /// The source is used for explaining why a layout can't be solved.
+    /// A nested call takes precedence over the outer one.
+    fn with_rule<T>(&mut self, node: NodeId<'id>, rule: Rule, f: impl FnOnce(&mut Self) -> T) -> T
+    where
+        Self: Sized,
+    {
+        let previous = self.set_source(Some(RuleSource { node, rule }));
+        let result = f(self);
+        self.set_source(previous);
+        result
+    }
 }
 
 /// Implement [`LayoutPass`] for [`LayoutStore`].
@@ -381,11 +407,11 @@ impl<'id> LayoutPass<'id> for LayoutStore<'id> {
     }
 
     fn push_job<J: LayoutJob<'id>>(&mut self, job: J) {
-        self.jobs.push(job);
+        self.jobs.push(job, self.rules.current());
     }
 
     fn extend_jobs<J: LayoutJob<'id>>(&mut self, jobs: impl IntoIterator<Item = J>) {
-        self.jobs.extend(jobs);
+        self.jobs.extend(jobs, self.rules.current());
     }
 
     fn scene_metrics(&self) -> SceneMetrics {
@@ -393,13 +419,22 @@ impl<'id> LayoutPass<'id> for LayoutStore<'id> {
     }
 
     fn push_length_bind(&mut self, length_bind: LengthBind<'id>) {
-        self.length_binds.push(length_bind);
+        self.length_binds.push(QueuedLengthBind {
+            bind: length_bind,
+            source: self.rules.current(),
+        });
     }
 
     fn alloc_local(&mut self, node: NodeId<'id>, hint: &'static str) -> LayoutVar<'id> {
         let identity = self.next_local;
         self.next_local += 1;
         LayoutVar::new(node, LocalSlot::new(identity, hint))
+    }
+
+    fn set_source(&mut self, source: Option<RuleSource<'id>>) -> Option<RuleSource<'id>> {
+        let previous = self.rules.current();
+        self.rules.begin(self.system.len(), source);
+        previous
     }
 }
 
@@ -448,6 +483,10 @@ where
     fn alloc_local(&mut self, node: NodeId<'id>, hint: &'static str) -> LayoutVar<'id> {
         self.store_mut().as_mut().alloc_local(node, hint)
     }
+
+    fn set_source(&mut self, source: Option<RuleSource<'id>>) -> Option<RuleSource<'id>> {
+        self.store_mut().as_mut().set_source(source)
+    }
 }
 
 /// Deferred binding of a layout variable to a node-relative [`Length`].
@@ -461,4 +500,13 @@ pub struct LengthBind<'id> {
     pub pending: LengthPending<'id>,
     /// Provenance of the seed once the pending length is resolved.
     pub provenance: SeedProvenance,
+}
+
+/// A [`LengthBind`] awaiting its dependency.
+#[derive(Debug)]
+struct QueuedLengthBind<'id> {
+    /// The length bind to resolve.
+    bind: LengthBind<'id>,
+    /// The rule that the length bind originates from.
+    source: Option<RuleSource<'id>>,
 }

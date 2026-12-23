@@ -6,7 +6,7 @@ use expie_elab::{Hierarchy, NodeId};
 use expie_solver::{LinearEq, Seed, SeedProvenance};
 
 use crate::{
-    JobCx, LayoutPass, LayoutVar,
+    JobCx, LayoutPass, LayoutVar, Rule,
     error::JobError,
     primitive::{AaSize, Aabb, Float},
     store::LayoutJob,
@@ -122,7 +122,7 @@ pub fn hug_children<'id>(
             break;
         }
     }
-    match (layout_count, first) {
+    cx.with_rule(node, Rule::Hug, |cx| match (layout_count, first) {
         (0, _) => {
             let eqs = target.size.merge(AaSize::uniform(0.), Seed::authorative);
             cx.extend_constraints(eqs);
@@ -132,5 +132,5 @@ pub fn hug_children<'id>(
             cx.extend_constraints(target.size.merge(child_size, LinearEq::between));
         }
         _ => cx.push_job(HugChildrenJob::new(node, target)),
-    }
+    });
 }

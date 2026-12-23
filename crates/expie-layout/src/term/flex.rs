@@ -6,7 +6,7 @@ use expie_elab::{EffectDialect, Hierarchy, Host, Marker, NodeId, PassCx, Term};
 use expie_solver::{LinearEq, LinearEqTerm, Max, Seed, SeedProvenance};
 
 use crate::{
-    LayoutPass, LayoutStore, LayoutVar, Sizing, TermInfo, helpers,
+    LayoutPass, LayoutStore, LayoutVar, Rule, Sizing, TermInfo, helpers,
     primitive::{
         Axes, Axis, CrossAlign, Float, IntoLength as _, LinearDirection, horizontal, vertical,
     },
@@ -216,7 +216,8 @@ where
 {
     /// Forward to [`FlexBalance::constrain`] with current pass context.
     fn constrain(self, node: NodeId<'id>) {
-        self.balance.constrain(self.cx, node, self.axis);
+        let Self { cx, axis, balance } = self;
+        cx.with_rule(node, Rule::Balance, |cx| balance.constrain(cx, node, axis));
     }
 
     /// Add a track sized to the largest child take-AABB length along the
@@ -269,10 +270,13 @@ where
             helpers::bind_give_to_take(store, track);
             helpers::pin_children_to_give(store, hierarchy, track);
             match weight {
-                Some(weight) => self
-                    .balance
-                    .grow_track(store, hierarchy, track, axis, weight),
-                None => self.balance.fit_track(store, hierarchy, track, axis),
+                Some(weight) => store.with_rule(track, Rule::Size, |store| {
+                    self.balance
+                        .grow_track(store, hierarchy, track, axis, weight);
+                }),
+                None => store.with_rule(track, Rule::Hug, |store| {
+                    self.balance.fit_track(store, hierarchy, track, axis);
+                }),
             }
         });
     }
