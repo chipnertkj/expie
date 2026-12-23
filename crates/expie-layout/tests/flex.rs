@@ -3,7 +3,8 @@
 use std::cell::RefCell;
 
 use expie_elab::{
-    EffectDialect, Host, NoEffects, PassCx, StableId, Term, markers, trait_prelude::*,
+    EffectDialect, Host, NoEffects, PassCx, StableId, Term, markers, term_prelude::*,
+    trait_prelude::*,
 };
 use expie_layout::{LayoutHost, assert_matches_aabb, term_prelude::*};
 
@@ -347,4 +348,29 @@ fn flex_tracks_keep_identity_when_others_are_hidden() {
     assert_eq!(shown.len(), 8);
     assert_eq!(shown[1..], hidden);
     assert!((1..shown.len()).all(|n| !shown[n..].contains(&shown[n - 1])));
+}
+
+/// Test that keyed tracks keep their identity when the loop order changes.
+#[test]
+fn flex_keyed_tracks_keep_identity_when_moved() {
+    let [before, after] = [[1, 2, 3], [3, 1, 2]].map(|keys| {
+        let ids = RefCell::default();
+        LayoutHost::default().scope(|mut pass, mut effects: NoEffects| {
+            pass.cx(&mut effects, |mut cx| {
+                let row = Flex::horizontal().items(|items| {
+                    for key in keys {
+                        items.fit(keyed(key, Probe(&ids)));
+                    }
+                    for key in keys {
+                        items.grow(keyed(key, Probe(&ids)));
+                    }
+                });
+                frame(240, 120).child(row).lower(&mut cx);
+            });
+            pass.finalize(effects).expect("layout");
+        });
+        ids.into_inner()
+    });
+    assert_eq!(after, [2, 0, 1, 5, 3, 4].map(|index: usize| before[index]));
+    assert!((1..before.len()).all(|n| !before[n..].contains(&before[n - 1])));
 }

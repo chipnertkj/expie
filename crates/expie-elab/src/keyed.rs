@@ -2,7 +2,7 @@
 
 use std::hash::Hash;
 
-use crate::{EffectDialect, Host, PassCx, Term};
+use crate::{EffectDialect, Host, PassCx, Place, Term};
 
 /// [`Term`] that identifies its nodes by a key.
 #[derive(Debug, Clone)]
@@ -31,6 +31,48 @@ pub struct Keyed<K, T> {
 #[must_use = "constructor"]
 pub const fn keyed<K, T>(key: K, term: T) -> Keyed<K, T> {
     Keyed { key, term }
+}
+
+/// [`Term`] that identifies its nodes by a key in the whole hierarchy.
+#[derive(Debug, Clone)]
+pub struct GlobalKeyed<K, T> {
+    /// Key that identifies the term.
+    pub key: K,
+    /// The identified term.
+    pub term: T,
+}
+
+/// Build a [`GlobalKeyed`], identifying the nodes of `term` by `key` in the
+/// whole hierarchy.
+///
+/// # Global key
+/// A [`Term`] that keeps the [`StableId`]s of all nodes registered by `term`
+/// when they move to a different part of the hierarchy.
+///
+/// Equal keys describe the same nodes, even if their types are different. An
+/// app can use a single enum for all of its global keys to keep them apart.
+/// Terms that repeat a key within a pass are told apart by their order.
+///
+/// # Examples
+///
+/// ```
+/// use expie_elab::term_prelude::*;
+///
+/// #[derive(Hash)]
+/// enum GlobalId {
+///     Track(u32),
+///     Clip(u32),
+/// }
+///
+/// # let (strip, waveform) = ((), ());
+/// let track = global_key(GlobalId::Track(7), strip);
+/// let clip = global_key(GlobalId::Clip(7), waveform);
+/// ```
+///
+/// [`StableId`]: crate::StableId
+#[must_use = "constructor"]
+pub const fn global_key<K, T>(key: K, term: T) -> GlobalKeyed<K, T> {
+    GlobalKeyed { key, term }
 }
 
 /// Build a [`Keyed`] term for each of the `items`.
@@ -69,6 +111,21 @@ where
         D: EffectDialect,
     {
         let place = cx.place().keyed(self.key);
+        cx.with_unique_place(place, |cx| self.term.lower(cx));
+    }
+}
+
+impl<'id, H, D, E, K, T> Term<'id, H, D, E> for GlobalKeyed<K, T>
+where
+    K: Hash,
+    T: Term<'id, H, D, E>,
+{
+    fn lower(self, cx: &mut PassCx<'id, '_, '_, H, D, E>)
+    where
+        H: Host,
+        D: EffectDialect,
+    {
+        let place = Place::global(self.key);
         cx.with_unique_place(place, |cx| self.term.lower(cx));
     }
 }

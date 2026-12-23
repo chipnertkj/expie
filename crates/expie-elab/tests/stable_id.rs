@@ -146,3 +146,22 @@ fn repeated_keys_have_different_identities() {
     assert_eq!(ids.get("a"), once.get("a"));
     assert_eq!(ids.get("b"), once.get("b"));
 }
+
+#[test]
+fn global_keys_keep_identities_anywhere_in_the_tree() {
+    let moved = || global_key("moved", pair("a", "b"));
+    let left = Ids::of((
+        (moved(), Probe("left")),
+        Probe("right"),
+        keyed("moved", Probe("c")),
+    ));
+    let right = Ids::of((Probe("left"), vec![(Probe("right"), Wrapper(moved()))]));
+    assert_eq!(left.get("a"), right.get("a"));
+    assert_eq!(left.get("b"), right.get("b"));
+}
+
+#[test]
+fn repeated_global_keys_have_different_identities() {
+    let shown = || global_key("same", pair("a", "b"));
+    assert_eq!(Ids::of((shown(), shown())).0.len(), 4);
+}

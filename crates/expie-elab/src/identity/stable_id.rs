@@ -59,6 +59,13 @@ impl Place {
         Self { path, item: None }
     }
 
+    /// Get the place identified by `key` in the whole hierarchy.
+    #[must_use = "constructor"]
+    pub fn global(key: impl Hash) -> Self {
+        // The number separates global keys from keys used at the root.
+        Self::new(Self::ROOT.path.number(usize::MAX).key(key))
+    }
+
     /// Get the identity of nodes registered at this place.
     #[must_use = "getter"]
     pub const fn id(self) -> StableId {
