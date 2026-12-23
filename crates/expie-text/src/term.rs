@@ -14,4 +14,4 @@ pub(crate) mod prelude {
     };
 }
 
-pub use self::prelude::*;
+pub use self::{prelude::*, text::Wrap};

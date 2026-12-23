@@ -244,6 +244,32 @@ fn aligns_lines() {
     assert!((centered[0] - wrapped[0] / 2.).abs() < 0.1);
 }
 
+/// Text with a maximum width is as wide as its longest line.
+#[test]
+fn wraps_to_maximum_width() {
+    let [_, line_height] = measure!(text(WORDS));
+    let [width, height] = measure!(text(WORDS).max_width(100));
+    assert!(width > 50. && width <= 100.);
+    assert!(height >= line_height * 2.);
+    assert_eq!(measure!(text("hi").max_width(100)), measure!(text("hi")));
+    // Words that are too long don't change how the others are split.
+    let long = "extraordinary i i";
+    assert_eq!(
+        measure!(text(long).max_width(20).align(Alignment::End)),
+        measure!(text(long).max_width(20))
+    );
+    // The longest line touches both sides, regardless of the alignment.
+    let output = render!(TestHost::default(), |_pass| {
+        text(WORDS).max_width(100).align(Alignment::End).underline()
+    });
+    let output = output.expect("layout");
+    assert_eq!(output.areas[0].width(), width);
+    let lines = decorations(&output);
+    assert!(lines.iter().any(|[start, _]| start.abs() < 0.1));
+    let end = lines[0][1];
+    assert!(lines.iter().all(|line| (line[1] - end).abs() < 0.1));
+}
+
 /// Paragraphs in a column push each other down.
 #[test]
 fn wrapped_height_moves_siblings() {

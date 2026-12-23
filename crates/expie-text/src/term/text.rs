@@ -8,7 +8,7 @@ use expie_layout::{
     TermInfo,
     error::JobError,
     helpers,
-    primitive::{Axes, Axis, aa_size},
+    primitive::{Axes, Axis, Length, aa_size},
 };
 use expie_paint::{
     PaintPass, ShapeCx,
@@ -23,7 +23,7 @@ use crate::{
     cache::{Lines, ShapedText, TextKey},
     decoration::{Decorations, visible_extent},
     item::{TextContent, TextCx, TextItem},
-    style::{PaintStyle, ResolvedStyle, Styled, TextStyle},
+    style::{PaintStyle, ResolvedStyle, Styled, TextStyle, to_pixels},
 };
 
 /// Text [`Term`].
@@ -33,14 +33,26 @@ pub struct Text<'id, I> {
     pub items: I,
     /// Style of the text.
     pub style: TextStyle,
-    /// Whether to wrap lines to the width of the parent.
-    pub wrap: bool,
+    /// Which lines to split.
+    pub wrap: Wrap,
     /// Horizontal position of the lines.
     pub alignment: Alignment,
     /// Identity marker for this occurrence.
     pub marker: Option<Marker<'id>>,
     /// Source location of this occurrence.
     pub location: &'static Location<'static>,
+}
+
+/// Which lines of a [`Text`] to split, besides at explicit line breaks.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub enum Wrap {
+    /// None of them.
+    #[default]
+    Never,
+    /// Lines that are longer than the width of the parent term.
+    Parent,
+    /// Lines that are longer than the given width.
+    Width(Length<'static>),
 }
 
 /// Build a [`Text`].
@@ -51,8 +63,8 @@ pub struct Text<'id, I> {
 /// `items` can be a string, or a tuple of strings and [`span`]s with their own
 /// style. Set the style of the whole text using methods of [`Styled`].
 ///
-/// Lines are split at line breaks. Use [`Text::wrap`] to fit them into the
-/// parent term as well.
+/// Lines are split at line breaks. Use [`Text::wrap`] or [`Text::max_width`] to
+/// split long lines as well.
 ///
 /// The default style is black, 16 scene units tall, and uses the font of the
 /// system's user interface.
@@ -64,7 +76,7 @@ pub const fn text<'id, I>(items: I) -> Text<'id, I> {
     Text {
         items,
         style: TextStyle::new(),
-        wrap: false,
+        wrap: Wrap::Never,
         alignment: Alignment::Start,
         marker: None,
         location: Location::caller(),
@@ -79,7 +91,16 @@ impl<'id, I> Text<'id, I> {
     /// [`frame`]: expie_layout::term::frame
     #[must_use = "builder"]
     pub const fn wrap(mut self) -> Self {
-        self.wrap = true;
+        self.wrap = Wrap::Parent;
+        self
+    }
+
+    /// Wrap lines that are longer than `width`.
+    ///
+    /// Takes the width of the longest resulting line.
+    #[must_use = "builder"]
+    pub fn max_width(mut self, width: impl Into<Length<'static>>) -> Self {
+        self.wrap = Wrap::Width(width.into());
         self
     }
 
@@ -128,7 +149,11 @@ where
         } = self;
         cx.register(marker, |cx, node| {
             let sizing = Axes {
-                horizontal: if wrap { Sizing::Fill } else { Sizing::Own },
+                horizontal: if wrap == Wrap::Parent {
+                    Sizing::Fill
+                } else {
+                    Sizing::Own
+                },
                 vertical: Sizing::Own,
             };
             cx.register_layout(node, TermInfo::new("text", location, sizing));
@@ -149,7 +174,7 @@ where
             let store: &TextStore = cx.store().as_ref();
             let text = store.shape(key);
             let lines = Rc::new(OnceCell::new());
-            if wrap {
+            if wrap == Wrap::Parent {
                 let (store, hierarchy, ..) = cx.split_borrow();
                 let store = store.as_mut();
                 helpers::fill_parent_give_along(store, hierarchy, node, Axis::Horizontal);
@@ -158,8 +183,17 @@ where
                     store.push_job(WrapJob { node, text, lines });
                 });
             } else {
-                let unwrapped = lines.get_or_init(|| Rc::clone(text.unwrapped()));
-                let size = aa_size(unwrapped.width(), unwrapped.height()).map(f32::ceil);
+                let max_width = match wrap {
+                    Wrap::Width(width) => to_pixels(Some(width), metrics),
+                    Wrap::Never | Wrap::Parent => None,
+                };
+                let lines = lines.get_or_init(|| {
+                    max_width.map_or_else(
+                        || Rc::clone(text.unwrapped()),
+                        |max_width| text.wrapped_tight(max_width),
+                    )
+                });
+                let size = aa_size(lines.width(), lines.height()).map(f32::ceil);
                 cx.with_rule(node, Rule::Size, |cx| {
                     let size = LayoutVar::size_take(node).merge(size, Seed::authorative);
                     cx.extend_constraints(size);

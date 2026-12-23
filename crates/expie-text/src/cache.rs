@@ -142,6 +142,22 @@ impl ShapedText {
         &self.unwrapped
     }
 
+    /// Get the lines wrapped to a limited width, and aligned to the longest
+    /// one.
+    #[must_use = "getter"]
+    pub(crate) fn wrapped_tight(&self, max_width: f32) -> Rc<Lines> {
+        if self.unwrapped.width() <= max_width {
+            return Rc::clone(&self.unwrapped);
+        }
+        let lines = self.wrapped(max_width);
+        // Words that don't fit would make space for more words in other lines.
+        if self.left_aligned || lines.width() > max_width {
+            return lines;
+        }
+        // The same lines still fit, but no longer have space around them.
+        self.wrapped(lines.width())
+    }
+
     /// Get the lines wrapped to a limited width.
     #[must_use = "getter"]
     pub(crate) fn wrapped(&self, max_width: f32) -> Rc<Lines> {

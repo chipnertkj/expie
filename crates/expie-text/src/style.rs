@@ -230,6 +230,6 @@ impl ResolvedStyle {
 }
 
 /// Convert a length to pixels, unless it is missing or [`Length::Infer`].
-fn to_pixels(length: Option<Length<'static>>, metrics: SceneMetrics) -> Option<f32> {
+pub(crate) fn to_pixels(length: Option<Length<'static>>, metrics: SceneMetrics) -> Option<f32> {
     Some(length?.to_layout(metrics).ok()?.raw())
 }
