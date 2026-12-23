@@ -40,7 +40,7 @@ pub use self::{
 ///
 /// [`Term`]: expie_elab::Term
 /// [`LayoutHost`]: crate::host::LayoutHost
-/// [`Layout`]: crate::geom::Layout
+/// [`Layout`]: crate::primitive::Layout
 #[derive(Debug, Default)]
 pub struct LayoutStore<'id> {
     /// A collection of constraints encoding a [`System`].

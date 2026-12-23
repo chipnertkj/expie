@@ -47,7 +47,7 @@ impl LayoutLength {
 #[display("{_0} ppi")]
 pub struct Ppi(/** Actual value. */ pub Float);
 
-/// Scale factor applied when converting [`SceneLength`] into [`LayoutLength`].
+/// Scale factor applied when converting [`SceneUnit`] into [`LayoutLength`].
 #[derive(derive_more::Display, Clone, Copy, Debug, PartialEq, PartialOrd)]
 #[display("x{_0}")]
 pub struct SceneScale(/** Actual value. */ pub Float);
@@ -56,7 +56,7 @@ pub struct SceneScale(/** Actual value. */ pub Float);
 /// [`LayoutLength`].
 #[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
 pub struct SceneMetrics {
-    /// Scaling factor applied only to [`SceneLength`].
+    /// Scaling factor applied only to [`SceneUnit`].
     pub scene_scale: SceneScale,
     /// Scaling factor applied only to physical lengths.
     /// Represents a ratio of [`Pixel`]s per physical inch.

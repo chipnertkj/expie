@@ -65,8 +65,10 @@ pub trait System<K, V> {
     /// (if there is no defined order in the backing data structure).
     ///
     /// This is especially relevant considering that `System` has a native
-    /// implementation for [`IntoIterator`], where `Item` is [`Constraint<K,
-    /// V>`].
+    /// implementation for [`IntoIterator`], where `Item` is
+    /// [`Constraint<K, V>`].
+    ///
+    /// [`Constraint<K, V>`]: crate::Constraint
     ///
     /// Please keep this in mind when relying on a collection that doesn't use
     /// deterministic iteration, like a [`HashMap`].

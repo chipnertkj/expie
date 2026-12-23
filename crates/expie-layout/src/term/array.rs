@@ -68,7 +68,7 @@ pub fn array<'id>(main: Axis) -> Array<'id, ()> {
 impl<'id> Array<'id, ()> {
     /// Build an [`Array`] that packs children along the horizontal axis.
     ///
-    /// See [`array`] for more details.
+    /// See [`array()`] for more details.
     #[must_use = "constructor"]
     #[track_caller]
     pub fn horizontal() -> Self {
@@ -77,7 +77,7 @@ impl<'id> Array<'id, ()> {
 
     /// Build an [`Array`] that packs children along the vertical axis.
     ///
-    /// See [`array`] for more details.
+    /// See [`array()`] for more details.
     #[must_use = "constructor"]
     #[track_caller]
     pub fn vertical() -> Self {
