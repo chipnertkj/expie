@@ -2,6 +2,7 @@
 #![deny(unsafe_code)]
 
 pub mod area;
+pub mod binding;
 pub mod button;
 pub mod error;
 pub mod event;
@@ -17,10 +18,10 @@ mod shown;
 
 pub use self::{
     area::{MouseArea, MouseDragThreshold},
+    binding::{MouseBinding, MouseDialect},
     button::MouseButton,
     event::{
-        MouseBinding, MouseClick, MouseDialect, MouseDoubleClick, MouseDrag, MousePress,
-        MouseRelease, MouseWheel, WheelDelta,
+        MouseClick, MouseDoubleClick, MouseDrag, MousePress, MouseRelease, MouseWheel, WheelDelta,
     },
     input::{MouseInput, MouseInputKind, MouseResponse},
     listener::MouseListener,

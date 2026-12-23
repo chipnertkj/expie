@@ -8,7 +8,7 @@ use expie_paint::kurbo::{Point, Vec2};
 
 use crate::{
     MouseButton, MouseClick, MouseDoubleClick, MouseDrag, MousePress, MouseRelease, MouseSettings,
-    event::ButtonEvent,
+    binding::ButtonEvent,
     shown::{Bindings, Shown},
 };
 

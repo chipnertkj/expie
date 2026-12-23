@@ -3,7 +3,7 @@
 use expie_elab::StableId;
 use expie_input::{Areas, Event, event::Handler};
 
-use crate::{MouseBinding, MouseButton, event::ButtonEvent};
+use crate::{MouseBinding, MouseButton, binding::ButtonEvent};
 
 /// Effects of a pass, some of which are a [`MouseBinding`].
 pub(crate) trait Bindings<'a, E: 'static>: Copy {
