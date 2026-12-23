@@ -11,11 +11,17 @@ use expie_layout::primitive::{Float, Layout, unit::SceneMetrics};
 use crate::{
     PaintStore, Shape, ShapeCx,
     error::{PaintError, PaintErrorKind},
-    kurbo::{self, Affine, Cap, Join},
-    peniko::{Brush, Fill},
+    kurbo::{self, Affine, Cap, Join, Rect},
+    peniko::{BlendMode, Brush, Fill},
     store::PaintOp,
     term::{Clip, Paint, Stroke},
 };
+
+/// Clip for layers that should show all of their contents, since vello requires
+/// one.
+///
+/// The bounds are far outside of any screen, and exact as [`Float`]s.
+const UNCLIPPED: Rect = Rect::new(-1e6, -1e6, 1e6, 1e6);
 
 /// Dyn-compatible drawing of a [`Paint`] or [`Clip`] with any [`Shape`].
 pub(crate) trait Draw<'id>: Debug {
@@ -111,6 +117,10 @@ impl<'id> PaintStore<'id> {
                             kind,
                             location: draw.location(),
                         })?;
+                }
+                PaintOp::PushOpacity(alpha) => {
+                    let blend = BlendMode::default();
+                    scene.push_layer(Fill::NonZero, blend, *alpha, Affine::IDENTITY, &UNCLIPPED);
                 }
                 PaintOp::PopLayer => scene.pop_layer(),
             }

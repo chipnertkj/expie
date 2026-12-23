@@ -6,6 +6,7 @@
 //! [`Term`]: expie_elab::Term
 
 mod clip;
+mod opacity;
 mod paint;
 
 /// Explicit prelude for this module to be exported from
@@ -13,6 +14,7 @@ mod paint;
 pub(crate) mod prelude {
     pub use super::{
         clip::{Clip, clip},
+        opacity::{Opacity, opacity},
         paint::Paint,
     };
 }

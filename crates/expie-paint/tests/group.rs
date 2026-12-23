@@ -8,7 +8,7 @@ use expie_layout::term_prelude::*;
 use expie_paint::{
     Scene,
     kurbo::{Affine, Rect},
-    peniko::{Color, Fill, color::palette::css},
+    peniko::{BlendMode, Color, Fill, color::palette::css},
     term_prelude::*,
 };
 
@@ -54,4 +54,35 @@ fn clip_keeps_layout() {
         draw_box(scene, css::RED, Rect::new(100., 50., 140., 70.));
         scene.pop_layer();
     });
+}
+
+/// Opacity applies to the group as a whole and can be nested with clips.
+#[test]
+fn opacity_groups_nested_paints() {
+    let scene = render!(frame(240, 120).child((
+        opacity(0.5).child((
+            full().fill(css::RED),
+            clip(full()).child(frame(40, 20).child(full().fill(css::BLUE))),
+        )),
+        full().fill(css::LIME),
+    )))
+    .expect("scene");
+    assert_scene_eq(&scene, |scene| {
+        let blend = BlendMode::default();
+        let unclipped = Rect::new(-1e6, -1e6, 1e6, 1e6);
+        scene.push_layer(Fill::NonZero, blend, 0.5, Affine::IDENTITY, &unclipped);
+        draw_box(scene, css::RED, ROOT);
+        scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &ROOT);
+        draw_box(scene, css::BLUE, Rect::new(0., 0., 40., 20.));
+        scene.pop_layer();
+        scene.pop_layer();
+        draw_box(scene, css::LIME, ROOT);
+    });
+}
+
+/// Opacity does not use the area of the surrounding term, so it can be a root.
+#[test]
+fn opacity_needs_no_area() {
+    let scene = render!(opacity(0.5).child(frame(40, 20).child(full().fill(css::RED))));
+    assert!(scene.is_ok());
 }

@@ -32,6 +32,8 @@ pub(crate) enum PaintOp<'id> {
         // compared to solving the layout of the node it belongs to.
         draw: Box<dyn Draw<'id> + 'id>,
     },
+    /// Begin a layer with the given opacity.
+    PushOpacity(f32),
     /// End the most recently started layer.
     PopLayer,
 }
@@ -68,6 +70,10 @@ pub trait PaintPass<'id> {
         clip: Clip<S>,
         f: impl FnOnce(&mut Self) -> R,
     ) -> R;
+
+    /// Blend everything drawn inside of `f` as a single image with opacity
+    /// `alpha`.
+    fn with_opacity<R>(&mut self, alpha: f32, f: impl FnOnce(&mut Self) -> R) -> R;
 }
 
 /// Implement [`PaintPass`] for [`PaintStore`].
@@ -83,6 +89,13 @@ impl<'id> PaintPass<'id> for PaintStore<'id> {
         f: impl FnOnce(&mut Self) -> R,
     ) -> R {
         self.push_draw(node, clip);
+        let result = f(self);
+        self.ops.push(PaintOp::PopLayer);
+        result
+    }
+
+    fn with_opacity<R>(&mut self, alpha: f32, f: impl FnOnce(&mut Self) -> R) -> R {
+        self.ops.push(PaintOp::PushOpacity(alpha));
         let result = f(self);
         self.ops.push(PaintOp::PopLayer);
         result
@@ -107,6 +120,14 @@ where
         f: impl FnOnce(&mut Self) -> R,
     ) -> R {
         self.store_mut().as_mut().push_draw(node, clip);
+        let result = f(self);
+        self.store_mut().as_mut().ops.push(PaintOp::PopLayer);
+        result
+    }
+
+    fn with_opacity<R>(&mut self, alpha: f32, f: impl FnOnce(&mut Self) -> R) -> R {
+        let ops = &mut self.store_mut().as_mut().ops;
+        ops.push(PaintOp::PushOpacity(alpha));
         let result = f(self);
         self.store_mut().as_mut().ops.push(PaintOp::PopLayer);
         result
