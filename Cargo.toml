@@ -13,6 +13,7 @@ expie-solver = { path = "crates/expie-solver", version = "0.0.0" }
 expie-layout = { path = "crates/expie-layout", version = "0.0.0" }
 expie-paint = { path = "crates/expie-paint", version = "0.0.0" }
 expie-text = { path = "crates/expie-text", version = "0.0.0" }
+expie-input = { path = "crates/expie-input", version = "0.0.0" }
 expie-window = { path = "crates/expie-window", version = "0.0.0" }
 # Error handling
 thiserror = "2.0.21"
