@@ -12,7 +12,7 @@ use crate::{
     PaintStore, Shape, ShapeCx,
     error::{PaintError, PaintErrorKind},
     kurbo::{self, Affine, Cap, Join},
-    peniko::Fill,
+    peniko::{Brush, Fill},
     store::PaintOp,
     term::{Paint, Stroke},
 };
@@ -28,17 +28,17 @@ pub(crate) trait Draw<'id>: Debug {
 
 impl<'id, S: Shape<'id>> Draw<'id> for Paint<'id, S> {
     fn draw(&self, cx: &ShapeCx<'id, '_>, scene: &mut Scene) -> Result<(), PaintErrorKind> {
-        // Brushes are relative to the area, while shapes use scene coordinates.
-        let brush_transform = Some(Affine::translate(cx.take().origin().to_vec2()));
         if let Some(brush) = &self.fill {
             let path = self.shape.resolve(cx)?;
             let rule = Fill::NonZero;
+            let brush_transform = brush_transform(brush, cx);
             scene.fill(rule, Affine::IDENTITY, brush, brush_transform, &path);
         }
         if let Some(Stroke { brush, width }) = &self.stroke {
             let width = cx.length(*width)?;
             let (path, width) = self.shape.resolve_stroke(cx, width)?;
             if width > 0. {
+                let brush_transform = brush_transform(brush, cx);
                 // Keep box corners and line ends sharp.
                 let style = kurbo::Stroke::new(width)
                     .with_join(Join::Miter)
@@ -51,6 +51,20 @@ impl<'id, S: Shape<'id>> Draw<'id> for Paint<'id, S> {
 
     fn location(&self) -> &'static Location<'static> {
         self.location
+    }
+}
+
+/// Get the transform that places `brush` in the area of the layout term.
+///
+/// Brushes are relative to that area, while shapes use scene coordinates.
+fn brush_transform(brush: &Brush, cx: &ShapeCx<'_, '_>) -> Option<Affine> {
+    match brush {
+        // PERF: Vello encodes the transform even if the brush does not use it,
+        // and has to switch back to the previous one for the next path.
+        Brush::Solid(_) => None,
+        Brush::Gradient(_) | Brush::Image(_) => {
+            Some(Affine::translate(cx.take().origin().to_vec2()))
+        }
     }
 }
 

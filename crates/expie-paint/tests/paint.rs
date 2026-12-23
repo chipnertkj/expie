@@ -26,9 +26,8 @@ fn fill_uses_surrounding_term_in_tree_order() {
     .expect("scene");
     assert_scene_eq(&scene, |scene| {
         let mut fill = |color, rect: Rect| {
-            let brush_transform = Affine::translate(rect.origin().to_vec2());
             let rule = Fill::NonZero;
-            scene.fill(rule, Affine::IDENTITY, color, Some(brush_transform), &rect);
+            scene.fill(rule, Affine::IDENTITY, color, None, &rect);
         };
         fill(css::RED, Rect::new(0., 0., 240., 120.));
         fill(css::BLUE, Rect::new(100., 50., 140., 70.));
