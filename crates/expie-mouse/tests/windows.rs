@@ -102,6 +102,7 @@ fn receives_input_even_outside_of_the_window() {
     window.send(WM_MOUSEMOVE, 0, [10, 20]);
     window.send(WM_LBUTTONDOWN, LEFT, [11, 20]);
     assert!(window.has_capture());
+    window.send(WM_MOUSELEAVE, 0, [0, 0]);
     window.send(WM_MOUSEMOVE, LEFT, [-5, 300]);
     window.send(WM_LBUTTONUP, 0, [-6, 300]);
     assert!(!window.has_capture());

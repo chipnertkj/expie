@@ -61,13 +61,17 @@ impl Window<'_> {
         unsafe { SetCapture(self.handle) };
     }
 
+    /// Check if [`Self::capture`] is in effect.
+    pub(super) fn has_capture(self) -> bool {
+        // SAFETY: The function has no requirements.
+        unsafe { GetCapture() == self.handle }
+    }
+
     /// Undo [`Self::capture`].
     pub(super) fn release_capture(self) {
-        // SAFETY: These functions have no requirements.
-        unsafe {
-            if GetCapture() == self.handle {
-                ReleaseCapture();
-            }
+        if self.has_capture() {
+            // SAFETY: The function has no requirements.
+            unsafe { ReleaseCapture() };
         }
     }
 

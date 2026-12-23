@@ -25,7 +25,8 @@ pub enum MouseInputKind {
     /// The mouse moved to a position, which is outside of the window if it was
     /// left while holding a button.
     Move(Point),
-    /// The mouse left the window.
+    /// The mouse left the window. If a button is held, this is reported only
+    /// after it is released.
     Leave,
     /// The main button was pressed at a position.
     Press(Point),

@@ -69,7 +69,7 @@ impl State {
             }
             WM_MOUSELEAVE => {
                 self.tracked.set(false);
-                return Some(MouseInputKind::Leave);
+                return (!window.has_capture()).then_some(MouseInputKind::Leave);
             }
             _ => {}
         }
@@ -80,7 +80,9 @@ impl State {
         let position = position(message.lparam);
         match message.id {
             WM_MOUSEMOVE => {
-                if !self.tracked.replace(true) {
+                // Tracking would stop right away if the mouse is outside, so it
+                // has to wait until the mouse is released.
+                if !window.has_capture() && !self.tracked.replace(true) {
                     window.track_leave();
                 }
                 Some(MouseInputKind::Move(position))
@@ -115,8 +117,8 @@ impl State {
         const BUTTONS: u32 = MK_LBUTTON | MK_MBUTTON | MK_RBUTTON | MK_XBUTTON1 | MK_XBUTTON2;
         if message.wparam & BUTTONS as usize == 0 {
             window.release_capture();
-            // The mouse may already be outside. Tracking it again sends the
-            // message about leaving, which is held back during a capture.
+            // The mouse may already be outside, in which case this sends the
+            // message that was ignored during the capture.
             self.tracked.set(true);
             window.track_leave();
         }
