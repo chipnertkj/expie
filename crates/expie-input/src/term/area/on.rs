@@ -5,8 +5,8 @@ use std::marker::PhantomData;
 use expie_elab::{EffectDialect, Host, PassCx, StableId};
 
 use crate::{
+    area::AreaPart,
     event::{Event, Handler},
-    term::AreaPart,
 };
 
 /// [`AreaPart`] that handles an event, created by [`Area::on`].

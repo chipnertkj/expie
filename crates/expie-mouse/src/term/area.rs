@@ -2,8 +2,9 @@
 
 use expie_elab::{EffectDialect, Host, PassCx, StableId};
 use expie_input::{
+    area::AreaPart,
     event::{Event, Handler},
-    term::{Area, AreaPart},
+    term::Area,
 };
 
 use crate::{

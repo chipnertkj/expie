@@ -4,7 +4,7 @@ use std::marker::PhantomData;
 
 use expie_elab::{EffectDialect, Host, PassCx, Term};
 
-use crate::{InputStore, term::ReadState};
+use crate::{InputStore, area::ReadState};
 
 /// [`Term`] created by [`Area::contents`].
 ///

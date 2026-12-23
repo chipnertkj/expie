@@ -8,11 +8,11 @@ use expie_paint::{
     shape::{Full, Shape, full},
 };
 
-use crate::{
-    InputStore,
-    event::Event,
-    term::{AreaPart, contents::Contents, on::On},
-};
+mod contents;
+mod on;
+
+use self::{contents::Contents, on::On};
+use crate::{InputStore, area::AreaPart, event::Event};
 
 /// Interactive area [`Term`].
 #[derive(Debug, Clone)]

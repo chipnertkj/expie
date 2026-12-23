@@ -3,16 +3,8 @@
 //! [`Term`]: expie_elab::Term
 
 mod area;
-mod contents;
-mod on;
-mod part;
-mod state;
 
-pub use self::{
-    area::{Area, area},
-    part::AreaPart,
-    state::ReadState,
-};
+pub use self::area::{Area, area};
 
 /// Explicit prelude for this module to be exported from
 /// [`crate::term_prelude`].
