@@ -1,11 +1,13 @@
 //! Zero-sized layout primitive for positioning.
 
+use std::panic::Location;
+
 use expie_elab::{EffectDialect, Host, Marker, PassCx, Term};
 use expie_solver::SeedProvenance;
 
 use crate::{
-    LayoutPass, helpers,
-    primitive::{AaSize, IntoLength},
+    LayoutPass, Sizing, TermInfo, helpers,
+    primitive::{AaSize, Axes, IntoLength},
 };
 
 /// Zero-sized layout primitive for positioning.
@@ -15,6 +17,8 @@ pub struct Point<'id> {
     ///
     /// Mandatory as unmarked points don't provide anything meaningful.
     pub marker: Marker<'id>,
+    /// Source location of this occurrence.
+    pub location: &'static Location<'static>,
 }
 
 /// Build a [`Point`], taking a mandatory [`Marker`].
@@ -27,8 +31,12 @@ pub struct Point<'id> {
 /// The primary use of a point is referencing a dynamically calculated position
 /// for use in another term's calculations.
 #[must_use = "constructor"]
+#[track_caller]
 pub const fn point(marker: Marker<'_>) -> Point<'_> {
-    Point { marker }
+    Point {
+        marker,
+        location: Location::caller(),
+    }
 }
 
 impl<'id, H, D, E> Term<'id, H, D, E> for Point<'id>
@@ -42,7 +50,8 @@ where
         D: EffectDialect,
     {
         cx.register(Some(self.marker), |cx, node| {
-            cx.register_layout(node);
+            let info = TermInfo::new("point", self.location, Axes::uniform(Sizing::Own));
+            cx.register_layout(node, info);
             let size = AaSize::uniform(0.px());
             let provenance = SeedProvenance::Authorative;
             helpers::bind_take_to_size(cx, node, size, provenance);

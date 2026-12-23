@@ -1,11 +1,13 @@
 //! Give-AABB inset layout container [`Term`].
 
+use std::panic::Location;
+
 use expie_elab::{EffectDialect, Host, Marker, PassCx, Term};
 use expie_solver::SeedProvenance;
 
 use crate::{
-    LayoutPass, LayoutStore, LayoutVar, helpers,
-    primitive::{AaEdges, IntoLength as _, Length, aa_edges},
+    LayoutPass, LayoutStore, LayoutVar, Sizing, TermInfo, helpers,
+    primitive::{AaEdges, Axes, IntoLength as _, Length, aa_edges},
 };
 
 /// Give-AABB inset layout container [`Term`].
@@ -17,6 +19,8 @@ pub struct Inset<'id, C = ()> {
     pub marker: Option<Marker<'id>>,
     /// Edges to inset the give-AABB by.
     pub edges: AaEdges<Length<'id>>,
+    /// Source location of this occurrence.
+    pub location: &'static Location<'static>,
 }
 
 /// Build an [`Inset`] with the supplied edges.
@@ -30,11 +34,13 @@ pub struct Inset<'id, C = ()> {
 /// An inset may be supplied with a [`Marker`] (via [`Inset::mark`]) for
 /// identification while constructing a term tree.
 #[must_use = "constructor"]
+#[track_caller]
 pub fn inset<'id>(edges: AaEdges<impl Into<Length<'id>>>) -> Inset<'id, ()> {
     Inset {
         edges: edges.map(Into::into),
         child: (),
         marker: None,
+        location: Location::caller(),
     }
 }
 
@@ -44,6 +50,7 @@ impl<'id> Inset<'id, ()> {
     ///
     /// See [`inset`] for more details.
     #[must_use = "constructor"]
+    #[track_caller]
     pub fn horizontal(length: impl Into<Length<'id>>) -> Self {
         inset(AaEdges::cross_uniform(length.into(), 0.px().into()))
     }
@@ -53,6 +60,7 @@ impl<'id> Inset<'id, ()> {
     ///
     /// See [`inset`] for more details.
     #[must_use = "constructor"]
+    #[track_caller]
     pub fn vertical(length: impl Into<Length<'id>>) -> Self {
         inset(AaEdges::cross_uniform(0.px().into(), length.into()))
     }
@@ -62,6 +70,7 @@ impl<'id> Inset<'id, ()> {
     ///
     /// See [`inset`] for more details.
     #[must_use = "constructor"]
+    #[track_caller]
     pub fn uniform(length: impl Into<Length<'id>>) -> Self {
         inset(AaEdges::uniform(length.into()))
     }
@@ -70,6 +79,7 @@ impl<'id> Inset<'id, ()> {
     ///
     /// See [`inset`] for more details.
     #[must_use = "constructor"]
+    #[track_caller]
     pub fn edges(
         left: impl Into<Length<'id>>,
         top: impl Into<Length<'id>>,
@@ -90,6 +100,7 @@ impl<'id> Inset<'id, ()> {
         Inset {
             child,
             marker: self.marker,
+            location: self.location,
             edges: self.edges,
         }
     }
@@ -117,7 +128,8 @@ where
         D: EffectDialect,
     {
         cx.register(self.marker.take(), |cx, node| {
-            cx.register_layout(node);
+            let info = TermInfo::new("inset", self.location, Axes::uniform(Sizing::Fill));
+            cx.register_layout(node, info);
             // Fill the parent's give-AABB.
             let (store, hierarchy, ..) = cx.split_borrow();
             helpers::fill_parent_give(store.as_mut(), hierarchy, node);

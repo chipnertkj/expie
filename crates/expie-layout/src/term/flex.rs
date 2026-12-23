@@ -1,11 +1,15 @@
 //! Weighted linear packing layout container [`Term`].
 
+use std::panic::Location;
+
 use expie_elab::{EffectDialect, Hierarchy, Host, Marker, NodeId, PassCx, Term};
 use expie_solver::{LinearEq, LinearEqTerm, Max, Seed, SeedProvenance};
 
 use crate::{
-    LayoutPass, LayoutStore, LayoutVar, helpers,
-    primitive::{Axis, CrossAlign, Float, IntoLength as _, LinearDirection, horizontal, vertical},
+    LayoutPass, LayoutStore, LayoutVar, Sizing, TermInfo, helpers,
+    primitive::{
+        Axes, Axis, CrossAlign, Float, IntoLength as _, LinearDirection, horizontal, vertical,
+    },
 };
 
 /// Weighted linear packing layout container [`Term`].
@@ -17,6 +21,8 @@ pub struct Flex<'id> {
     pub axis: Axis,
     /// Travel direction along the main axis, [`Self::axis`].
     pub direction: LinearDirection,
+    /// Source location of this occurrence.
+    pub location: &'static Location<'static>,
 }
 
 /// Build a [`Flex`] with [`forward`] travel along `main`.
@@ -43,9 +49,11 @@ pub struct Flex<'id> {
 ///
 /// [`forward`]: crate::primitive::forward
 #[must_use = "constructor"]
+#[track_caller]
 pub const fn flex<'id>(main: Axis) -> Flex<'id> {
     Flex {
         marker: None,
+        location: Location::caller(),
         axis: main,
         direction: LinearDirection::Forward,
     }
@@ -56,6 +64,7 @@ impl<'id> Flex<'id> {
     ///
     /// See [`flex`] for more details.
     #[must_use = "constructor"]
+    #[track_caller]
     pub const fn horizontal() -> Self {
         flex(horizontal())
     }
@@ -64,6 +73,7 @@ impl<'id> Flex<'id> {
     ///
     /// See [`flex`] for more details.
     #[must_use = "constructor"]
+    #[track_caller]
     pub const fn vertical() -> Self {
         flex(vertical())
     }
@@ -153,8 +163,9 @@ where
         D: EffectDialect,
     {
         let axis = self.flex.axis;
+        let info = TermInfo::new("flex", self.flex.location, Axes::uniform(Sizing::Fill));
         cx.register(self.flex.marker, |cx, node| {
-            cx.register_layout(node);
+            cx.register_layout(node, info);
             let (store, hierarchy, ..) = cx.split_borrow();
             helpers::fill_parent_give(store.as_mut(), hierarchy, node);
             helpers::bind_give_to_take(cx, node);
@@ -214,11 +225,13 @@ where
     /// Pin the origins of the layout children to the track's give-AABB
     /// origin. Use [`Self::grow`] for a child sized from its parent's
     /// give-AABB.
+    #[track_caller]
     pub fn fit(&mut self, child: impl Term<'id, H, D, E>) {
         self.add_track(child, None);
     }
 
     /// Add a growing track with weight `1`.
+    #[track_caller]
     pub fn grow(&mut self, child: impl Term<'id, H, D, E>) {
         self.grow_by(1., child);
     }
@@ -228,6 +241,7 @@ where
     ///
     /// A nonpositive or nonfinite weight uses [`Self::fit`] sizing.
     /// Tracks without layout children take zero length on the packing axis.
+    #[track_caller]
     pub fn grow_by(&mut self, weight: Float, child: impl Term<'id, H, D, E>) {
         let weight = (weight.is_finite() && weight > 0.).then_some(weight);
         self.add_track(child, weight);
@@ -235,10 +249,20 @@ where
 
     /// Register the track before lowering its child term so the child can
     /// bind to the track's give-AABB.
+    #[track_caller]
     fn add_track(&mut self, child: impl Term<'id, H, D, E>, weight: Option<Float>) {
         let axis = self.axis;
+        let mut sizing = Axes::uniform(Sizing::Own);
+        let name = if weight.is_some() {
+            "grow track"
+        } else {
+            // Fit tracks hug their children, but only on the packing axis.
+            *axis.mut_of(&mut sizing) = Sizing::Hug;
+            "fit track"
+        };
+        let info = TermInfo::new(name, Location::caller(), sizing);
         self.cx.register(None, |cx, track| {
-            cx.register_layout(track);
+            cx.register_layout(track, info);
             child.lower(cx);
             let (store, hierarchy, ..) = cx.split_borrow();
             let store = store.as_mut();

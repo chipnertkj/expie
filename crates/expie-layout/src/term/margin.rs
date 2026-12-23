@@ -1,11 +1,13 @@
 //! Margin layout container [`Term`].
 
+use std::panic::Location;
+
 use expie_elab::{EffectDialect, Host, Marker, PassCx, Term};
 use expie_solver::SeedProvenance;
 
 use crate::{
-    LayoutPass, LayoutStore, LayoutVar, helpers,
-    primitive::{AaEdges, IntoLength as _, Length, aa_edges},
+    LayoutPass, LayoutStore, LayoutVar, Sizing, TermInfo, helpers,
+    primitive::{AaEdges, Axes, IntoLength as _, Length, aa_edges},
 };
 
 /// Margin layout container [`Term`].
@@ -17,6 +19,8 @@ pub struct Margin<'id, C = ()> {
     pub marker: Option<Marker<'id>>,
     /// Outer edge lengths between take and give.
     pub edges: AaEdges<Length<'id>>,
+    /// Source location of this occurrence.
+    pub location: &'static Location<'static>,
 }
 
 /// Build a [`Margin`] with the supplied edges.
@@ -31,11 +35,13 @@ pub struct Margin<'id, C = ()> {
 /// A margin may be supplied with a [`Marker`] (via [`Margin::mark`]) for
 /// identification while constructing a term tree.
 #[must_use = "constructor"]
+#[track_caller]
 pub fn margin<'id>(edges: AaEdges<impl Into<Length<'id>>>) -> Margin<'id, ()> {
     Margin {
         edges: edges.map(Into::into),
         child: (),
         marker: None,
+        location: Location::caller(),
     }
 }
 
@@ -45,6 +51,7 @@ impl<'id> Margin<'id, ()> {
     ///
     /// See [`margin`] for more details.
     #[must_use = "constructor"]
+    #[track_caller]
     pub fn horizontal(length: impl Into<Length<'id>>) -> Self {
         margin(AaEdges::cross_uniform(length.into(), 0.px().into()))
     }
@@ -54,6 +61,7 @@ impl<'id> Margin<'id, ()> {
     ///
     /// See [`margin`] for more details.
     #[must_use = "constructor"]
+    #[track_caller]
     pub fn vertical(length: impl Into<Length<'id>>) -> Self {
         margin(AaEdges::cross_uniform(0.px().into(), length.into()))
     }
@@ -63,6 +71,7 @@ impl<'id> Margin<'id, ()> {
     ///
     /// See [`margin`] for more details.
     #[must_use = "constructor"]
+    #[track_caller]
     pub fn uniform(length: impl Into<Length<'id>>) -> Self {
         margin(AaEdges::uniform(length.into()))
     }
@@ -71,6 +80,7 @@ impl<'id> Margin<'id, ()> {
     ///
     /// See [`margin`] for more details.
     #[must_use = "constructor"]
+    #[track_caller]
     pub fn edges(
         left: impl Into<Length<'id>>,
         top: impl Into<Length<'id>>,
@@ -91,6 +101,7 @@ impl<'id> Margin<'id, ()> {
         Margin {
             child,
             marker: self.marker,
+            location: self.location,
             edges: self.edges,
         }
     }
@@ -118,7 +129,8 @@ where
         D: EffectDialect,
     {
         cx.register(self.marker.take(), |cx, node| {
-            cx.register_layout(node);
+            let info = TermInfo::new("margin", self.location, Axes::uniform(Sizing::Hug));
+            cx.register_layout(node, info);
             let margin = LayoutVar::aabb_take(node);
             let inner = LayoutVar::aabb_give(node);
             let provenance = SeedProvenance::Authorative;

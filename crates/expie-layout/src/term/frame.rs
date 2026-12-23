@@ -1,11 +1,13 @@
 //! Fixed-size layout container [`Term`].
 
+use std::panic::Location;
+
 use expie_elab::{EffectDialect, Host, Marker, PassCx, Term};
 use expie_solver::SeedProvenance;
 
 use crate::{
-    LayoutPass, LayoutStore, helpers,
-    primitive::{AaSize, Length, aa_size},
+    LayoutPass, LayoutStore, Sizing, TermInfo, helpers,
+    primitive::{AaSize, Axes, Length, aa_size},
 };
 
 /// Fixed-size layout container [`Term`].
@@ -17,6 +19,8 @@ pub struct Frame<'id, C = ()> {
     pub marker: Option<Marker<'id>>,
     /// Exact take-aabb size.
     pub size: AaSize<Length<'id>>,
+    /// Source location of this occurrence.
+    pub location: &'static Location<'static>,
 }
 
 /// Build a [`Frame`] with the supplied width and height.
@@ -30,10 +34,12 @@ pub struct Frame<'id, C = ()> {
 /// A frame may be supplied with a [`Marker`] (via [`Frame::mark`]) for
 /// identification while constructing a term tree.
 #[must_use = "constructor"]
+#[track_caller]
 pub fn frame<'id>(width: impl Into<Length<'id>>, height: impl Into<Length<'id>>) -> Frame<'id, ()> {
     Frame {
         child: (),
         marker: None,
+        location: Location::caller(),
         size: aa_size(width.into(), height.into()),
     }
 }
@@ -43,6 +49,7 @@ impl<'id> Frame<'id, ()> {
     ///
     /// See [`frame`] for more details.
     #[must_use = "constructor"]
+    #[track_caller]
     pub fn uniform(length: impl Into<Length<'id>> + Clone) -> Self {
         frame(length.clone(), length)
     }
@@ -53,6 +60,7 @@ impl<'id> Frame<'id, ()> {
         Frame {
             child,
             marker: self.marker,
+            location: self.location,
             size: self.size,
         }
     }
@@ -80,7 +88,8 @@ where
         D: EffectDialect,
     {
         cx.register(self.marker.take(), |cx, node| {
-            cx.register_layout(node);
+            let info = TermInfo::new("frame", self.location, Axes::uniform(Sizing::Own));
+            cx.register_layout(node, info);
             let provenance = SeedProvenance::Authorative;
             helpers::bind_take_to_size(cx, node, self.size, provenance);
             helpers::bind_give_to_take(cx, node);

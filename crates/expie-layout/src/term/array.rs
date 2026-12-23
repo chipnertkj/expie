@@ -1,11 +1,15 @@
 //! Linear packing layout container [`Term`].
 
+use std::panic::Location;
+
 use expie_elab::{EffectDialect, Host, Marker, PassCx, Term};
 use expie_solver::SeedProvenance;
 
 use crate::{
-    LayoutPass, LayoutStore, LayoutVar, helpers,
-    primitive::{Axis, CrossAlign, IntoLength as _, Length, LinearDirection, horizontal, vertical},
+    LayoutPass, LayoutStore, LayoutVar, Sizing, TermInfo, helpers,
+    primitive::{
+        Axes, Axis, CrossAlign, IntoLength as _, Length, LinearDirection, horizontal, vertical,
+    },
 };
 
 /// Linear packing layout container [`Term`].
@@ -23,6 +27,8 @@ pub struct Array<'id, C = ()> {
     pub gap: Length<'id>,
     /// Placement of each child on the cross-axis to [`Self::axis`].
     pub cross_align: CrossAlign,
+    /// Source location of this occurrence.
+    pub location: &'static Location<'static>,
 }
 
 /// Build an [`Array`] that packs children along `axis`.
@@ -46,10 +52,12 @@ pub struct Array<'id, C = ()> {
 ///
 /// [`forward`]: crate::primitive::forward
 #[must_use = "constructor"]
+#[track_caller]
 pub fn array<'id>(main: Axis) -> Array<'id, ()> {
     Array {
         child: (),
         marker: None,
+        location: Location::caller(),
         axis: main,
         direction: LinearDirection::Forward,
         gap: 0.px().into(),
@@ -62,6 +70,7 @@ impl<'id> Array<'id, ()> {
     ///
     /// See [`array`] for more details.
     #[must_use = "constructor"]
+    #[track_caller]
     pub fn horizontal() -> Self {
         array(horizontal())
     }
@@ -70,6 +79,7 @@ impl<'id> Array<'id, ()> {
     ///
     /// See [`array`] for more details.
     #[must_use = "constructor"]
+    #[track_caller]
     pub fn vertical() -> Self {
         array(vertical())
     }
@@ -80,6 +90,7 @@ impl<'id> Array<'id, ()> {
         Array {
             child,
             marker: self.marker,
+            location: self.location,
             axis: self.axis,
             direction: self.direction,
             gap: self.gap,
@@ -160,7 +171,8 @@ where
         D: EffectDialect,
     {
         cx.register(self.marker.take(), |cx, node| {
-            cx.register_layout(node);
+            let info = TermInfo::new("array", self.location, Axes::uniform(Sizing::Hug));
+            cx.register_layout(node, info);
             helpers::bind_give_to_take(cx, node);
             self.child.lower(cx);
             let (store, hierarchy, ..) = cx.split_borrow();

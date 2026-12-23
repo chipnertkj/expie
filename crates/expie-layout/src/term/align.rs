@@ -1,11 +1,13 @@
 //! Axis-alignment layout container [`Term`].
 
+use std::panic::Location;
+
 use expie_elab::{EffectDialect, Host, Marker, PassCx, Term};
 use expie_solver::SeedProvenance;
 
 use crate::{
-    LayoutPass, LayoutStore, helpers,
-    primitive::{AAlign, AaOffset, IntoLength as _, Length, middle_center},
+    LayoutPass, LayoutStore, Sizing, TermInfo, helpers,
+    primitive::{AAlign, AaOffset, Axes, IntoLength as _, Length, middle_center},
 };
 
 /// Axis-alignment layout container [`Term`].
@@ -21,6 +23,8 @@ pub struct Align<'id, C = ()> {
     origin: AAlign,
     /// Anchor on each child's take-AABB.
     target: AAlign,
+    /// Source location of this occurrence.
+    location: &'static Location<'static>,
 }
 
 /// Build an [`Align`] with [`middle_center`] for both origin and target.
@@ -34,10 +38,12 @@ pub struct Align<'id, C = ()> {
 /// An align may be supplied with a [`Marker`] (via [`Align::mark`]) for
 /// identification while constructing a term tree.
 #[must_use = "constructor"]
+#[track_caller]
 pub fn align<'id>() -> Align<'id, ()> {
     Align {
         child: (),
         marker: None,
+        location: Location::caller(),
         offset: AaOffset::uniform(0.px().into()),
         origin: middle_center(),
         target: middle_center(),
@@ -51,6 +57,7 @@ impl<'id> Align<'id, ()> {
         Align {
             child,
             marker: self.marker,
+            location: self.location,
             offset: self.offset,
             origin: self.origin,
             target: self.target,
@@ -123,7 +130,8 @@ where
         D: EffectDialect,
     {
         cx.register(self.marker.take(), |cx, node| {
-            cx.register_layout(node);
+            let info = TermInfo::new("align", self.location, Axes::uniform(Sizing::Fill));
+            cx.register_layout(node, info);
             let (store, hierarchy, ..) = cx.split_borrow();
             helpers::fill_parent_give(store.as_mut(), hierarchy, node);
             helpers::bind_give_to_take(cx, node);

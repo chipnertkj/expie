@@ -2,7 +2,7 @@
 //!
 //! [`Pass`]: expie_elab::Pass
 
-use std::{collections::HashSet, task::Poll};
+use std::task::Poll;
 
 use expie_elab::{EffectDialect, Hierarchy, Host, NodeId, PassCx};
 use expie_solver::{
@@ -17,12 +17,17 @@ use crate::{
 };
 
 mod deps;
+mod info;
 mod job;
 
-pub use self::job::{JobCx, JobError, LayoutJob};
 use self::{
     deps::{KnownDeps, KnownKey},
+    info::TermTable,
     job::JobQueue,
+};
+pub use self::{
+    info::{Sizing, TermInfo},
+    job::{JobCx, JobError, LayoutJob},
 };
 
 /// Error that may occur when running deferred layout jobs.
@@ -92,8 +97,8 @@ pub struct LayoutStore<'id> {
     ///
     /// [`LocalSlot`]: crate::LocalSlot
     next_local: usize,
-    /// Layout participation declarations.
-    participation: HashSet<NodeId<'id>>,
+    /// Descriptions of nodes that declared layout participation.
+    terms: TermTable,
 }
 
 impl<'id> LayoutStore<'id> {
@@ -108,7 +113,7 @@ impl<'id> LayoutStore<'id> {
     /// Whether `node` declared layout participation.
     #[must_use = "participation check"]
     pub fn is_layout(&self, node: NodeId<'id>) -> bool {
-        self.participation.contains(&node)
+        self.terms.get(node).is_some()
     }
 
     /// Seed take-origin coordinates of `nodes` to zero.
@@ -326,7 +331,9 @@ pub trait LayoutPass<'id> {
     /// This identity informs other nodes during lowering that they should
     /// include this node's layout in their own layout calculations, if
     /// applicable.
-    fn register_layout(&mut self, node: NodeId<'id>);
+    ///
+    /// The description is used for explaining why a layout can't be solved.
+    fn register_layout(&mut self, node: NodeId<'id>, info: TermInfo);
     /// Check if a node is registered as participating in layout.
     fn is_layout(&self, node: NodeId<'id>) -> bool;
     /// Push a constraint onto the contained [`System`].
@@ -354,8 +361,8 @@ pub trait LayoutPass<'id> {
 
 /// Implement [`LayoutPass`] for [`LayoutStore`].
 impl<'id> LayoutPass<'id> for LayoutStore<'id> {
-    fn register_layout(&mut self, node: NodeId<'id>) {
-        self.participation.insert(node);
+    fn register_layout(&mut self, node: NodeId<'id>, info: TermInfo) {
+        self.terms.insert(node, info);
     }
 
     fn is_layout(&self, node: NodeId<'id>) -> bool {
@@ -403,8 +410,8 @@ where
     D: EffectDialect,
     <H as Host>::Store<'id>: AsMut<LayoutStore<'id>> + AsRef<LayoutStore<'id>>,
 {
-    fn register_layout(&mut self, node: NodeId<'id>) {
-        self.store_mut().as_mut().register_layout(node);
+    fn register_layout(&mut self, node: NodeId<'id>, info: TermInfo) {
+        self.store_mut().as_mut().register_layout(node, info);
     }
 
     fn is_layout(&self, node: NodeId<'id>) -> bool {
