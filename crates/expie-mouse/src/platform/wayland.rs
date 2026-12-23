@@ -228,6 +228,63 @@ impl State {
         self.focus = None;
     }
 
+    /// Handle a mouse entering the surface at `position`.
+    fn enter(&mut self, pointer: &WlPointer, position: Point) {
+        self.focus = Some(Focus {
+            pointer: pointer.clone(),
+            position,
+            pressed: Vec::new(),
+            wheel: Wheel::default(),
+        });
+        self.push(MouseInputKind::Move(position));
+    }
+
+    /// Handle a mouse moving to `position`.
+    fn motion(&mut self, pointer: &WlPointer, position: Point) {
+        if let Some(focus) = self.focus_of(pointer) {
+            focus.position = position;
+            self.push(MouseInputKind::Move(position));
+        }
+    }
+
+    /// Handle a button being pressed or released.
+    fn button(&mut self, pointer: &WlPointer, button: MouseButton, state: WEnum<ButtonState>) {
+        let Some(focus) = self.focus_of(pointer) else {
+            return;
+        };
+        let position = focus.position;
+        let held = focus.pressed.iter().position(|held| *held == button);
+        match (state, held) {
+            (WEnum::Value(ButtonState::Pressed), None) => {
+                focus.pressed.push(button);
+                self.push(MouseInputKind::Press(button, position));
+            }
+            (WEnum::Value(ButtonState::Released), Some(index)) => {
+                focus.pressed.swap_remove(index);
+                self.push(MouseInputKind::Release(button, position));
+            }
+            _ => {}
+        }
+    }
+
+    /// Handle the end of a frame, which completes the movement of the mouse
+    /// wheel.
+    fn frame(&mut self, pointer: &WlPointer) {
+        let scale = self.scale;
+        let Some(focus) = self.focus_of(pointer) else {
+            return;
+        };
+        let position = focus.position;
+        let Wheel { steps, distance } = std::mem::take(&mut focus.wheel);
+        // The distance of a step differs between compositors, so it is only
+        // used without steps.
+        let pixels = || WheelDelta::Distance(distance * scale);
+        let delta = steps.map_or_else(pixels, WheelDelta::Steps);
+        if steps.unwrap_or(distance) != Vec2::ZERO {
+            self.push(MouseInputKind::Wheel(delta, position));
+        }
+    }
+
     /// Handle an event of a mouse.
     fn pointer_event(&mut self, pointer: &WlPointer, event: &wl_pointer::Event) {
         if let wl_pointer::Event::Motion { time, .. }
@@ -243,50 +300,21 @@ impl State {
                 surface_y,
                 ..
             } if surface.id().as_ptr() as usize == self.surface => {
-                let position = self.position(*surface_x, *surface_y);
-                self.focus = Some(Focus {
-                    pointer: pointer.clone(),
-                    position,
-                    pressed: Vec::new(),
-                    wheel: Wheel::default(),
-                });
-                self.push(MouseInputKind::Move(position));
+                self.enter(pointer, self.position(*surface_x, *surface_y));
             }
             wl_pointer::Event::Leave { .. } => self.leave(pointer),
             wl_pointer::Event::Motion {
                 surface_x,
                 surface_y,
                 ..
-            } => {
-                let position = self.position(*surface_x, *surface_y);
-                if let Some(focus) = self.focus_of(pointer) {
-                    focus.position = position;
-                    self.push(MouseInputKind::Move(position));
-                }
-            }
+            } => self.motion(pointer, self.position(*surface_x, *surface_y)),
             wl_pointer::Event::Button {
                 button: code,
                 state,
                 ..
             } => {
-                let Some(button) = button(*code) else {
-                    return;
-                };
-                let Some(focus) = self.focus_of(pointer) else {
-                    return;
-                };
-                let position = focus.position;
-                let held = focus.pressed.iter().position(|held| *held == button);
-                match (state, held) {
-                    (WEnum::Value(ButtonState::Pressed), None) => {
-                        focus.pressed.push(button);
-                        self.push(MouseInputKind::Press(button, position));
-                    }
-                    (WEnum::Value(ButtonState::Released), Some(index)) => {
-                        focus.pressed.swap_remove(index);
-                        self.push(MouseInputKind::Release(button, position));
-                    }
-                    _ => {}
+                if let Some(button) = button(*code) {
+                    self.button(pointer, button, *state);
                 }
             }
             wl_pointer::Event::Axis { axis, value, .. } => {
@@ -304,21 +332,7 @@ impl State {
                     focus.wheel.add_steps(*axis, f64::from(*value120) / 120.);
                 }
             }
-            wl_pointer::Event::Frame => {
-                let scale = self.scale;
-                let Some(focus) = self.focus_of(pointer) else {
-                    return;
-                };
-                let position = focus.position;
-                let Wheel { steps, distance } = std::mem::take(&mut focus.wheel);
-                // The distance of a step differs between compositors, so it is
-                // only used without steps.
-                let pixels = || WheelDelta::Distance(distance * scale);
-                let delta = steps.map_or_else(pixels, WheelDelta::Steps);
-                if steps.unwrap_or(distance) != Vec2::ZERO {
-                    self.push(MouseInputKind::Wheel(delta, position));
-                }
-            }
+            wl_pointer::Event::Frame => self.frame(pointer),
             _ => {}
         }
     }
