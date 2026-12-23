@@ -8,16 +8,13 @@ use expie_solver::{Seed, SeedProvenance, SolveSession, Tolerance, error::SeedErr
 use crate::{
     ErasedLayoutVar, LayoutSlot, LayoutStore, LayoutVar, ProtocolSlot,
     primitive::{Aabb, Float},
-    store::{KnownError, KnownKey},
+    store::KnownKey,
     var::EraseLayoutKeys,
 };
 
 /// Errors that can occur when running fixpoint on the [`JobQueue`].
 #[derive(Debug, Clone, thiserror::Error)]
 pub enum JobError {
-    /// Conflict when setting a known value.
-    #[error("job conflicted with a known layout coordinate")]
-    Known(#[from] KnownError),
     /// Conflicting seed while a job extended the session.
     #[error("job conflicted with a session bind")]
     Seed(#[from] SeedError<ErasedLayoutVar, Float>),
@@ -174,15 +171,10 @@ impl<'id> JobCx<'id, '_> {
         self.store.is_layout(node)
     }
 
-    /// Value of `var` from the session, else from known protocol slots.
+    /// Value of `var` in the session, if known.
     #[must_use = "getter"]
     pub fn get(&self, var: LayoutVar<'id>) -> Option<Float> {
-        self.session.get(&var).copied().or_else(|| {
-            let LayoutSlot::Protocol(slot) = var.slot else {
-                return None;
-            };
-            self.known_slot(var.node, slot)
-        })
+        self.session.get(&var).copied()
     }
 
     /// AABB value when all four coordinates of `aabb` are known.
@@ -194,12 +186,6 @@ impl<'id> JobCx<'id, '_> {
             self.get(aabb.size.width)?,
             self.get(aabb.size.height)?,
         ))
-    }
-
-    /// Get the known value for a protocol slot, if present.
-    #[must_use = "getter"]
-    pub fn known_slot(&self, node: NodeId<'id>, slot: ProtocolSlot) -> Option<Float> {
-        self.store.known.known_slot(node, slot)
     }
 
     /// Wake current job when the known value for `node` and `slot` becomes set.
@@ -224,42 +210,21 @@ impl<'id> JobCx<'id, '_> {
         }
     }
 
-    /// Set a known protocol slot value. Enqueues a known event on first bind.
-    ///
-    /// # Errors
-    /// - [`KnownError`] when the known value is already set.
-    pub fn set_known_slot(
-        &mut self,
-        node: NodeId<'id>,
-        slot: ProtocolSlot,
-        value: Float,
-    ) -> Result<bool, KnownError> {
-        self.store
-            .known
-            .set_known_slot(self.tolerance, node, slot, value)
-    }
-
     /// Seed a variable into the progressive solver session.
     ///
     /// # Errors
     /// - [`JobError::Seed`] when the seed conflicts with an existing bind.
     pub fn push_seed(&mut self, seed: Seed<LayoutVar<'id>, Float>) -> Result<(), JobError> {
-        let value = seed.value;
-        let node = seed.target.node;
-        let slot = seed.target.slot;
         self.session
             .push_seed(seed, self.tolerance)
             .map_err(EraseLayoutKeys::erased)?;
-        if let LayoutSlot::Protocol(target_slot) = slot {
-            self.set_known_slot(node, target_slot, value)?;
-        }
         Ok(())
     }
 
     /// Seed all four coordinates of `target` from `values`.
     ///
     /// # Errors
-    /// - [`JobError::Seed`] or [`JobError::Known`] on conflict.
+    /// - [`JobError::Seed`] on conflict.
     pub fn seed_aabb(
         &mut self,
         target: Aabb<LayoutVar<'id>>,

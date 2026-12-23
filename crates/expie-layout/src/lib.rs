@@ -20,7 +20,7 @@ pub use self::{
 pub mod error {
     pub use crate::{
         host::{DecodeError, LayoutError},
-        store::{JobError, KnownError, ResolveLengthError, RunDeferredError},
+        store::{JobError, ResolveLengthError, RunDeferredError},
     };
 }
 
