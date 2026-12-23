@@ -80,8 +80,34 @@ impl<'id> LayoutStore<'id> {
         self.terms.get(node).is_some()
     }
 
+    /// Solve the accumulated constraints into a [`Layout`].
+    ///
+    /// Roots of the hierarchy that participate in layout are placed at the
+    /// origin.
+    ///
+    /// Hosts that embed a [`LayoutStore`] in their own store should call this
+    /// from [`Host::finalize_pass`]. See [`LayoutHost`] for an example.
+    ///
+    /// [`LayoutHost`]: crate::LayoutHost
+    ///
+    /// # Errors
+    /// See [`LayoutError`] for all of the reasons why a layout can't be solved.
+    pub fn solve(
+        mut self,
+        hierarchy: &Hierarchy<'id>,
+        tolerance: Tolerance<Float>,
+    ) -> Result<Layout<'id, Float>, LayoutError> {
+        for root in hierarchy.roots() {
+            if self.is_layout(root) {
+                self.seed_take_origins_zero([root]);
+            }
+        }
+        let session = self.run_deferred(hierarchy, tolerance)?;
+        self.decode(hierarchy, &session)
+    }
+
     /// Seed take-origin coordinates of `nodes` to zero.
-    pub(crate) fn seed_take_origins_zero(&mut self, nodes: impl IntoIterator<Item = NodeId<'id>>) {
+    fn seed_take_origins_zero(&mut self, nodes: impl IntoIterator<Item = NodeId<'id>>) {
         for node in nodes {
             self.with_rule(node, Rule::Root, |store| {
                 let origin = LayoutVar::position_take(node);
@@ -123,7 +149,7 @@ impl<'id> LayoutStore<'id> {
     /// # Errors
     /// - From [`Self::resolve_length_binds`].
     /// - [`LayoutError::Conflict`] when session propagation fails.
-    pub(crate) fn propagate_known(
+    fn propagate_known(
         &mut self,
         hierarchy: &Hierarchy<'id>,
         tolerance: Tolerance<Float>,
@@ -175,7 +201,7 @@ impl<'id> LayoutStore<'id> {
     ///       node that does not participate in layout.
     /// - [`LayoutError::Unresolved`] or [`LayoutError::Cycle`] when pending
     ///   jobs remain but nothing progressed.
-    pub(crate) fn run_deferred(
+    fn run_deferred(
         &mut self,
         hierarchy: &Hierarchy<'id>,
         tolerance: Tolerance<Float>,
@@ -223,7 +249,7 @@ impl<'id> LayoutStore<'id> {
     /// # Errors
     /// - [`LayoutError::Unresolved`] or [`LayoutError::Cycle`] when any
     ///   variable was left undetermined.
-    pub(crate) fn decode(
+    fn decode(
         &self,
         hierarchy: &Hierarchy<'id>,
         session: &SolveSession<LayoutVar<'id>, Float>,

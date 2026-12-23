@@ -9,8 +9,7 @@ use crate::{
     primitive::{Float, Layout},
 };
 
-/// Error that may occur when solving a layout via
-/// [`LayoutHost::finalize_pass`].
+/// Error that may occur when solving a layout via [`LayoutStore::solve`].
 #[derive(Debug, Clone, thiserror::Error)]
 pub enum LayoutError {
     /// Rules of the layout contradict each other.
@@ -59,17 +58,9 @@ impl Host for LayoutHost {
     fn finalize_pass<'id, D: EffectDialect + 'id, E: 'id>(
         &self,
         hierarchy: Hierarchy<'id>,
-        mut store: Self::Store<'id>,
+        store: Self::Store<'id>,
         _effects: Effects<'id, D, E>,
-    ) -> Self::Output<'id, D, E>
-where {
-        // Seed take origins for hierarchy roots that participate in layout.
-        for root in hierarchy.roots() {
-            if store.is_layout(root) {
-                store.seed_take_origins_zero([root]);
-            }
-        }
-        let session = store.run_deferred(&hierarchy, self.tolerance)?;
-        store.decode(&hierarchy, &session)
+    ) -> Self::Output<'id, D, E> {
+        store.solve(&hierarchy, self.tolerance)
     }
 }
