@@ -68,7 +68,7 @@ pub struct MouseRelease {
 /// other buttons, use [`MouseArea::on_mouse_click_with`].
 ///
 /// [`Area::on`]: expie_input::term::Area::on
-/// [`MouseArea::on_mouse_click_with`]: crate::term::MouseArea::on_mouse_click_with
+/// [`MouseArea::on_mouse_click_with`]: crate::area::MouseArea::on_mouse_click_with
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MouseClick {
     /// The smallest box around the area that handles this event.
@@ -108,7 +108,7 @@ pub struct MouseDoubleClick {
 /// other buttons, use [`MouseArea::on_mouse_drag_with`].
 ///
 /// [`Area::on`]: expie_input::term::Area::on
-/// [`MouseArea::on_mouse_drag_with`]: crate::term::MouseArea::on_mouse_drag_with
+/// [`MouseArea::on_mouse_drag_with`]: crate::area::MouseArea::on_mouse_drag_with
 ///
 /// # Examples
 ///

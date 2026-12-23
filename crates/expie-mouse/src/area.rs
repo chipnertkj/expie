@@ -1,4 +1,4 @@
-//! Settings of areas that respond to the mouse.
+//! Settings and state of areas that respond to the mouse.
 
 use expie_elab::{EffectDialect, Host, PassCx, StableId};
 use expie_input::{
@@ -14,6 +14,10 @@ use crate::{
         MouseButton, MouseClick, MouseDoubleClick, MouseDrag, MousePress, MouseRelease, MouseWheel,
     },
 };
+
+mod state;
+
+pub use self::state::MouseState;
 
 /// Adds mouse events to [`Area`].
 pub trait MouseArea<C, S, P> {

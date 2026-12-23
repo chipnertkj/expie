@@ -24,7 +24,7 @@ use crate::{
 /// [`Self::update`] before showing the pass, and repeat the pass once if the
 /// state has changed.
 ///
-/// [`MouseState`]: crate::term::MouseState
+/// [`MouseState`]: crate::area::MouseState
 #[derive(Debug, Clone, Default)]
 pub struct Mouse {
     /// Can be changed at any time, for example when the window moves to a
@@ -149,7 +149,7 @@ impl Mouse {
     ///
     /// [`MouseClick`]: crate::event::MouseClick
     /// [`MouseDrag`]: crate::event::MouseDrag
-    /// [`MouseDragThreshold`]: crate::term::MouseDragThreshold
+    /// [`MouseDragThreshold`]: crate::area::MouseDragThreshold
     pub fn drag<'a, E, B>(&mut self, areas: &'a Areas, bindings: &'a [B]) -> Option<E>
     where
         E: 'static,

@@ -75,7 +75,7 @@ pub(crate) enum BindingKind<E> {
     Wheel(Handler<MouseWheel, E>),
     /// Drag threshold of a single area, set by [`MouseDragThreshold`].
     ///
-    /// [`MouseDragThreshold`]: crate::term::MouseDragThreshold
+    /// [`MouseDragThreshold`]: crate::area::MouseDragThreshold
     DragThreshold {
         /// The area that handles the drag.
         area: StableId,
