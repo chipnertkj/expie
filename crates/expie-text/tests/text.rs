@@ -5,6 +5,7 @@ mod common;
 use common::{TestHost, render};
 use expie_elab::{markers, trait_prelude::*};
 use expie_layout::{
+    error::LayoutError,
     primitive::{
         IntoLength as _,
         unit::{SceneMetrics, SceneScale},
@@ -26,7 +27,8 @@ fn measure_with(scene_metrics: SceneMetrics, text: Text<'_>) -> [f64; 2] {
         font,
         brush,
         location,
-        ..
+        wrap,
+        marker: _,
     } = text;
     let host = TestHost {
         scene_metrics,
@@ -37,9 +39,10 @@ fn measure_with(scene_metrics: SceneMetrics, text: Text<'_>) -> [f64; 2] {
         font,
         brush,
         location,
+        wrap,
         marker: None,
     });
-    let root = output.areas[0];
+    let root = output.expect("layout").areas[0];
     [root.width(), root.height()]
 }
 
@@ -97,6 +100,7 @@ fn draws_glyphs_in_order() {
             frame(1.tw(label_ref), 2).child(full().fill(css::BLUE)),
         ))
     });
+    let output = output.expect("layout");
     let resources = &output.scene.encoding().resources;
     let [run] = &resources.glyph_runs[..] else {
         panic!("expected a single run");
@@ -110,6 +114,68 @@ fn draws_glyphs_in_order() {
 #[test]
 fn empty_text_draws_nothing() {
     let output = render!(TestHost::default(), |_pass| text(""));
+    let output = output.expect("layout");
     assert!(output.scene.encoding().resources.glyph_runs.is_empty());
     assert_eq!(output.areas[0].width(), 0.);
+}
+
+/// Text that takes several lines in a narrow parent.
+const WORDS: &str = "several words that need more than one line";
+
+/// Wrapped text fills the width of its parent and grows downwards.
+#[test]
+fn wraps_to_width_of_parent() {
+    let [_, line_height] = measure(text(WORDS));
+    let output = render!(TestHost::default(), |_pass| {
+        frame(100, 500).child(text(WORDS).wrap())
+    });
+    let output = output.expect("layout");
+    let area = output.areas[1];
+    assert_eq!(area.width(), 100.);
+    assert!(area.height() >= line_height * 2.);
+    // There is one run for each line.
+    let lines = output.scene.encoding().resources.glyph_runs.len();
+    let lines = u32::try_from(lines).expect("few lines");
+    assert_eq!(area.height(), line_height * f64::from(lines));
+}
+
+/// Paragraphs in a column push each other down.
+#[test]
+fn wrapped_height_moves_siblings() {
+    let paragraph_starts = |width: i32| {
+        let output = render!(TestHost::default(), |_pass| {
+            frame(width, 500).child(Flex::vertical().items(|items| {
+                items.fit(text(WORDS).wrap());
+                items.fit(text(WORDS).wrap());
+            }))
+        });
+        let runs = output.expect("layout").scene;
+        let runs = &runs.encoding().resources.glyph_runs;
+        let mut starts: Vec<_> = runs
+            .iter()
+            .map(|run| run.transform.translation[1])
+            .collect();
+        starts.dedup();
+        starts
+    };
+    let [_, line_height] = measure(text(WORDS));
+    let wide = paragraph_starts(1000);
+    assert_eq!(wide.len(), 2);
+    assert_eq!(f64::from(wide[1] - wide[0]), line_height);
+    let narrow = paragraph_starts(100);
+    assert_eq!(narrow.len(), 2);
+    assert!(f64::from(narrow[1] - narrow[0]) >= line_height * 2.);
+}
+
+/// The width of a hugging parent can't depend on text that adapts to it.
+#[test]
+fn wrapping_inside_of_hug_is_a_cycle() {
+    let output = render!(TestHost::default(), |_pass| {
+        Array::vertical().child(text(WORDS).wrap())
+    });
+    let Err(LayoutError::Cycle(cycle)) = output.map(|_| ()) else {
+        panic!("expected cycle");
+    };
+    assert_eq!(cycle.child.info.expect("term info").name, "text");
+    assert_eq!(cycle.axes, axes(true, false));
 }

@@ -19,6 +19,9 @@ pub(crate) type Lines = Layout<()>;
 /// Leaves room for several windows sharing a cache, each with its own passes.
 const MAX_AGE: u32 = 8;
 
+/// Difference in width that is explained by rounding.
+const WIDTH_TOLERANCE: f32 = 0.01;
+
 /// Text and font properties that determine the shape of a text.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct TextKey {
@@ -85,6 +88,20 @@ impl ShapedText {
     #[must_use = "getter"]
     pub(crate) const fn unwrapped(&self) -> &Rc<Lines> {
         &self.unwrapped
+    }
+
+    /// Get the lines wrapped to a limited width.
+    #[must_use = "getter"]
+    pub(crate) fn wrapped(&self, max_width: f32) -> Rc<Lines> {
+        let max_width = max_width.max(0.) + WIDTH_TOLERANCE;
+        if self.unwrapped.width() <= max_width {
+            return Rc::clone(&self.unwrapped);
+        }
+        // PERF: Breaking a copy of the lines avoids shaping the text again
+        // whenever the width changes, e.g. while resizing a window.
+        let mut lines = Lines::clone(&self.unwrapped);
+        lines.break_all_lines(Some(max_width));
+        Rc::new(lines)
     }
 }
 
@@ -171,6 +188,17 @@ mod tests {
             store = TextStore::new(&engine);
         }
         assert!(!Rc::ptr_eq(&first, &store.shape(key("hello"))));
+    }
+
+    #[test]
+    fn text_is_wrapped() {
+        let engine = TextEngine::new();
+        let text = TextStore::new(&engine).shape(key("words that need more than one line"));
+        let width = text.unwrapped().width();
+        // Enough space, except for rounding.
+        assert!(Rc::ptr_eq(&text.wrapped(width - 0.001), text.unwrapped()));
+        let half = text.wrapped(width / 2.);
+        assert!(half.len() > 1 && half.width() <= width / 2. + 0.01);
     }
 
     #[test]

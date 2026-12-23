@@ -3,6 +3,7 @@
 use expie_elab::{EffectDialect, Effects, Hierarchy, Host};
 use expie_layout::{
     LayoutStore,
+    error::LayoutError,
     primitive::{Aabb, unit::SceneMetrics},
 };
 use expie_paint::{PaintStore, Scene, kurbo::Rect};
@@ -62,7 +63,7 @@ impl AsRef<TextStore> for TestStore<'_> {
 
 impl Host for TestHost {
     type Store<'id> = TestStore<'id>;
-    type Output<'id, D: EffectDialect + 'id, E: 'id> = TestOutput;
+    type Output<'id, D: EffectDialect + 'id, E: 'id> = Result<TestOutput, LayoutError>;
 
     fn new_store<'id>(&self) -> Self::Store<'id> {
         TestStore {
@@ -79,14 +80,12 @@ impl Host for TestHost {
         _effects: Effects<'id, D, E>,
     ) -> Self::Output<'id, D, E> {
         let TestStore { layout, paint, .. } = store;
-        let layout = layout
-            .solve(&hierarchy, Tolerance::default())
-            .expect("layout");
+        let layout = layout.solve(&hierarchy, Tolerance::default())?;
         let areas = layout.iter().map(|(_, take)| to_rect(take)).collect();
         let scene = paint
             .render(&hierarchy, &layout, self.scene_metrics)
             .expect("paint");
-        TestOutput { areas, scene }
+        Ok(TestOutput { areas, scene })
     }
 }
 

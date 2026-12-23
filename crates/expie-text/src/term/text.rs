@@ -1,11 +1,14 @@
 //! Text [`Term`] with a single style.
 
-use std::{borrow::Cow, panic::Location, rc::Rc};
+use std::{borrow::Cow, cell::OnceCell, panic::Location, rc::Rc, task::Poll};
 
-use expie_elab::{EffectDialect, Host, Marker, PassCx, Term};
+use expie_elab::{EffectDialect, Host, Marker, NodeId, PassCx, Term};
 use expie_layout::{
-    LayoutPass, LayoutVar, Rule, Sizing, TermInfo,
-    primitive::{Axes, Length, aa_size, unit::SceneMetrics},
+    AabbSlot, JobCx, LayoutJob, LayoutPass, LayoutStore, LayoutVar, ProtocolSlot, Rule, Sizing,
+    TermInfo,
+    error::JobError,
+    helpers,
+    primitive::{Axes, Axis, Length, aa_size, unit::SceneMetrics},
 };
 use expie_paint::{
     PaintPass, ShapeCx,
@@ -18,7 +21,7 @@ use parley::{FontFamily, FontStyle, FontWeight, GenericFamily, PositionedLayoutI
 
 use crate::{
     TextStore,
-    cache::{Lines, TextKey},
+    cache::{Lines, ShapedText, TextKey},
 };
 
 /// Text [`Term`] with a single style.
@@ -30,6 +33,8 @@ pub struct Text<'id> {
     pub font: Font,
     /// Brush for the glyphs, relative to the area of the text.
     pub brush: Brush,
+    /// Whether to wrap lines to the width of the parent.
+    pub wrap: bool,
     /// Identity marker for this occurrence.
     pub marker: Option<Marker<'id>>,
     /// Source location of this occurrence.
@@ -65,7 +70,10 @@ impl Default for Font {
 /// # Text
 /// A layout and paint [`Term`] that takes the size of its text.
 ///
-/// Lines are split at line breaks in `content`. The default style is black, 16
+/// Lines are split at line breaks in `content`. Use [`Text::wrap`] to fit them
+/// into the parent term as well.
+///
+/// The default style is black, 16
 /// scene units tall, and uses the font of the system's user interface.
 #[must_use = "constructor"]
 #[track_caller]
@@ -74,6 +82,7 @@ pub fn text<'id>(content: impl Into<Cow<'static, str>>) -> Text<'id> {
         content: content.into(),
         font: Font::default(),
         brush: css::BLACK.into(),
+        wrap: false,
         marker: None,
         location: Location::caller(),
     }
@@ -126,6 +135,17 @@ impl<'id> Text<'id> {
         self
     }
 
+    /// Fill the width of the parent term, wrapping lines that are too long.
+    ///
+    /// The parent must have a width of its own, e.g. a [`frame`].
+    ///
+    /// [`frame`]: expie_layout::term::frame
+    #[must_use = "builder"]
+    pub const fn wrap(mut self) -> Self {
+        self.wrap = true;
+        self
+    }
+
     /// Attach a [`Marker`] for this occurrence.
     #[must_use = "builder"]
     pub const fn mark(mut self, marker: Marker<'id>) -> Self {
@@ -138,7 +158,7 @@ impl<'id, H, D, E> Term<'id, H, D, E> for Text<'id>
 where
     H: Host,
     for<'a, 'b> PassCx<'id, 'a, 'b, H, D, E>: LayoutPass<'id> + PaintPass<'id>,
-    H::Store<'id>: AsRef<TextStore>,
+    H::Store<'id>: AsMut<LayoutStore<'id>> + AsRef<TextStore>,
 {
     fn lower(self, cx: &mut PassCx<'id, '_, '_, H, D, E>)
     where
@@ -148,12 +168,16 @@ where
             content,
             font,
             brush,
+            wrap,
             marker,
             location,
         } = self;
         cx.register(marker, |cx, node| {
-            let info = TermInfo::new("text", location, Axes::uniform(Sizing::Own));
-            cx.register_layout(node, info);
+            let sizing = Axes {
+                horizontal: if wrap { Sizing::Fill } else { Sizing::Own },
+                vertical: Sizing::Own,
+            };
+            cx.register_layout(node, TermInfo::new("text", location, sizing));
             let key = TextKey {
                 content,
                 font_size: font_size(font.size, cx.scene_metrics()),
@@ -162,12 +186,24 @@ where
                 style: font.style,
             };
             let store: &TextStore = cx.store().as_ref();
-            let lines = Rc::clone(store.shape(key).unwrapped());
-            // Whole pixels keep the terms placed after the text sharp.
-            let size = aa_size(lines.width().ceil(), lines.height().ceil());
-            cx.with_rule(node, Rule::Size, |cx| {
-                cx.extend_constraints(LayoutVar::size_take(node).merge(size, Seed::authorative));
-            });
+            let text = store.shape(key);
+            let lines = Rc::new(OnceCell::new());
+            if wrap {
+                let (store, hierarchy, ..) = cx.split_borrow();
+                let store = store.as_mut();
+                helpers::fill_parent_give_along(store, hierarchy, node, Axis::Horizontal);
+                store.with_rule(node, Rule::Custom("wraps its lines"), |store| {
+                    let lines = Rc::clone(&lines);
+                    store.push_job(WrapJob { node, text, lines });
+                });
+            } else {
+                let unwrapped = lines.get_or_init(|| Rc::clone(text.unwrapped()));
+                let size = aa_size(unwrapped.width(), unwrapped.height()).map(f32::ceil);
+                cx.with_rule(node, Rule::Size, |cx| {
+                    let size = LayoutVar::size_take(node).merge(size, Seed::authorative);
+                    cx.extend_constraints(size);
+                });
+            }
             let glyphs = TextGlyphs { lines };
             let paint = GlyphPaint {
                 glyphs,
@@ -189,11 +225,37 @@ fn font_size(size: Length<'static>, metrics: SceneMetrics) -> f32 {
     size.map_or(0., |size| size.raw().max(0.))
 }
 
+/// Deferred wrapping of a [`Text`] to the width of its node.
+///
+/// Determines the height of the node.
+#[derive(Debug)]
+struct WrapJob<'id> {
+    /// Node of the text.
+    node: NodeId<'id>,
+    /// The text to wrap.
+    text: Rc<ShapedText>,
+    /// Receives the wrapped lines.
+    lines: Rc<OnceCell<Rc<Lines>>>,
+}
+
+impl<'id> LayoutJob<'id> for WrapJob<'id> {
+    fn poll(&mut self, cx: &mut JobCx<'id, '_>) -> Result<Poll<()>, JobError> {
+        let size = LayoutVar::size_take(self.node);
+        let Some(width) = cx.get(size.width) else {
+            cx.watch_slot(self.node, ProtocolSlot::Take(AabbSlot::Width));
+            return Ok(Poll::Pending);
+        };
+        let lines = self.lines.get_or_init(|| self.text.wrapped(width));
+        cx.push_seed(Seed::authorative(size.height, lines.height().ceil()))?;
+        Ok(Poll::Ready(()))
+    }
+}
+
 /// Glyphs of a [`Text`].
 #[derive(Debug)]
 struct TextGlyphs {
-    /// Lines to draw.
-    lines: Rc<Lines>,
+    /// Lines to draw, known once the layout is solved.
+    lines: Rc<OnceCell<Rc<Lines>>>,
 }
 
 impl<'id> Glyphs<'id> for TextGlyphs {
@@ -205,7 +267,8 @@ impl<'id> Glyphs<'id> for TextGlyphs {
         // PERF: Both buffers are reused by all runs of the text.
         let mut glyphs = Vec::new();
         let mut coords = Vec::new();
-        for item in self.lines.lines().flat_map(|line| line.items()) {
+        let lines = self.lines.get().into_iter().flat_map(|lines| lines.lines());
+        for item in lines.flat_map(|line| line.items()) {
             let PositionedLayoutItem::GlyphRun(positioned) = item else {
                 continue;
             };
