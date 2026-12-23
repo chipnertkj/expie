@@ -13,13 +13,13 @@ use windows_sys::Win32::{
         WindowsAndMessaging::{
             WM_CAPTURECHANGED, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDBLCLK,
             WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEMOVE, WM_RBUTTONDBLCLK, WM_RBUTTONDOWN,
-            WM_RBUTTONUP, WM_XBUTTONDBLCLK, WM_XBUTTONDOWN, WM_XBUTTONUP,
+            WM_RBUTTONUP, WM_XBUTTONDBLCLK, WM_XBUTTONDOWN, WM_XBUTTONUP, XBUTTON1, XBUTTON2,
         },
     },
 };
 
 use self::sys::{Message, Subclass, Window};
-use crate::{MouseInput, MouseInputKind, error::ListenError, listener::Queue};
+use crate::{MouseButton, MouseInput, MouseInputKind, error::ListenError, listener::Queue};
 
 mod sys;
 
@@ -55,7 +55,7 @@ impl Listener {
 struct State {
     /// Whether the window will be told when the mouse leaves.
     tracked: Cell<bool>,
-    /// Whether the main button was pressed in the window and is still held.
+    /// Whether a button was pressed in the window and is still held.
     pressed: Cell<bool>,
 }
 
@@ -87,26 +87,18 @@ impl State {
                 }
                 Some(MouseInputKind::Move(position))
             }
-            // Any button captures the mouse, so that its release is received
-            // even outside of the window.
-            WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => {
+            WM_LBUTTONDOWN | WM_LBUTTONDBLCLK | WM_RBUTTONDOWN | WM_RBUTTONDBLCLK
+            | WM_MBUTTONDOWN | WM_MBUTTONDBLCLK | WM_XBUTTONDOWN | WM_XBUTTONDBLCLK => {
+                // The release has to be received even outside of the window.
                 window.capture();
                 self.pressed.set(true);
-                Some(MouseInputKind::Press(position))
+                Some(MouseInputKind::Press(button(message)?, position))
             }
-            WM_RBUTTONDOWN | WM_RBUTTONDBLCLK | WM_MBUTTONDOWN | WM_MBUTTONDBLCLK
-            | WM_XBUTTONDOWN | WM_XBUTTONDBLCLK => {
-                window.capture();
-                None
-            }
-            WM_LBUTTONUP => {
-                let pressed = self.pressed.replace(false);
+            WM_LBUTTONUP | WM_RBUTTONUP | WM_MBUTTONUP | WM_XBUTTONUP => {
+                let pressed = self.pressed.get();
                 self.release_capture(window, message);
-                pressed.then_some(MouseInputKind::Release(position))
-            }
-            WM_RBUTTONUP | WM_MBUTTONUP | WM_XBUTTONUP => {
-                self.release_capture(window, message);
-                None
+                let button = button(message)?;
+                pressed.then_some(MouseInputKind::Release(button, position))
             }
             _ => None,
         }
@@ -116,12 +108,32 @@ impl State {
     fn release_capture(&self, window: Window<'_>, message: Message) {
         const BUTTONS: u32 = MK_LBUTTON | MK_MBUTTON | MK_RBUTTON | MK_XBUTTON1 | MK_XBUTTON2;
         if message.wparam & BUTTONS as usize == 0 {
+            self.pressed.set(false);
             window.release_capture();
             // The mouse may already be outside, in which case this sends the
             // message that was ignored during the capture.
             self.tracked.set(true);
             window.track_leave();
         }
+    }
+}
+
+/// Get the button that a message is about.
+const fn button(message: Message) -> Option<MouseButton> {
+    match message.id {
+        WM_LBUTTONDOWN | WM_LBUTTONDBLCLK | WM_LBUTTONUP => Some(MouseButton::Main),
+        WM_RBUTTONDOWN | WM_RBUTTONDBLCLK | WM_RBUTTONUP => Some(MouseButton::Secondary),
+        WM_MBUTTONDOWN | WM_MBUTTONDBLCLK | WM_MBUTTONUP => Some(MouseButton::Middle),
+        WM_XBUTTONDOWN | WM_XBUTTONDBLCLK | WM_XBUTTONUP =>
+        {
+            #[expect(clippy::cast_possible_truncation, reason = "each half is a u16")]
+            match (message.wparam >> 16) as u16 {
+                XBUTTON1 => Some(MouseButton::Back),
+                XBUTTON2 => Some(MouseButton::Forward),
+                _ => None,
+            }
+        }
+        _ => None,
     }
 }
 

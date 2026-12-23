@@ -3,7 +3,7 @@
 
 use std::{num::NonZeroIsize, ptr::null_mut};
 
-use expie_mouse::{MouseInputKind, MouseListener, error::ListenError};
+use expie_mouse::{MouseButton, MouseInputKind, MouseListener, error::ListenError};
 use raw_window_handle::{DisplayHandle, RawWindowHandle, Win32WindowHandle, WindowHandle};
 use windows_sys::{
     Win32::{
@@ -13,7 +13,8 @@ use windows_sys::{
             Input::KeyboardAndMouse::{GetCapture, ReleaseCapture},
             WindowsAndMessaging::{
                 CreateWindowExW, DestroyWindow, SendMessageW, SetMessageExtraInfo, WM_LBUTTONDOWN,
-                WM_LBUTTONUP, WM_MOUSEMOVE, WM_RBUTTONDOWN, WM_RBUTTONUP, WS_POPUP,
+                WM_LBUTTONUP, WM_MOUSEMOVE, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_XBUTTONDOWN,
+                WM_XBUTTONUP, WS_POPUP,
             },
         },
     },
@@ -96,6 +97,7 @@ fn kinds(listener: &MouseListener) -> Vec<MouseInputKind> {
 
 #[test]
 fn receives_input_even_outside_of_the_window() {
+    use MouseButton::Main;
     use MouseInputKind::{Leave, Move, Press, Release};
     let window = TestWindow::new();
     let listener =
@@ -110,9 +112,9 @@ fn receives_input_even_outside_of_the_window() {
     window.send(WM_MOUSELEAVE, 0, [0, 0]);
     let expected = [
         Move((10., 20.).into()),
-        Press((11., 20.).into()),
+        Press(Main, (11., 20.).into()),
         Move((-5., 300.).into()),
-        Release((-6., 300.).into()),
+        Release(Main, (-6., 300.).into()),
         Leave,
     ];
     assert_eq!(kinds(&listener), expected);
@@ -121,6 +123,7 @@ fn receives_input_even_outside_of_the_window() {
 
 #[test]
 fn losing_the_mouse_cancels_the_press() {
+    use MouseButton::Main;
     use MouseInputKind::{Cancel, Press};
     let window = TestWindow::new();
     let listener =
@@ -129,11 +132,12 @@ fn losing_the_mouse_cancels_the_press() {
     // SAFETY: The function has no requirements.
     unsafe { ReleaseCapture() };
     window.send(WM_LBUTTONUP, 0, [1, 1]);
-    assert_eq!(kinds(&listener), [Press((1., 1.).into()), Cancel]);
+    assert_eq!(kinds(&listener), [Press(Main, (1., 1.).into()), Cancel]);
 }
 
 #[test]
-fn other_buttons_keep_the_mouse_captured() {
+fn mouse_is_captured_until_all_buttons_are_released() {
+    use MouseButton::{Back, Forward, Main, Secondary};
     use MouseInputKind::{Press, Release};
     let window = TestWindow::new();
     let listener =
@@ -144,8 +148,23 @@ fn other_buttons_keep_the_mouse_captured() {
     assert!(window.has_capture());
     window.send(WM_RBUTTONUP, 0, [1, 1]);
     assert!(!window.has_capture());
+    window.send(WM_XBUTTONDOWN, 1 << 16, [1, 1]);
+    window.send(WM_XBUTTONUP, 1 << 16, [1, 1]);
+    window.send(WM_XBUTTONDOWN, 2 << 16, [1, 1]);
+    window.send(WM_XBUTTONUP, 2 << 16, [1, 1]);
+    assert!(!window.has_capture());
     let at = (1., 1.).into();
-    assert_eq!(kinds(&listener), [Press(at), Release(at)]);
+    let expected = [
+        Press(Main, at),
+        Press(Secondary, at),
+        Release(Main, at),
+        Release(Secondary, at),
+        Press(Back, at),
+        Release(Back, at),
+        Press(Forward, at),
+        Release(Forward, at),
+    ];
+    assert_eq!(kinds(&listener), expected);
 }
 
 #[test]

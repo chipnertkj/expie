@@ -2,6 +2,7 @@
 #![deny(unsafe_code)]
 
 pub mod area;
+pub mod button;
 pub mod error;
 pub mod event;
 pub mod input;
@@ -13,6 +14,7 @@ mod platform;
 
 pub use self::{
     area::{MouseArea, MouseDragThreshold},
+    button::MouseButton,
     event::{MouseBinding, MouseClick, MouseDialect, MouseDrag},
     input::{MouseInput, MouseInputKind, MouseResponse},
     listener::MouseListener,
@@ -24,6 +26,7 @@ pub use self::{
 pub mod term_prelude {
     pub use crate::{
         area::{MouseArea, MouseDragThreshold},
+        button::MouseButton,
         event::{MouseClick, MouseDrag},
         state::MouseState,
     };

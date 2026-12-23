@@ -13,7 +13,7 @@ use std::{
 };
 
 use expie_input::Modifiers;
-use expie_mouse::{MouseInput, MouseInputKind, MouseListener};
+use expie_mouse::{MouseButton, MouseInput, MouseInputKind, MouseListener};
 use raw_window_handle::{
     DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, RawDisplayHandle,
     RawWindowHandle, WaylandDisplayHandle, WaylandWindowHandle, WindowHandle,
@@ -24,6 +24,9 @@ const LEFT: u32 = 0x110;
 
 /// The right button.
 const RIGHT: u32 = 0x111;
+
+/// The last button of a mouse with 12 buttons.
+const LAST: u32 = 0x11B;
 
 /// Server side of the test.
 mod server {
@@ -307,6 +310,7 @@ fn kinds(listener: &MouseListener, scale: f64) -> Vec<MouseInputKind> {
 
 #[test]
 fn receives_input_in_physical_pixels() {
+    use MouseButton::{Main, Other, Secondary};
     use MouseInputKind::{Leave, Move, Press, Release};
     use wayland_server::protocol::wl_pointer::ButtonState::{Pressed, Released};
     let mut window = TestWindow::new();
@@ -319,13 +323,19 @@ fn receives_input_in_physical_pixels() {
         pointer.motion(0, -5., 300.5);
         pointer.button(0, 0, RIGHT, Released);
         pointer.button(0, 0, LEFT, Released);
+        pointer.button(0, 0, LAST, Pressed);
+        pointer.button(0, 0, LAST, Released);
         pointer.leave(0, &server.surfaces[0]);
     });
     let expected = [
         Move((20., 40.).into()),
-        Press((20., 40.).into()),
+        Press(Main, (20., 40.).into()),
+        Press(Secondary, (20., 40.).into()),
         Move((-10., 601.).into()),
-        Release((-10., 601.).into()),
+        Release(Secondary, (-10., 601.).into()),
+        Release(Main, (-10., 601.).into()),
+        Press(Other(12), (-10., 601.).into()),
+        Release(Other(12), (-10., 601.).into()),
         Leave,
     ];
     assert_eq!(kinds(&listener, 2.), expected);
@@ -334,6 +344,7 @@ fn receives_input_in_physical_pixels() {
 
 #[test]
 fn losing_the_mouse_cancels_the_press() {
+    use MouseButton::Main;
     use MouseInputKind::{Cancel, Leave, Move, Press};
     use wayland_server::protocol::wl_pointer::ButtonState::{Pressed, Released};
     let mut window = TestWindow::new();
@@ -348,7 +359,7 @@ fn losing_the_mouse_cancels_the_press() {
     });
     let expected = [
         Move((1., 1.).into()),
-        Press((1., 1.).into()),
+        Press(Main, (1., 1.).into()),
         Cancel,
         Leave,
         Move((2., 2.).into()),

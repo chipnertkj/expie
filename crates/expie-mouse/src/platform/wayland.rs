@@ -16,7 +16,7 @@ use wayland_client::{
 };
 
 use self::sys::SharedConnection;
-use crate::{MouseInput, MouseInputKind, error::ListenError, listener::Queue};
+use crate::{MouseButton, MouseInput, MouseInputKind, error::ListenError, listener::Queue};
 
 mod sys;
 
@@ -132,15 +132,30 @@ struct Focus {
     pointer: WlPointer,
     /// The last known position.
     position: Point,
-    /// Whether the main button was pressed on the surface and is still held.
-    pressed: bool,
+    /// Buttons that were pressed on the surface and are still held.
+    pressed: Vec<MouseButton>,
 }
 
 /// Version of a seat to use. The first one that allows releasing it.
 const SEAT_VERSION: u32 = 5;
 
-/// Code of the left button, from `linux/input-event-codes.h`.
-const BTN_LEFT: u32 = 0x110;
+/// Get a button from its code, or [`None`] if it does not belong to a mouse.
+///
+/// Linux uses 16 codes starting with `BTN_MOUSE` for the buttons of a mouse, in
+/// the order of their numbers.
+fn button(code: u32) -> Option<MouseButton> {
+    /// Code of the first button, from `linux/input-event-codes.h`.
+    const BTN_MOUSE: u32 = 0x110;
+    Some(match code.checked_sub(BTN_MOUSE)? {
+        0 => MouseButton::Main,
+        1 => MouseButton::Secondary,
+        2 => MouseButton::Middle,
+        3 => MouseButton::Back,
+        4 => MouseButton::Forward,
+        index @ 5..16 => MouseButton::Other(u16::try_from(index + 1).ok()?),
+        _ => return None,
+    })
+}
 
 impl State {
     /// Add input to the queue.
@@ -167,7 +182,7 @@ impl State {
         };
         // The mouse stays with the surface while a button is held, so this
         // means that the compositor took it away.
-        if *pressed {
+        if !pressed.is_empty() {
             self.push(MouseInputKind::Cancel);
         }
         self.push(MouseInputKind::Leave);
@@ -187,7 +202,7 @@ impl State {
                 self.focus = Some(Focus {
                     pointer: pointer.clone(),
                     position,
-                    pressed: false,
+                    pressed: Vec::new(),
                 });
                 self.push(MouseInputKind::Move(position));
             }
@@ -204,20 +219,28 @@ impl State {
                 }
             }
             wl_pointer::Event::Button {
-                button: BTN_LEFT,
+                button: code,
                 state,
                 ..
             } => {
+                let Some(button) = button(*code) else {
+                    return;
+                };
                 let Some(focus) = self.focus_of(pointer) else {
                     return;
                 };
                 let position = focus.position;
-                let pressed = *state == WEnum::Value(ButtonState::Pressed);
-                let was_pressed = std::mem::replace(&mut focus.pressed, pressed);
-                if pressed {
-                    self.push(MouseInputKind::Press(position));
-                } else if was_pressed {
-                    self.push(MouseInputKind::Release(position));
+                let held = focus.pressed.iter().position(|held| *held == button);
+                match (state, held) {
+                    (WEnum::Value(ButtonState::Pressed), None) => {
+                        focus.pressed.push(button);
+                        self.push(MouseInputKind::Press(button, position));
+                    }
+                    (WEnum::Value(ButtonState::Released), Some(index)) => {
+                        focus.pressed.swap_remove(index);
+                        self.push(MouseInputKind::Release(button, position));
+                    }
+                    _ => {}
                 }
             }
             _ => {}

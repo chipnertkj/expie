@@ -3,7 +3,7 @@
 use expie_input::{Areas, Modifiers};
 use expie_paint::kurbo::Point;
 
-use crate::{Mouse, MouseBinding};
+use crate::{Mouse, MouseBinding, MouseButton};
 
 /// Something that the mouse did in a window.
 ///
@@ -28,12 +28,12 @@ pub enum MouseInputKind {
     /// The mouse left the window. If a button is held, this is reported only
     /// after it is released.
     Leave,
-    /// The main button was pressed at a position.
-    Press(Point),
-    /// The main button was released at a position.
-    Release(Point),
-    /// The system took the mouse away while the main button was held, for
-    /// example to show a dialog.
+    /// A button was pressed at a position.
+    Press(MouseButton, Point),
+    /// A button was released at a position.
+    Release(MouseButton, Point),
+    /// The system took the mouse away while a button was held, for example to
+    /// show a dialog. No button is held anymore.
     Cancel,
 }
 
@@ -72,14 +72,17 @@ impl Mouse {
                 (None, changed || self.has_press())
             }
             MouseInputKind::Leave => (None, self.move_to(areas, None)),
-            MouseInputKind::Press(position) => {
+            MouseInputKind::Press(MouseButton::Main, position) => {
                 self.move_to(areas, Some(position));
                 self.press();
                 (None, true)
             }
-            MouseInputKind::Release(position) => {
+            MouseInputKind::Release(MouseButton::Main, position) => {
                 self.move_to(areas, Some(position));
                 (self.release(areas, bindings), true)
+            }
+            MouseInputKind::Press(_, position) | MouseInputKind::Release(_, position) => {
+                (None, self.move_to(areas, Some(position)))
             }
             MouseInputKind::Cancel => (self.cancel(bindings), true),
         };

@@ -7,7 +7,8 @@ use expie_elab::{Effects, trait_prelude::*};
 use expie_input::{Areas, Modifiers, term_prelude::*};
 use expie_layout::term_prelude::*;
 use expie_mouse::{
-    MouseBinding, MouseDialect, MouseInput, MouseInputKind, MouseResponse, term_prelude::*,
+    MouseBinding, MouseButton, MouseDialect, MouseInput, MouseInputKind, MouseResponse,
+    term_prelude::*,
 };
 
 /// Areas used in the test.
@@ -92,14 +93,15 @@ fn input_redraws_only_when_needed() {
         assert_eq!(response, MouseResponse { effect, redraw }, "{kind:?}");
     };
     let at = |x| (x, 10.).into();
+    let main = MouseButton::Main;
     check(Move(at(10.)), None, true);
     check(Move(at(20.)), None, false);
-    check(Press(at(60.)), None, true);
+    check(Press(main, at(60.)), None, true);
     check(Move(at(61.)), None, true);
-    check(Release(at(62.)), Some(Name::Right), true);
-    check(Press(at(62.)), None, true);
+    check(Release(main, at(62.)), Some(Name::Right), true);
+    check(Press(main, at(62.)), None, true);
     check(Cancel, None, true);
-    check(Release(at(62.)), None, true);
+    check(Release(main, at(62.)), None, true);
     check(Leave, None, true);
     check(Leave, None, false);
 }
