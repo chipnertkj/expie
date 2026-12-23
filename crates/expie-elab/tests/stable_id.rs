@@ -31,8 +31,9 @@ struct Probe(&'static str);
 
 impl<'id, D: EffectDialect, E> Term<'id, ProbeHost, D, E> for Probe {
     fn lower(self, cx: &mut PassCx<'id, '_, '_, ProbeHost, D, E>) {
+        let Self(name) = self;
         let id = cx.stable_id();
-        cx.store_mut().push((self.0, id));
+        cx.store_mut().push((name, id));
     }
 }
 
@@ -43,31 +44,36 @@ impl<'id, D: EffectDialect, E, C: Term<'id, ProbeHost, D, E>> Term<'id, ProbeHos
     for Wrapper<C>
 {
     fn lower(self, cx: &mut PassCx<'id, '_, '_, ProbeHost, D, E>) {
-        cx.register(None, |cx, _| self.0.lower(cx));
+        let Self(child) = self;
+        cx.register(None, |cx, _| child.lower(cx));
     }
 }
 
 /// Identities recorded in a single pass.
-struct Ids(Vec<(&'static str, StableId)>);
+struct Ids {
+    /// Name and identity of each probe.
+    probes: Vec<(&'static str, StableId)>,
+}
 
 impl Ids {
     /// Lower `term`, checking that every identity is unique.
     fn of(term: impl for<'id> Term<'id, ProbeHost, !, !>) -> Self {
-        let ids = ProbeHost.scope(|mut pass, mut effects: NoEffects| {
+        let probes = ProbeHost.scope(|mut pass, mut effects: NoEffects| {
             pass.cx(&mut effects, |mut cx| term.lower(&mut cx));
             pass.finalize(effects)
         });
-        for (index, (name, id)) in ids.iter().enumerate() {
-            let same = ids[..index].iter().find(|(_, other)| other == id);
+        for (index, (name, id)) in probes.iter().enumerate() {
+            let same = probes[..index].iter().find(|(_, other)| other == id);
             assert!(same.is_none(), "{name} has the same identity as {same:?}");
         }
-        Self(ids)
+        Self { probes }
     }
 
     /// Get the identity of the probe called `name`.
     fn get(&self, name: &str) -> StableId {
-        let found = self.0.iter().find(|(probe, _)| *probe == name);
-        found.expect("probe").1
+        let mut probes = self.probes.iter();
+        let (_, id) = probes.find(|(probe, _)| *probe == name).expect("probe");
+        *id
     }
 }
 
@@ -79,7 +85,7 @@ const fn pair(a: &'static str, b: &'static str) -> (Probe, Probe) {
 #[test]
 fn passes_repeat_identities() {
     let tree = || (pair("a", "b"), vec![pair("c", "d"), pair("e", "f")]);
-    assert_eq!(Ids::of(tree()).0, Ids::of(tree()).0);
+    assert_eq!(Ids::of(tree()).probes, Ids::of(tree()).probes);
 }
 
 #[test]
@@ -94,7 +100,7 @@ fn hidden_terms_keep_their_position() {
 fn wrappers_keep_identities() {
     let plain = Ids::of((Probe("a"), pair("b", "c")));
     let wrapped = Ids::of((Wrapper(Probe("a")), Wrapper(Wrapper(pair("b", "c")))));
-    assert_eq!(plain.0, wrapped.0);
+    assert_eq!(plain.probes, wrapped.probes);
 }
 
 #[test]
@@ -102,8 +108,8 @@ fn collections_change_identities_along_with_their_length() {
     let tree = |names: &[&'static str]| names.iter().copied().map(Probe).collect::<Vec<_>>();
     let long = Ids::of(tree(&["a", "b", "c"]));
     let short = Ids::of(tree(&["b", "c"]));
-    for (_, id) in &short.0 {
-        assert!(long.0.iter().all(|(_, other)| other != id));
+    for (_, id) in &short.probes {
+        assert!(long.probes.iter().all(|(_, other)| other != id));
     }
 }
 
@@ -112,8 +118,8 @@ fn all_collections_give_items_identities() {
     let vec = Ids::of(vec![Probe("a"), Probe("b")]);
     let array = Ids::of([Probe("a"), Probe("b")]);
     let iter = Ids::of(TermIter(["a", "b"].map(Probe)));
-    assert_eq!(vec.0, array.0);
-    assert_eq!(vec.0, iter.0);
+    assert_eq!(vec.probes, array.probes);
+    assert_eq!(vec.probes, iter.probes);
 }
 
 /// Create a keyed pair for each name, using the name as the key.
@@ -136,7 +142,7 @@ fn keyed_items_keep_identities_when_moved() {
 #[test]
 fn keys_are_separate_in_each_collection() {
     let both = Ids::of((keyed_pairs(&["a", "b"]), keyed_pairs(&["a", "b"])));
-    assert_eq!(both.0.len(), 4);
+    assert_eq!(both.probes.len(), 4);
 }
 
 #[test]
@@ -163,5 +169,5 @@ fn global_keys_keep_identities_anywhere_in_the_tree() {
 #[test]
 fn repeated_global_keys_have_different_identities() {
     let shown = || global_key("same", pair("a", "b"));
-    assert_eq!(Ids::of((shown(), shown())).0.len(), 4);
+    assert_eq!(Ids::of((shown(), shown())).probes.len(), 4);
 }

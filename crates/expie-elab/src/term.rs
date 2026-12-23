@@ -221,8 +221,9 @@ where
         H: Host,
         D: EffectDialect,
     {
-        let items = self.0.into_iter();
-        let len = items.size_hint().0;
+        let Self(items) = self;
+        let items = items.into_iter();
+        let (len, _) = items.size_hint();
         for (index, item) in items.enumerate() {
             cx.with_place(cx.place().item(index, len), |cx| item.lower(cx));
         }

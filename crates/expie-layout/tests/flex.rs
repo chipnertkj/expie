@@ -319,7 +319,8 @@ struct Probe<'a>(&'a RefCell<Vec<StableId>>);
 
 impl<'id, H: Host, D: EffectDialect, E> Term<'id, H, D, E> for Probe<'_> {
     fn lower(self, cx: &mut PassCx<'id, '_, '_, H, D, E>) {
-        self.0.borrow_mut().push(cx.stable_id());
+        let Self(ids) = self;
+        ids.borrow_mut().push(cx.stable_id());
     }
 }
 

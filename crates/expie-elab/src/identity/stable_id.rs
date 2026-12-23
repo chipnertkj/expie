@@ -13,9 +13,10 @@ pub struct StableId(u64);
 impl StableId {
     /// Extend the path with a number.
     const fn number(self, number: usize) -> Self {
+        let Self(path) = self;
         // PERF: Every child in a tuple needs this, so it uses the finalizer of
         // SplitMix64, which is only a few multiplications.
-        let mut hash = self.0.rotate_left(5) ^ (number as u64).wrapping_add(1);
+        let mut hash = path.rotate_left(5) ^ (number as u64).wrapping_add(1);
         hash = hash.wrapping_mul(0x9E37_79B9_7F4A_7C15);
         hash = (hash ^ (hash >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
         hash = (hash ^ (hash >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
@@ -24,8 +25,9 @@ impl StableId {
 
     /// Extend the path with a key.
     fn key(self, key: impl Hash) -> Self {
+        let Self(path) = self;
         let mut hasher = DefaultHasher::new();
-        self.0.hash(&mut hasher);
+        path.hash(&mut hasher);
         key.hash(&mut hasher);
         Self(hasher.finish())
     }

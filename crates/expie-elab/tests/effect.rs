@@ -40,7 +40,8 @@ struct Emit<E>(E);
 
 impl<'id, E> Term<'id, EffectHost, Values, E> for Emit<E> {
     fn lower(self, cx: &mut PassCx<'id, '_, '_, EffectHost, Values, E>) {
-        cx.push_effect(self.0);
+        let Self(effect) = self;
+        cx.push_effect(effect);
     }
 }
 
