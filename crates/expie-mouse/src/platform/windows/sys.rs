@@ -5,7 +5,8 @@ use std::{cell::Cell, marker::PhantomData, rc::Rc};
 
 use raw_window_handle::{RawWindowHandle, WindowHandle};
 use windows_sys::Win32::{
-    Foundation::{HWND, LPARAM, LRESULT, WPARAM},
+    Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM},
+    Graphics::Gdi::ScreenToClient,
     UI::{
         Input::KeyboardAndMouse::{
             GetCapture, GetKeyState, ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT,
@@ -73,6 +74,14 @@ impl Window<'_> {
             // SAFETY: The function has no requirements.
             unsafe { ReleaseCapture() };
         }
+    }
+
+    /// Convert a position on the screen to one inside of the window.
+    pub(super) fn position_from_screen(self, [x, y]: [i32; 2]) -> Option<[i32; 2]> {
+        let mut point = POINT { x, y };
+        // SAFETY: The struct is initialized.
+        let done = unsafe { ScreenToClient(self.handle, &raw mut point) };
+        (done != 0).then_some([point.x, point.y])
     }
 
     /// Request a single message for when the mouse leaves the window, which is

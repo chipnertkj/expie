@@ -5,7 +5,8 @@ use expie_input::{Areas, Modifiers, event::Handler};
 use expie_paint::kurbo::{Point, Vec2};
 
 use crate::{
-    MouseBinding, MouseButton, MouseClick, MouseDrag, MousePress, MouseRelease, event::find_handler,
+    MouseBinding, MouseButton, MouseClick, MouseDrag, MousePress, MouseRelease, MouseWheel,
+    WheelDelta, event::find_handler,
 };
 
 /// The mouse of a window, kept by an app between passes.
@@ -258,6 +259,27 @@ impl Mouse {
             effects.extend(press.release(bindings, self.modifiers));
         }
         effects
+    }
+
+    /// Turn the wheel.
+    ///
+    /// Returns the effect of the [`MouseWheel`] event, given the effects of the
+    /// pass that is currently shown.
+    #[must_use]
+    pub fn wheel<'a, E, B>(&self, delta: WheelDelta, bindings: &'a [B]) -> Option<E>
+    where
+        E: 'static,
+        &'a MouseBinding<E>: TryFrom<&'a B>,
+    {
+        let position = self.position?;
+        let mut hovered = self.hovered.iter();
+        let handler: &Handler<MouseWheel, E> =
+            hovered.find_map(|area| Handler::find(bindings, *area))?;
+        Some(handler.call(&MouseWheel {
+            position,
+            delta,
+            modifiers: self.modifiers,
+        }))
     }
 
     /// Check if any button is held after being pressed in the window.

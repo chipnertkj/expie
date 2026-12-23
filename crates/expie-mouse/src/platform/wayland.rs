@@ -3,20 +3,22 @@
 use std::cell::RefCell;
 
 use expie_input::Modifiers;
-use expie_paint::kurbo::Point;
+use expie_paint::kurbo::{Point, Vec2};
 use raw_window_handle::HasDisplayHandle;
 use wayland_client::{
     Connection, Dispatch, Proxy, QueueHandle, WEnum,
     protocol::{
         wl_keyboard::{self, WlKeyboard},
-        wl_pointer::{self, ButtonState, WlPointer},
+        wl_pointer::{self, Axis, ButtonState, WlPointer},
         wl_registry::{self, WlRegistry},
         wl_seat::{self, Capability, WlSeat},
     },
 };
 
 use self::sys::SharedConnection;
-use crate::{MouseButton, MouseInput, MouseInputKind, error::ListenError, listener::Queue};
+use crate::{
+    MouseButton, MouseInput, MouseInputKind, WheelDelta, error::ListenError, listener::Queue,
+};
 
 mod sys;
 
@@ -134,10 +136,41 @@ struct Focus {
     position: Point,
     /// Buttons that were pressed on the surface and are still held.
     pressed: Vec<MouseButton>,
+    /// Movement of the wheel, which is spread over several events.
+    wheel: Wheel,
 }
 
-/// Version of a seat to use. The first one that allows releasing it.
-const SEAT_VERSION: u32 = 5;
+/// Movement of the wheel, before the end of the current frame.
+#[derive(Default)]
+struct Wheel {
+    /// Number of steps, unless the device has no steps.
+    steps: Option<Vec2>,
+    /// Distance in units of the surface.
+    distance: Vec2,
+}
+
+impl Wheel {
+    /// Add a number of steps in the direction of `axis`.
+    fn add_steps(&mut self, axis: WEnum<Axis>, steps: f64) {
+        *self.steps.get_or_insert_default() += along(axis, steps);
+    }
+}
+
+/// Get a vector in the direction of `axis`.
+const fn along(axis: WEnum<Axis>, length: f64) -> Vec2 {
+    match axis {
+        WEnum::Value(Axis::VerticalScroll) => Vec2::new(0., length),
+        WEnum::Value(Axis::HorizontalScroll) => Vec2::new(length, 0.),
+        _ => Vec2::ZERO,
+    }
+}
+
+/// The first version of a seat that can be released, and that groups events
+/// into frames.
+const MIN_SEAT_VERSION: u32 = 5;
+
+/// The first version of a seat that reports fractions of a wheel step.
+const SEAT_VERSION: u32 = 8;
 
 /// Get a button from its code, or [`None`] if it does not belong to a mouse.
 ///
@@ -203,6 +236,7 @@ impl State {
                     pointer: pointer.clone(),
                     position,
                     pressed: Vec::new(),
+                    wheel: Wheel::default(),
                 });
                 self.push(MouseInputKind::Move(position));
             }
@@ -243,6 +277,36 @@ impl State {
                     _ => {}
                 }
             }
+            wl_pointer::Event::Axis { axis, value, .. } => {
+                if let Some(focus) = self.focus_of(pointer) {
+                    focus.wheel.distance += along(*axis, *value);
+                }
+            }
+            wl_pointer::Event::AxisDiscrete { axis, discrete } => {
+                if let Some(focus) = self.focus_of(pointer) {
+                    focus.wheel.add_steps(*axis, f64::from(*discrete));
+                }
+            }
+            wl_pointer::Event::AxisValue120 { axis, value120 } => {
+                if let Some(focus) = self.focus_of(pointer) {
+                    focus.wheel.add_steps(*axis, f64::from(*value120) / 120.);
+                }
+            }
+            wl_pointer::Event::Frame => {
+                let scale = self.scale;
+                let Some(focus) = self.focus_of(pointer) else {
+                    return;
+                };
+                let position = focus.position;
+                let Wheel { steps, distance } = std::mem::take(&mut focus.wheel);
+                // The distance of a step differs between compositors, so it is
+                // only used without steps.
+                let pixels = || WheelDelta::Pixels(distance * scale);
+                let delta = steps.map_or_else(pixels, WheelDelta::Steps);
+                if steps.unwrap_or(distance) != Vec2::ZERO {
+                    self.push(MouseInputKind::Wheel(delta, position));
+                }
+            }
             _ => {}
         }
     }
@@ -262,10 +326,10 @@ impl Dispatch<WlRegistry, ()> for State {
                 name,
                 interface,
                 version,
-            } if interface == WlSeat::interface().name && version >= SEAT_VERSION => {
+            } if interface == WlSeat::interface().name && version >= MIN_SEAT_VERSION => {
                 state.seats.push(Seat {
                     name,
-                    proxy: registry.bind(name, SEAT_VERSION, events, ()),
+                    proxy: registry.bind(name, version.min(SEAT_VERSION), events, ()),
                     pointer: None,
                     keyboard: None,
                 });

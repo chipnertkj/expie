@@ -13,7 +13,7 @@ use std::{
 };
 
 use expie_input::Modifiers;
-use expie_mouse::{MouseButton, MouseInput, MouseInputKind, MouseListener};
+use expie_mouse::{MouseButton, MouseInput, MouseInputKind, MouseListener, WheelDelta};
 use raw_window_handle::{
     DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, RawDisplayHandle,
     RawWindowHandle, WaylandDisplayHandle, WaylandWindowHandle, WindowHandle,
@@ -189,8 +189,8 @@ mod client {
 /// Function to run on the thread of the server.
 type Command = Box<dyn FnOnce(&mut server::Server) + Send>;
 
-/// Run a server until `commands` are disconnected.
-fn serve(stream: UnixStream, commands: &Receiver<Command>, done: &Sender<()>) {
+/// Run a server with a `version` of its seat until `commands` are disconnected.
+fn serve(version: u32, stream: UnixStream, commands: &Receiver<Command>, done: &Sender<()>) {
     use wayland_server::{
         Display,
         protocol::{wl_compositor::WlCompositor, wl_seat::WlSeat},
@@ -199,7 +199,7 @@ fn serve(stream: UnixStream, commands: &Receiver<Command>, done: &Sender<()>) {
     let mut display = Display::<server::Server>::new().expect("display");
     let mut handle = display.handle();
     handle.create_global::<server::Server, WlCompositor, ()>(4, ());
-    handle.create_global::<server::Server, WlSeat, ()>(5, ());
+    handle.create_global::<server::Server, WlSeat, ()>(version, ());
     let client = handle.insert_client(stream, Arc::new(server::TestClient));
     client.expect("client");
     let mut server = server::Server::default();
@@ -263,6 +263,11 @@ impl HasWindowHandle for TestWindow {
 impl TestWindow {
     /// Start a server and create the window.
     fn new() -> Self {
+        Self::with_version(9)
+    }
+
+    /// Start a server with a `version` of its seat, and create the window.
+    fn with_version(version: u32) -> Self {
         use wayland_client::{
             Connection, globals::registry_queue_init, protocol::wl_compositor::WlCompositor,
         };
@@ -270,7 +275,7 @@ impl TestWindow {
         let (client, server) = UnixStream::pair().expect("socket");
         let (commands, receiver) = channel();
         let (sender, done) = channel();
-        std::thread::spawn(move || serve(server, &receiver, &sender));
+        std::thread::spawn(move || serve(version, server, &receiver, &sender));
         let connection = Connection::from_socket(client).expect("connection");
         let (globals, events) =
             registry_queue_init::<client::Client>(&connection).expect("registry");
@@ -340,6 +345,53 @@ fn receives_input_in_physical_pixels() {
     ];
     assert_eq!(kinds(&listener, 2.), expected);
     assert_eq!(kinds(&listener, 2.), []);
+}
+
+#[test]
+fn wheel_uses_steps_if_there_are_any() {
+    use wayland_server::protocol::wl_pointer::Axis::{HorizontalScroll, VerticalScroll};
+    let mut window = TestWindow::new();
+    let listener = window.listen();
+    window.run(|server| {
+        let pointer = server::pointer(server);
+        pointer.enter(0, &server.surfaces[0], 1., 2.);
+        pointer.frame();
+        pointer.axis_value120(VerticalScroll, -30);
+        pointer.axis(0, VerticalScroll, -2.5);
+        pointer.frame();
+        pointer.axis(0, VerticalScroll, 3.);
+        pointer.axis(0, HorizontalScroll, 4.);
+        pointer.frame();
+    });
+    let at = (2., 4.).into();
+    let expected = [
+        MouseInputKind::Move(at),
+        MouseInputKind::Wheel(WheelDelta::Steps((0., -0.25).into()), at),
+        MouseInputKind::Wheel(WheelDelta::Pixels((8., 6.).into()), at),
+    ];
+    assert_eq!(kinds(&listener, 2.), expected);
+}
+
+#[test]
+fn wheel_waits_for_a_full_step_on_older_compositors() {
+    use wayland_server::protocol::wl_pointer::Axis::VerticalScroll;
+    let mut window = TestWindow::with_version(5);
+    let listener = window.listen();
+    window.run(|server| {
+        let pointer = server::pointer(server);
+        pointer.enter(0, &server.surfaces[0], 1., 2.);
+        for steps in [0, 1] {
+            pointer.axis_discrete(VerticalScroll, steps);
+            pointer.axis(0, VerticalScroll, 5.);
+            pointer.frame();
+        }
+    });
+    let at = (1., 2.).into();
+    let expected = [
+        MouseInputKind::Move(at),
+        MouseInputKind::Wheel(WheelDelta::Steps((0., 1.).into()), at),
+    ];
+    assert_eq!(kinds(&listener, 1.), expected);
 }
 
 #[test]

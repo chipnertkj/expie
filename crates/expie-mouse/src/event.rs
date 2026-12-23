@@ -120,6 +120,34 @@ pub struct MouseDrag {
     pub modifiers: Modifiers,
 }
 
+/// The wheel was turned, or two fingers were moved on a touchpad.
+///
+/// Sent to the innermost of the areas under the mouse that handles it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MouseWheel {
+    /// Position of the mouse in the window.
+    pub position: Point,
+    /// How far to move the contents or a value.
+    pub delta: WheelDelta,
+    /// Modifier keys held at the time of this event.
+    pub modifiers: Modifiers,
+}
+
+/// Distance of a [`MouseWheel`] event.
+///
+/// Uses the direction in which the view moves over its contents: right and down
+/// are positive. Turning the wheel away from the user moves the view up.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum WheelDelta {
+    /// Number of steps that the wheel was turned by.
+    ///
+    /// Precise wheels report fractions of a step. Windows also uses them for
+    /// touchpads.
+    Steps(Vec2),
+    /// Distance in physical pixels, reported by touchpads.
+    Pixels(Vec2),
+}
+
 /// Handler of a mouse event, or a setting used while handling it.
 ///
 /// Apps that also use events from other crates should make this a variant of
@@ -155,6 +183,8 @@ pub enum MouseBinding<E> {
         /// The function to call.
         handler: Handler<MouseDrag, E>,
     },
+    /// Handler of [`MouseWheel`].
+    Wheel(Handler<MouseWheel, E>),
     /// Drag threshold of a single area, set by [`MouseDragThreshold`].
     ///
     /// [`MouseDragThreshold`]: crate::MouseDragThreshold
@@ -191,6 +221,7 @@ impl<E: 'static> MouseBinding<E> {
                 button,
                 handler: handler.map(map),
             },
+            Self::Wheel(handler) => MouseBinding::Wheel(handler.map(map)),
             Self::DragThreshold { area, distance } => {
                 MouseBinding::DragThreshold { area, distance }
             }
@@ -276,3 +307,18 @@ impl_button_event!(MousePress, Press);
 impl_button_event!(MouseRelease, Release);
 impl_button_event!(MouseClick, Click);
 impl_button_event!(MouseDrag, Drag);
+
+impl Event for MouseWheel {
+    type Binding<E: 'static> = MouseBinding<E>;
+
+    fn bind<E: 'static>(handler: Handler<Self, E>) -> Self::Binding<E> {
+        MouseBinding::Wheel(handler)
+    }
+
+    fn handler<E: 'static>(binding: &Self::Binding<E>) -> Option<&Handler<Self, E>> {
+        match binding {
+            MouseBinding::Wheel(handler) => Some(handler),
+            _ => None,
+        }
+    }
+}

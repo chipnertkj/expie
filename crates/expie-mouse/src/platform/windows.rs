@@ -3,7 +3,7 @@
 use std::cell::Cell;
 
 use expie_input::Modifiers;
-use expie_paint::kurbo::Point;
+use expie_paint::kurbo::{Point, Vec2};
 use raw_window_handle::WindowHandle;
 use windows_sys::Win32::{
     System::SystemServices::{MK_LBUTTON, MK_MBUTTON, MK_RBUTTON, MK_XBUTTON1, MK_XBUTTON2},
@@ -11,15 +11,18 @@ use windows_sys::Win32::{
         Controls::WM_MOUSELEAVE,
         Input::KeyboardAndMouse::{VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT},
         WindowsAndMessaging::{
-            WM_CAPTURECHANGED, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDBLCLK,
-            WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEMOVE, WM_RBUTTONDBLCLK, WM_RBUTTONDOWN,
-            WM_RBUTTONUP, WM_XBUTTONDBLCLK, WM_XBUTTONDOWN, WM_XBUTTONUP, XBUTTON1, XBUTTON2,
+            WHEEL_DELTA, WM_CAPTURECHANGED, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP,
+            WM_MBUTTONDBLCLK, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEHWHEEL, WM_MOUSEMOVE,
+            WM_MOUSEWHEEL, WM_RBUTTONDBLCLK, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_XBUTTONDBLCLK,
+            WM_XBUTTONDOWN, WM_XBUTTONUP, XBUTTON1, XBUTTON2,
         },
     },
 };
 
 use self::sys::{Message, Subclass, Window};
-use crate::{MouseButton, MouseInput, MouseInputKind, error::ListenError, listener::Queue};
+use crate::{
+    MouseButton, MouseInput, MouseInputKind, WheelDelta, error::ListenError, listener::Queue,
+};
 
 mod sys;
 
@@ -94,6 +97,20 @@ impl State {
                 self.pressed.set(true);
                 Some(MouseInputKind::Press(button(message)?, position))
             }
+            WM_MOUSEWHEEL | WM_MOUSEHWHEEL => {
+                let [_, amount] = halves(message.wparam.cast_signed());
+                let steps = f64::from(amount) / f64::from(WHEEL_DELTA);
+                let steps = if message.id == WM_MOUSEWHEEL {
+                    Vec2::new(0., -steps)
+                } else {
+                    Vec2::new(steps, 0.)
+                };
+                // Unlike in other messages, the position is relative to the
+                // screen.
+                let [x, y] = window.position_from_screen(halves(message.lparam).map(i32::from))?;
+                let position = Point::new(x.into(), y.into());
+                Some(MouseInputKind::Wheel(WheelDelta::Steps(steps), position))
+            }
             WM_LBUTTONUP | WM_RBUTTONUP | WM_MBUTTONUP | WM_XBUTTONUP => {
                 let pressed = self.pressed.get();
                 self.release_capture(window, message);
@@ -139,9 +156,14 @@ const fn button(message: Message) -> Option<MouseButton> {
 
 /// Get the position stored in a mouse message.
 fn position(lparam: isize) -> Point {
-    #[expect(clippy::cast_possible_truncation, reason = "each half is an i16")]
-    let [x, y] = [lparam, lparam >> 16].map(|half| f64::from(half as i16));
+    let [x, y] = halves(lparam).map(f64::from);
     Point { x, y }
+}
+
+/// Get the low and the high half of a parameter.
+fn halves(param: isize) -> [i16; 2] {
+    #[expect(clippy::cast_possible_truncation, reason = "each half is an i16")]
+    [param, param >> 16].map(|half| half as i16)
 }
 
 /// Get the modifier keys held at the time of the current message.

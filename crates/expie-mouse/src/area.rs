@@ -7,7 +7,9 @@ use expie_input::{
     term::Area,
 };
 
-use crate::{MouseBinding, MouseButton, MouseClick, MouseDrag, MousePress, MouseRelease};
+use crate::{
+    MouseBinding, MouseButton, MouseClick, MouseDrag, MousePress, MouseRelease, MouseWheel,
+};
 
 /// Adds mouse events to [`Area`].
 pub trait MouseArea<R, F, S, P> {
@@ -94,6 +96,12 @@ pub trait MouseArea<R, F, S, P> {
     ) -> Area<R, F, S, (P, OnMouseDragWith<G>)>
     where
         G: Fn(&MouseDrag) -> E + 'static;
+
+    /// Turn each [`MouseWheel`] event on this area into an effect.
+    #[must_use = "builder"]
+    fn on_mouse_wheel<E, G>(self, handler: G) -> Area<R, F, S, (P, On<MouseWheel, G>)>
+    where
+        G: Fn(&MouseWheel) -> E + 'static;
 }
 
 impl<R, F, S, P> MouseArea<R, F, S, P> for Area<R, F, S, P> {
@@ -137,6 +145,13 @@ impl<R, F, S, P> MouseArea<R, F, S, P> for Area<R, F, S, P> {
             button,
             call: handler,
         })
+    }
+
+    fn on_mouse_wheel<E, G>(self, handler: G) -> Area<R, F, S, (P, On<MouseWheel, G>)>
+    where
+        G: Fn(&MouseWheel) -> E + 'static,
+    {
+        self.on(handler)
     }
 
     fn on_mouse_click<E>(self, effect: E) -> Area<R, F, S, (P, OnMouseClick<E>)>

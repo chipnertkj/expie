@@ -3,7 +3,7 @@
 
 use std::{num::NonZeroIsize, ptr::null_mut};
 
-use expie_mouse::{MouseButton, MouseInputKind, MouseListener, error::ListenError};
+use expie_mouse::{MouseButton, MouseInputKind, MouseListener, WheelDelta, error::ListenError};
 use raw_window_handle::{DisplayHandle, RawWindowHandle, Win32WindowHandle, WindowHandle};
 use windows_sys::{
     Win32::{
@@ -13,8 +13,8 @@ use windows_sys::{
             Input::KeyboardAndMouse::{GetCapture, ReleaseCapture},
             WindowsAndMessaging::{
                 CreateWindowExW, DestroyWindow, SendMessageW, SetMessageExtraInfo, WM_LBUTTONDOWN,
-                WM_LBUTTONUP, WM_MOUSEMOVE, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_XBUTTONDOWN,
-                WM_XBUTTONUP, WS_POPUP,
+                WM_LBUTTONUP, WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_RBUTTONDOWN,
+                WM_RBUTTONUP, WM_XBUTTONDOWN, WM_XBUTTONUP, WS_POPUP,
             },
         },
     },
@@ -31,7 +31,7 @@ const RIGHT: usize = 2;
 struct TestWindow(HWND);
 
 impl TestWindow {
-    /// Create the window.
+    /// Create the window at `(50, 70)` on the screen.
     fn new() -> Self {
         let (class, name) = (w!("STATIC"), w!("test"));
         // SAFETY: Both strings end with a null, and the class always exists.
@@ -42,8 +42,8 @@ impl TestWindow {
                 class,
                 name,
                 WS_POPUP,
-                0,
-                0,
+                50,
+                70,
                 100,
                 100,
                 parent,
@@ -164,6 +164,21 @@ fn mouse_is_captured_until_all_buttons_are_released() {
         Press(Forward, at),
         Release(Forward, at),
     ];
+    assert_eq!(kinds(&listener), expected);
+}
+
+#[test]
+fn wheel_is_measured_in_steps() {
+    let window = TestWindow::new();
+    let listener =
+        MouseListener::new(&window.handle(), DisplayHandle::windows()).expect("listener");
+    let wheel = |amount: i16| usize::from(amount.cast_unsigned()) << 16;
+    window.send(WM_MOUSEWHEEL, wheel(120), [51, 72]);
+    window.send(WM_MOUSEWHEEL, wheel(-30), [51, 72]);
+    window.send(WM_MOUSEHWHEEL, wheel(240), [51, 72]);
+    let steps = [(0., -1.), (0., 0.25), (2., 0.)];
+    let expected =
+        steps.map(|steps| MouseInputKind::Wheel(WheelDelta::Steps(steps.into()), (1., 2.).into()));
     assert_eq!(kinds(&listener), expected);
 }
 
