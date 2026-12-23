@@ -4,13 +4,13 @@ mod common;
 
 use std::assert_matches;
 
-use common::{assert_scene_eq, render};
-use expie_elab::trait_prelude::*;
+use common::{TestHost, assert_scene_eq, render};
+use expie_elab::{markers, trait_prelude::*};
 use expie_layout::term_prelude::*;
 use expie_paint::{
     Scene,
     error::{PaintError, PaintErrorKind},
-    kurbo::{Affine, Cap, Join, Rect, Shape, Stroke},
+    kurbo::{Affine, Cap, Join, Line, Rect, Shape, Stroke},
     peniko::{Fill, Gradient, color::palette::css},
     term_prelude::*,
 };
@@ -123,5 +123,22 @@ fn box_stroke_width_is_limited() {
     .expect("scene");
     assert_scene_eq(&scene, |scene| {
         draw_stroke(scene, 60., &Rect::new(30., 30., 210., 90.));
+    });
+}
+
+/// Lines connect marked terms and are centered on them.
+#[test]
+fn line_connects_marked_terms() {
+    let scene = render!(TestHost::default(), |pass| {
+        markers!(pass; from => from_ref, to => to_ref);
+        frame(240, 120).child((
+            line(from_ref, to_ref).stroke(css::BLUE, 4),
+            frame(40, 20).mark(from),
+            align().child(point(to)),
+        ))
+    })
+    .expect("scene");
+    assert_scene_eq(&scene, |scene| {
+        draw_stroke(scene, 4., &Line::new((20., 10.), (120., 60.)));
     });
 }

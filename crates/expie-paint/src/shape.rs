@@ -5,7 +5,7 @@
 
 use std::fmt::Debug;
 
-use expie_elab::{Hierarchy, NodeId};
+use expie_elab::{Hierarchy, MarkerRef, NodeId};
 use expie_layout::{
     ProtocolSlot,
     primitive::{
@@ -23,7 +23,7 @@ use crate::{
 /// Explicit prelude for this module to be exported from
 /// [`crate::term_prelude`].
 pub(crate) mod prelude {
-    pub use super::{Content, Full, Rounded, Shape as _, content, full, rounded};
+    pub use super::{Content, Full, Line, Rounded, Shape as _, content, full, line, rounded};
 }
 
 /// An outline that depends on the solved layout.
@@ -135,6 +135,27 @@ impl<'id, 'a> ShapeCx<'id, 'a> {
         give.map(to_rect).ok_or(PaintErrorKind::NoContent)
     }
 
+    /// The area taken by a marked layout term.
+    ///
+    /// # Errors
+    /// - [`PaintErrorKind::UnknownNode`] or [`PaintErrorKind::NotLayout`] if
+    ///   the marker refers to a node without layout.
+    pub fn take_of(&self, target: MarkerRef<'id>) -> Result<Rect, PaintErrorKind> {
+        let node = self.marked_node(target)?;
+        self.layout_take(node).map(to_rect)
+    }
+
+    /// Get the node referenced by a marker.
+    fn marked_node(&self, target: MarkerRef<'id>) -> Result<NodeId<'id>, PaintErrorKind> {
+        let node = self.hierarchy.marked_node(target);
+        node.ok_or(PaintErrorKind::UnknownNode)
+    }
+
+    /// Get the take-AABB of any layout node.
+    fn layout_take(&self, node: NodeId<'id>) -> Result<&'a Aabb<Float>, PaintErrorKind> {
+        self.layout.get(node).ok_or(PaintErrorKind::NotLayout)
+    }
+
     /// Convert a [`Length`] to a distance in scene coordinates.
     ///
     /// The length may refer to any layout node in the tree.
@@ -149,9 +170,8 @@ impl<'id, 'a> ShapeCx<'id, 'a> {
         let raw = match length.to_layout(self.scene_metrics) {
             Ok(length) => length.raw(),
             Err(LengthConvertError::Pending(LengthPending(length))) => {
-                let node = self.hierarchy.marked_node(length.target);
-                let node = node.ok_or(PaintErrorKind::UnknownNode)?;
-                let take = self.layout.get(node).ok_or(PaintErrorKind::NotLayout)?;
+                let node = self.marked_node(length.target)?;
+                let take = self.layout_take(node)?;
                 let coord = match length.slot {
                     ProtocolSlot::Take(slot) => slot.coord_ref(take),
                     ProtocolSlot::Give(slot) => {
@@ -273,5 +293,36 @@ impl<'id> Shape<'id> for Rounded<'id> {
         // Corners of the outer edge should have the requested radius.
         let radius = (cx.length(self.radius)? - width / 2.).max(0.);
         Ok((rect.to_rounded_rect(radius), width))
+    }
+}
+
+/// A straight line between two marked layout terms.
+#[derive(Debug, Clone, Copy)]
+pub struct Line<'id> {
+    /// The term that the line starts in.
+    pub from: MarkerRef<'id>,
+    /// The term that the line ends in.
+    pub to: MarkerRef<'id>,
+}
+
+/// A straight line connecting the centers of two marked layout terms.
+///
+/// Mark a [`point`] to use an exact position. The terms can be anywhere in the
+/// tree.
+///
+/// Use [`Shape::stroke`] to draw it, as a line has no interior to fill.
+///
+/// [`point`]: expie_layout::term::point
+#[must_use = "constructor"]
+pub const fn line<'id>(from: MarkerRef<'id>, to: MarkerRef<'id>) -> Line<'id> {
+    Line { from, to }
+}
+
+impl<'id> Shape<'id> for Line<'id> {
+    type Path = kurbo::Line;
+
+    fn resolve(&self, cx: &ShapeCx<'id, '_>) -> Result<Self::Path, PaintErrorKind> {
+        let [from, to] = [cx.take_of(self.from)?, cx.take_of(self.to)?];
+        Ok(kurbo::Line::new(from.center(), to.center()))
     }
 }
