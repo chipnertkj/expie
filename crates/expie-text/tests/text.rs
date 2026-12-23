@@ -15,7 +15,10 @@ use expie_layout::{
     term_prelude::*,
 };
 use expie_paint::{peniko::color::palette::css, term_prelude::*};
-use expie_text::{Alignment, GenericFamily, term_prelude::*};
+use expie_text::{
+    style::{Alignment, GenericFamily},
+    term_prelude::*,
+};
 
 /// Get the width and height of a text, optionally using the given metrics.
 macro_rules! measure {

@@ -20,7 +20,7 @@ pub struct Span<I> {
 /// `items` can be a string, another span, or a tuple of them. Set the style
 /// using methods of [`Styled`].
 ///
-/// [`TextItem`]: crate::TextItem
+/// [`TextItem`]: crate::term::TextItem
 #[must_use = "constructor"]
 pub const fn span<I>(items: I) -> Span<I> {
     Span {

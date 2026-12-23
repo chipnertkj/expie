@@ -12,7 +12,10 @@ use expie_layout::{
 use expie_solver::{LinearEq, Seed};
 use parley::VerticalAlign;
 
-use crate::{TextCx, TextItem, arrange::InlineNode};
+use crate::{
+    arrange::InlineNode,
+    term::{TextCx, TextItem},
+};
 
 /// Term placed within a [`Text`].
 ///

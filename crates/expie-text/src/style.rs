@@ -2,12 +2,11 @@
 
 use expie_layout::primitive::{Length, unit::SceneMetrics};
 use expie_paint::peniko::{Brush, color::palette::css};
-use parley::{FontFamily, FontStyle, FontWeight, GenericFamily, LineHeight};
+use parley::LineHeight;
+pub use parley::{Alignment, FontFamily, FontStyle, FontWeight, GenericFamily, VerticalAlign};
 
-use crate::{
-    cache::FontKey,
-    feature::{self, Feature},
-};
+pub use crate::feature::Feature;
+use crate::{cache::FontKey, feature};
 
 /// Style of a [`Text`] or [`Span`].
 ///
