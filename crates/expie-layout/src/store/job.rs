@@ -3,21 +3,21 @@
 use std::{fmt::Debug, task::Poll};
 
 use expie_elab::{Hierarchy, NodeId};
-use expie_solver::{Seed, SeedProvenance, SolveSession, Tolerance, error::SeedError};
+use expie_solver::{Seed, SeedProvenance, SolveSession, Tolerance};
 
 use crate::{
-    ErasedLayoutVar, LayoutSlot, LayoutStore, LayoutVar, ProtocolSlot,
+    LayoutSlot, LayoutStore, LayoutVar, ProtocolSlot,
+    error::ConflictError,
     primitive::{Aabb, Float},
     store::{KnownKey, RuleSource},
-    var::EraseLayoutKeys,
 };
 
 /// Errors that can occur when running fixpoint on the [`JobQueue`].
 #[derive(Debug, Clone, thiserror::Error)]
 pub enum JobError {
     /// Conflicting seed while a job extended the session.
-    #[error("job conflicted with a session bind")]
-    Seed(#[from] SeedError<ErasedLayoutVar, Float>),
+    #[error(transparent)]
+    Conflict(#[from] ConflictError),
     /// Custom error message.
     #[error("{0}")]
     Custom(String),
@@ -226,18 +226,17 @@ impl<'id> JobCx<'id, '_> {
     /// Seed a variable into the progressive solver session.
     ///
     /// # Errors
-    /// - [`JobError::Seed`] when the seed conflicts with an existing bind.
+    /// - [`JobError::Conflict`] when the seed conflicts with an existing bind.
     pub fn push_seed(&mut self, seed: Seed<LayoutVar<'id>, Float>) -> Result<(), JobError> {
         self.session
             .push_seed(seed, self.tolerance)
-            .map_err(EraseLayoutKeys::erased)?;
-        Ok(())
+            .map_err(|error| self.store.explain_seed(error).into())
     }
 
     /// Seed all four coordinates of `target` from `values`.
     ///
     /// # Errors
-    /// - [`JobError::Seed`] on conflict.
+    /// - [`JobError::Conflict`] on conflict.
     pub fn seed_aabb(
         &mut self,
         target: Aabb<LayoutVar<'id>>,

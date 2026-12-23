@@ -5,20 +5,18 @@
 use std::task::Poll;
 
 use expie_elab::{EffectDialect, Hierarchy, Host, NodeId, PassCx};
-use expie_solver::{
-    Constraint, Seed, SeedProvenance, SolveSession, Tolerance,
-    error::{PropagateError, SeedError},
-};
+use expie_solver::{Constraint, Seed, SeedProvenance, SolveSession, Tolerance};
 
 use crate::{
-    ErasedLayoutVar, LayoutSlot, LayoutVar, LocalSlot,
+    LayoutSlot, LayoutVar, LocalSlot,
+    error::LayoutError,
     primitive::{Float, LengthPending, unit::SceneMetrics},
-    var::EraseLayoutKeys,
 };
 
 mod deps;
 mod info;
 mod job;
+mod report;
 mod rule;
 
 use self::{
@@ -33,29 +31,6 @@ pub use self::{
     rule::{Rule, RuleSource},
 };
 
-/// Error that may occur when running deferred layout jobs.
-#[derive(Debug, Clone, thiserror::Error)]
-#[error("unable to run deferred layout")]
-pub enum RunDeferredError {
-    /// Unable to resolve length binds.
-    #[error("unable to resolve length binds")]
-    ResolveLength(#[from] ResolveLengthError),
-    /// A deferred layout job failed while polling.
-    #[error("deferred layout job failed")]
-    Job(#[from] JobError),
-    /// Conflicting seed while building or extending the layout solve.
-    #[error("unable to seed layout constraints")]
-    Seed(#[from] SeedError<ErasedLayoutVar, Float>),
-    /// Layout constraint propagation failed.
-    #[error("unable to propagate layout constraints")]
-    Propagate(#[from] PropagateError<ErasedLayoutVar, Float>),
-    /// Unable to make progress while jobs remain [`Poll::Pending`].
-    // TODO: MUST include useful information like job ids, debug labels, job constraint labels,
-    // owner node etc.
-    #[error("job fixpoint stalled by pending jobs")]
-    Stalled,
-}
-
 /// Error that may occur when resolving a [`LengthBind`] via
 /// [`LayoutStore::resolve_length_binds`].
 #[derive(Debug, Clone, Copy, thiserror::Error)]
@@ -67,9 +42,6 @@ pub enum ResolveLengthError {
     /// The marked node does not participate in layout.
     #[error("marker does not resolve to a layout node")]
     NotLayout,
-    /// Seeding a sink conflicts with an existing session bind.
-    #[error("seeding sink conflicts with session bind")]
-    Seed(#[from] SeedError<ErasedLayoutVar, Float>),
 }
 
 /// Mutable state for the layout [`Pass`].
@@ -131,6 +103,20 @@ impl<'id> LayoutStore<'id> {
         }
     }
 
+    /// Propagate `session`, explaining any conflicts.
+    ///
+    /// # Errors
+    /// - [`LayoutError::Conflict`] when constraints contradict each other.
+    fn propagate(
+        &self,
+        tolerance: Tolerance<Float>,
+        session: &mut SolveSession<LayoutVar<'id>, Float>,
+    ) -> Result<(), LayoutError> {
+        session
+            .propagate(tolerance)
+            .map_err(|error| self.explain_propagate(session, error).into())
+    }
+
     /// Run a fixpoint loop that grows `session` from pending [`LengthBind`]s.
     ///
     /// Each round:
@@ -147,13 +133,13 @@ impl<'id> LayoutStore<'id> {
     ///
     /// # Errors
     /// - From [`Self::resolve_length_binds`].
-    /// - [`RunDeferredError::Propagate`] when session propagation fails.
+    /// - [`LayoutError::Conflict`] when session propagation fails.
     pub(crate) fn propagate_known(
         &mut self,
         hierarchy: &Hierarchy<'id>,
         tolerance: Tolerance<Float>,
         session: &mut SolveSession<LayoutVar<'id>, Float>,
-    ) -> Result<bool, RunDeferredError> {
+    ) -> Result<bool, LayoutError> {
         let mut progressed = false;
         loop {
             for var in session.drain_newly_bound() {
@@ -173,9 +159,7 @@ impl<'id> LayoutStore<'id> {
             if !self.resolve_length_binds(hierarchy, tolerance, session)? {
                 break;
             }
-            session
-                .propagate(tolerance)
-                .map_err(EraseLayoutKeys::erased)?;
+            self.propagate(tolerance, session)?;
             progressed = true;
         }
         Ok(progressed)
@@ -193,27 +177,23 @@ impl<'id> LayoutStore<'id> {
     /// with no known or job progress.
     ///
     /// # Errors
-    /// - [`RunDeferredError::Seed`] when the initial session seed conflicts.
-    /// - [`RunDeferredError::Propagate`] when session propagation fails.
-    /// - [`RunDeferredError::ResolveLength`]:
+    /// - [`LayoutError::Conflict`] when seeds or constraints contradict each
+    ///   other.
+    /// - [`LayoutError::Length`]:
     ///     - [`ResolveLengthError::UnknownNode`] when a bind's marker has no
     ///       marked node.
     ///     - [`ResolveLengthError::NotLayout`] when a bind's marker resolves to
     ///       a node that does not participate in layout.
-    ///     - [`ResolveLengthError::Seed`] when a resolved sink conflicts with a
-    ///       session bind.
-    /// - [`RunDeferredError::Stalled`] when pending jobs remain but nothing
+    /// - [`LayoutError::Stalled`] when pending jobs remain but nothing
     ///   progressed.
     pub(crate) fn run_deferred(
         &mut self,
         hierarchy: &Hierarchy<'id>,
         tolerance: Tolerance<Float>,
-    ) -> Result<SolveSession<LayoutVar<'id>, Float>, RunDeferredError> {
+    ) -> Result<SolveSession<LayoutVar<'id>, Float>, LayoutError> {
         let mut session = SolveSession::new(std::mem::take(&mut self.system), tolerance)
-            .map_err(EraseLayoutKeys::erased)?;
-        session
-            .propagate(tolerance)
-            .map_err(EraseLayoutKeys::erased)?;
+            .map_err(|error| self.explain_seed(error))?;
+        self.propagate(tolerance, &mut session)?;
         loop {
             let known_progress = self.propagate_known(hierarchy, tolerance, &mut session)?;
             let queue: Vec<_> = self.jobs.drain().collect();
@@ -231,9 +211,7 @@ impl<'id> LayoutStore<'id> {
             // Jobs may have pushed seeds.
             // Propagate them before the next length-bind round.
             if job_progress {
-                session
-                    .propagate(tolerance)
-                    .map_err(EraseLayoutKeys::erased)?;
+                self.propagate(tolerance, &mut session)?;
             }
             // If no jobs left, propagate further any knowns that may have been
             // resolved by jobs.
@@ -245,7 +223,7 @@ impl<'id> LayoutStore<'id> {
             self.jobs.extend_queued(pending);
             // Stall if no delta. Pending jobs remain but nothing moved!
             if !(known_progress || job_progress) {
-                return Err(RunDeferredError::Stalled);
+                return Err(LayoutError::Stalled);
             }
         }
     }
@@ -267,13 +245,13 @@ impl<'id> LayoutStore<'id> {
     /// - [`ResolveLengthError::UnknownNode`] when a marker has no marked node.
     /// - [`ResolveLengthError::NotLayout`] when a marker resolves to a node
     ///   that does not participate in layout.
-    /// - [`ResolveLengthError::Seed`] when `session.push_seed` conflicts.
+    /// - [`LayoutError::Conflict`] when `session.push_seed` conflicts.
     fn resolve_length_binds(
         &mut self,
         hierarchy: &Hierarchy<'id>,
         tolerance: Tolerance<Float>,
         session: &mut SolveSession<LayoutVar<'id>, Float>,
-    ) -> Result<bool, ResolveLengthError> {
+    ) -> Result<bool, LayoutError> {
         let mut progress = false;
         // Incremented only when impossible to resolve.
         let mut skipped = 0;
@@ -287,11 +265,11 @@ impl<'id> LayoutStore<'id> {
                 provenance,
             } = bind;
             let Some(target) = hierarchy.marked_node(pending.target) else {
-                return Err(ResolveLengthError::UnknownNode);
+                return Err(ResolveLengthError::UnknownNode.into());
             };
             // Protocol lengths read take/give slots from layout nodes.
             if !self.is_layout(target) {
-                return Err(ResolveLengthError::NotLayout);
+                return Err(ResolveLengthError::NotLayout.into());
             }
             // Get known value or skip if not known.
             let Some(known) = session.get(&LayoutVar::new(target, pending.slot)) else {
@@ -306,7 +284,7 @@ impl<'id> LayoutStore<'id> {
             let seed = Seed::new(sink, value, *provenance);
             session
                 .push_seed(seed, tolerance)
-                .map_err(EraseLayoutKeys::erased)?;
+                .map_err(|error| self.explain_seed(error))?;
             // Delete index `skipped` by moving the last element into `skipped`.
             // Then shrinks length by 1. As such, must not increment `skipped`
             // here! We can do this (getting O(1) for remove) since bind order

@@ -8,7 +8,6 @@ pub struct LocalSlot {
     identity: usize,
     /// Human-readable diagnostic hint.
     /// Excluded from [`PartialEq`], [`Hash`] and [`Ord`].
-    #[expect(dead_code, reason = "diagnostic hint")]
     hint: &'static str,
 }
 
@@ -17,6 +16,12 @@ impl LocalSlot {
     #[must_use = "constructor"]
     pub const fn new(identity: usize, hint: &'static str) -> Self {
         Self { identity, hint }
+    }
+
+    /// Get the human-readable diagnostic hint.
+    #[must_use = "getter"]
+    pub const fn hint(self) -> &'static str {
+        self.hint
     }
 
     /// Get the unique identity of the slot.

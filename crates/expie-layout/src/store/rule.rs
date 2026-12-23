@@ -73,6 +73,14 @@ impl<'id> RuleSpans<'id> {
         }
     }
 
+    /// Get the source of the constraint at `index`.
+    #[must_use = "getter"]
+    pub(in crate::store) fn get(&self, index: usize) -> Option<RuleSource<'id>> {
+        let end = self.spans.partition_point(|&(start, _)| start <= index);
+        let (_, source) = self.spans[..end].last()?;
+        *source
+    }
+
     /// Get the source that new constraints are attributed to.
     #[must_use = "getter"]
     pub(in crate::store) fn current(&self) -> Option<RuleSource<'id>> {

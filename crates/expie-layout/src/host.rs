@@ -7,7 +7,7 @@ use expie_solver::{Solution, Tolerance, error::ClassifyError};
 
 use crate::{
     ErasedLayoutVar, LayoutSlot, LayoutStore, LayoutVar, ProtocolSlot,
-    error::RunDeferredError,
+    error::{ConflictError, JobError, ResolveLengthError},
     primitive::{Aabb, Float, Layout},
     var::EraseLayoutKeys,
 };
@@ -23,17 +23,36 @@ pub struct DecodeError {
 /// Error that may occur when solving a layout via
 /// [`LayoutHost::finalize_pass`].
 #[derive(Debug, Clone, thiserror::Error)]
-#[error("unable to solve layout")]
 pub enum LayoutError {
-    /// Deferred known/job fixpoint failed.
-    #[error("during deferred phase")]
-    Deferred(#[from] RunDeferredError),
+    /// Rules of the layout contradict each other.
+    #[error(transparent)]
+    Conflict(#[from] ConflictError),
+    /// Unable to resolve length binds.
+    #[error("unable to resolve length binds")]
+    Length(#[from] ResolveLengthError),
+    /// A deferred layout job failed while polling.
+    #[error("deferred layout job failed: {_0}")]
+    Job(String),
+    /// Unable to make progress while jobs remain [`Poll::Pending`].
+    ///
+    /// [`Poll::Pending`]: std::task::Poll::Pending
+    #[error("job fixpoint stalled by pending jobs")]
+    Stalled,
     /// Classification found undetermined layout variables.
     #[error("layout left undetermined variables")]
     Classify(#[from] ClassifyError<ErasedLayoutVar>),
     /// Decoding the solution failed.
     #[error("during decode phase")]
     Decode(#[from] DecodeError),
+}
+
+impl From<JobError> for LayoutError {
+    fn from(error: JobError) -> Self {
+        match error {
+            JobError::Conflict(conflict) => conflict.into(),
+            JobError::Custom(message) => Self::Job(message),
+        }
+    }
 }
 
 /// The layout [`Host`] is responsible for collecting information about layout
