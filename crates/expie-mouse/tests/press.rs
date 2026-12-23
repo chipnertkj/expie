@@ -97,3 +97,24 @@ fn buttons_ignored_during_a_drag_are_still_released() {
     let released = mouse.release(MouseButton::Main, &areas, &bindings);
     assert_eq!(released, [Msg::Move(0.), Msg::LetGo]);
 }
+
+#[test]
+fn removed_areas_are_released() {
+    let mut host = TestHost::default();
+    let (areas, bindings) = build(&host);
+    let mouse = &mut host.mouse;
+    let main = MouseButton::Main;
+    mouse.move_to(&areas, Some((10., 10.).into()));
+    mouse.press(main, &areas, &bindings);
+    assert_eq!(mouse.release_missing(&areas, &bindings, &areas), []);
+    let none = Areas::default();
+    let released = mouse.release_missing(&areas, &bindings, &none);
+    assert_eq!(released, [Msg::LetGo]);
+    assert_eq!(mouse.release(main, &areas, &bindings), []);
+    mouse.press(main, &areas, &bindings);
+    mouse.move_to(&areas, Some((30., 10.).into()));
+    assert_eq!(mouse.drag(&areas, &bindings), Some(Msg::Move(20.)));
+    mouse.move_to(&areas, Some((35., 10.).into()));
+    let released = mouse.release_missing(&areas, &bindings, &none);
+    assert_eq!(released, [Msg::Move(5.), Msg::LetGo]);
+}

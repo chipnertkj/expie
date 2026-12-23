@@ -96,6 +96,20 @@ impl Press {
         shown.button_handler(self.areas.iter().copied(), self.button)
     }
 
+    /// Get the areas that handle the drag and the [`MouseRelease`] of this
+    /// press.
+    pub(crate) fn handled_by<'a, E, B>(
+        &self,
+        shown: Shown<'a, B>,
+    ) -> impl Iterator<Item = StableId> + use<E, B>
+    where
+        E: 'static,
+        B: Bindings<'a, E>,
+    {
+        let release: Option<&Handler<MouseRelease, E>> = self.handler(shown);
+        self.dragged.into_iter().chain(release.map(Handler::area))
+    }
+
     /// Get the effect of a [`MousePress`].
     pub(crate) fn begin<'a, E, B>(&self, shown: Shown<'a, B>, modifiers: Modifiers) -> Option<E>
     where

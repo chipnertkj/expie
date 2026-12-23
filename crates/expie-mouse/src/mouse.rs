@@ -166,6 +166,32 @@ impl Mouse {
         Some(effect)
     }
 
+    /// Release buttons that are held on areas missing from the `next` pass.
+    ///
+    /// Areas can disappear while they are pressed, for example when an app
+    /// removes a fader. This ends their drag and sends their [`MouseRelease`]
+    /// while the handlers still exist, so call this method before replacing the
+    /// pass that is currently shown. Returns the effects of the handlers that
+    /// were called.
+    ///
+    /// [`MouseRelease`]: crate::event::MouseRelease
+    pub fn release_missing<'a, E, B>(
+        &mut self,
+        areas: &'a Areas,
+        bindings: &'a [B],
+        next: &Areas,
+    ) -> Vec<E>
+    where
+        E: 'static,
+        &'a MouseBinding<E>: TryFrom<&'a B>,
+    {
+        let shown = Shown { areas, bindings };
+        self.cancel_if(shown, |press| {
+            let mut handled_by = press.handled_by(shown);
+            handled_by.any(|area| next.rect(area).is_none())
+        })
+    }
+
     /// Prevent other buttons from doing anything until they are released.
     fn begin_drag(&mut self, button: MouseButton) {
         for press in &mut self.presses {
@@ -248,14 +274,28 @@ impl Mouse {
         E: 'static,
         B: Bindings<'a, E>,
     {
-        let mut effects = Vec::new();
-        for mut press in self.presses.drain(..) {
-            if press.dragged.is_some() {
-                effects.extend(press.drag(shown, self.settings, self.modifiers, true));
-            }
-            effects.extend(press.end(shown, self.modifiers));
-        }
-        effects
+        self.cancel_if(shown, |_| true)
+    }
+
+    /// Release buttons without a click, if their press matches `condition`.
+    fn cancel_if<'a, E, B>(
+        &mut self,
+        shown: Shown<'a, B>,
+        condition: impl Fn(&Press) -> bool,
+    ) -> Vec<E>
+    where
+        E: 'static,
+        B: Bindings<'a, E>,
+    {
+        let (settings, modifiers) = (self.settings, self.modifiers);
+        let canceled = self.presses.extract_if(.., |press| condition(press));
+        let effects = canceled.flat_map(|mut press| {
+            let dragged = press.dragged.is_some();
+            let last = dragged.then(|| press.drag(shown, settings, modifiers, true));
+            let end = press.end(shown, modifiers);
+            last.flatten().into_iter().chain(end)
+        });
+        effects.collect()
     }
 
     /// Turn the mouse wheel at `position`.
