@@ -6,6 +6,7 @@ mod arrange;
 mod cache;
 mod decoration;
 mod engine;
+mod feature;
 mod item;
 mod style;
 
@@ -16,11 +17,12 @@ pub use parley::{
 
 pub use self::{
     engine::{TextEngine, TextStore},
+    feature::Feature,
     item::{TextCx, TextItem},
     style::{Styled, TextStyle},
 };
 
 /// Prelude for building text term trees.
 pub mod term_prelude {
-    pub use crate::{style::Styled as _, term::prelude::*};
+    pub use crate::{feature::Feature, style::Styled as _, term::prelude::*};
 }

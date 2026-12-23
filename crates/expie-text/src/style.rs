@@ -4,7 +4,10 @@ use expie_layout::primitive::{Length, unit::SceneMetrics};
 use expie_paint::peniko::{Brush, color::palette::css};
 use parley::{FontFamily, FontStyle, FontWeight, GenericFamily, LineHeight};
 
-use crate::cache::FontKey;
+use crate::{
+    cache::FontKey,
+    feature::{self, Feature},
+};
 
 /// Style of a [`Text`] or [`Span`].
 ///
@@ -28,6 +31,8 @@ pub struct TextStyle {
     pub letter_spacing: Option<Length<'static>>,
     /// Extra space between words.
     pub word_spacing: Option<Length<'static>>,
+    /// Optional features of the font, added to those of the surrounding text.
+    pub features: Vec<Feature>,
     /// Brush for the glyphs, relative to the area of the whole text.
     pub brush: Option<Brush>,
     /// Whether to draw a line below the text.
@@ -48,6 +53,7 @@ impl TextStyle {
             line_height: None,
             letter_spacing: None,
             word_spacing: None,
+            features: Vec::new(),
             brush: None,
             underline: None,
             strikethrough: None,
@@ -125,6 +131,16 @@ pub trait Styled: Sized {
         self
     }
 
+    /// Change an optional feature of the font.
+    ///
+    /// Can be used several times. Other features stay the same as in the
+    /// surrounding text.
+    #[must_use = "builder"]
+    fn feature(mut self, feature: Feature) -> Self {
+        self.style_mut().features.push(feature);
+        self
+    }
+
     /// Set the brush for the glyphs.
     ///
     /// Gradients and images are positioned relative to the area of the whole
@@ -185,6 +201,7 @@ impl ResolvedStyle {
                 line_height: LineHeight::NORMAL,
                 letter_spacing: 0.,
                 word_spacing: 0.,
+                features: Vec::new(),
             },
             paint: PaintStyle {
                 brush: css::BLACK.into(),
@@ -207,6 +224,7 @@ impl ResolvedStyle {
             line_height,
             letter_spacing,
             word_spacing,
+            features,
             brush,
             underline,
             strikethrough,
@@ -222,6 +240,7 @@ impl ResolvedStyle {
         );
         replace(&mut font.letter_spacing, to_pixels(letter_spacing, metrics));
         replace(&mut font.word_spacing, to_pixels(word_spacing, metrics));
+        feature::merge(&mut font.features, features);
         replace(&mut paint.brush, brush);
         replace(&mut paint.underline, underline);
         replace(&mut paint.strikethrough, strikethrough);

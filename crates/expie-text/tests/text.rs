@@ -150,6 +150,17 @@ fn spacing_affects_size() {
     assert!(narrow < width);
 }
 
+/// Features are turned on or off for each span.
+#[test]
+fn features_affect_shape() {
+    let [kerned, _] = measure!(text("AVAVAVAV"));
+    let [plain, _] = measure!(text("AVAVAVAV").feature(Feature::KERNING.off()));
+    assert!(plain > kerned);
+    let [restored, _] =
+        measure!(text(span("AVAVAVAV").feature(Feature::KERNING)).feature(Feature::KERNING.off()));
+    assert_eq!(restored, kerned);
+}
+
 /// Font sizes are lengths, and only pixels ignore the scale of the scene.
 #[test]
 fn size_is_scaled() {

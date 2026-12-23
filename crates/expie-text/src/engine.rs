@@ -2,7 +2,7 @@
 
 use std::{cell::RefCell, rc::Rc};
 
-use parley::{FontContext, InlineBox, LayoutContext, StyleProperty};
+use parley::{FontContext, FontFeatures, InlineBox, LayoutContext, StyleProperty};
 
 use crate::cache::{FontKey, ShapedText, TextCache, TextKey};
 
@@ -106,7 +106,8 @@ impl TextEngine {
 }
 
 /// Get the properties that affect the shape of a text.
-fn font_properties(font: &FontKey) -> [StyleProperty<'static, Option<usize>>; 7] {
+fn font_properties(font: &FontKey) -> [StyleProperty<'static, Option<usize>>; 8] {
+    let features = font.features.iter().copied().map(Into::into).collect();
     [
         StyleProperty::FontFamily(font.family.clone()),
         StyleProperty::FontSize(font.size),
@@ -115,6 +116,7 @@ fn font_properties(font: &FontKey) -> [StyleProperty<'static, Option<usize>>; 7]
         StyleProperty::LineHeight(font.line_height),
         StyleProperty::LetterSpacing(font.letter_spacing),
         StyleProperty::WordSpacing(font.word_spacing),
+        StyleProperty::FontFeatures(FontFeatures::List(features)),
     ]
 }
 

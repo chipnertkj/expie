@@ -15,6 +15,8 @@ use parley::{
     VerticalAlign,
 };
 
+use crate::feature::Feature;
+
 /// Shaped text arranged into lines.
 ///
 /// Glyphs are labeled with the index of their span, if they are inside of one.
@@ -61,6 +63,8 @@ pub(crate) struct FontKey {
     pub(crate) letter_spacing: f32,
     /// Extra space between words in pixels.
     pub(crate) word_spacing: f32,
+    /// Optional features of the font.
+    pub(crate) features: Vec<Feature>,
 }
 
 /// Part of a text with its own font.
@@ -287,6 +291,7 @@ mod tests {
             line_height: LineHeight::NORMAL,
             letter_spacing: 0.,
             word_spacing: 0.,
+            features: Vec::new(),
         }
     }
 
