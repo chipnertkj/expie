@@ -59,10 +59,15 @@ pub trait EffectDialect {
     /// types `E`. Here, `Old` is the effect type of the original
     /// binding, and `New` is the effect type of the mapped binding.
     ///
+    /// The dialect may store `map` in the new binding, for example to apply it
+    /// to the result of a callback.
+    ///
     /// [`Binding`]: Self::Binding
     fn map_effect<Old, New, F>(binding: Self::Binding<Old>, map: F) -> Self::Binding<New>
     where
-        F: Clone + Fn(Old) -> New;
+        Old: 'static,
+        New: 'static,
+        F: Clone + Fn(Old) -> New + 'static;
 }
 
 /// Infallible [`EffectDialect`] implementation for [`!`].
@@ -130,7 +135,9 @@ impl<D: EffectDialect, E> Effects<D, E> {
     /// the [`EffectDialect`].
     pub(crate) fn map_effect<New, F>(self, map: F) -> Effects<D, New>
     where
-        F: Clone + Fn(E) -> New,
+        E: 'static,
+        New: 'static,
+        F: Clone + Fn(E) -> New + 'static,
     {
         Effects {
             entries: self
@@ -209,7 +216,9 @@ pub struct MapEffect<T, F, Old> {
 
 impl<'id, H, D, New, Old, T, F> Term<'id, H, D, New> for MapEffect<T, F, Old>
 where
-    F: Clone + Fn(Old) -> New,
+    Old: 'static,
+    New: 'static,
+    F: Clone + Fn(Old) -> New + 'static,
     T: Term<'id, H, D, Old>,
 {
     fn lower(self, cx: &mut PassCx<'id, '_, '_, H, D, New>)
@@ -238,7 +247,9 @@ pub trait TermEffectMapping<'id, H, D, Old> {
         Self: Sized,
         H: Host,
         D: EffectDialect,
-        F: Clone + Fn(Old) -> New;
+        Old: 'static,
+        New: 'static,
+        F: Clone + Fn(Old) -> New + 'static;
 }
 
 impl<'id, H, D, Inner, T> TermEffectMapping<'id, H, D, Inner> for T
@@ -250,7 +261,9 @@ where
         Self: Sized,
         H: Host,
         D: EffectDialect,
-        F: Clone + Fn(Inner) -> Outer,
+        Inner: 'static,
+        Outer: 'static,
+        F: Clone + Fn(Inner) -> Outer + 'static,
     {
         MapEffect {
             inner: self,

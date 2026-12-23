@@ -135,7 +135,9 @@ impl<'id, 'host, 'pass, H: Host, D: EffectDialect, E> PassCx<'id, 'host, 'pass, 
     pub fn map_effect<Inner, R, Body, Map>(&mut self, map: Map, body: Body) -> R
     where
         Body: for<'rb> FnOnce(&mut PassCx<'id, 'host, 'rb, H, D, Inner>) -> R,
-        Map: Clone + Fn(Inner) -> E,
+        Inner: 'static,
+        E: 'static,
+        Map: Clone + Fn(Inner) -> E + 'static,
     {
         let mut inner = Effects::<D, Inner>::new();
         let result = {

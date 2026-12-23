@@ -44,6 +44,31 @@ impl<'id, E> Term<'id, EffectHost, Values, E> for Emit<E> {
     }
 }
 
+/// Dialect that stores callbacks which return effects.
+struct Callbacks;
+
+impl EffectDialect for Callbacks {
+    type Binding<E> = Box<dyn Fn(u8) -> E>;
+
+    fn map_effect<Old, New, F>(binding: Self::Binding<Old>, map: F) -> Self::Binding<New>
+    where
+        Old: 'static,
+        New: 'static,
+        F: Clone + Fn(Old) -> New + 'static,
+    {
+        Box::new(move |input| map(binding(input)))
+    }
+}
+
+/// Term that pushes a callback which doubles its input.
+struct Double;
+
+impl<'id> Term<'id, EffectHost, Callbacks, u8> for Double {
+    fn lower(self, cx: &mut PassCx<'id, '_, '_, EffectHost, Callbacks, u8>) {
+        cx.push_effect(Box::new(|input| input * 2));
+    }
+}
+
 #[test]
 fn nested_terms_map_effects_outwards() {
     let effects = EffectHost.scope(|mut pass, mut effects| {
@@ -56,4 +81,14 @@ fn nested_terms_map_effects_outwards() {
         pass.finalize(effects).into_vec()
     });
     assert_eq!(effects, ["inner 20", "outer"]);
+}
+
+#[test]
+fn mapped_callbacks_are_called_after_the_pass() {
+    let callbacks = EffectHost.scope(|mut pass, mut effects| {
+        let term = Double.map_effect(|value| format!("doubled to {value}"));
+        pass.cx(&mut effects, |mut cx| term.lower(&mut cx));
+        pass.finalize(effects).into_vec()
+    });
+    assert_eq!(callbacks[0](4), "doubled to 8");
 }
