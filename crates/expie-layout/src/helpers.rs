@@ -97,6 +97,16 @@ pub fn pin_children_to_give<'id>(
     }
 }
 
+/// Parent of `node`, if it participates in layout.
+fn layout_parent<'id>(
+    cx: &impl LayoutPass<'id>,
+    hierarchy: &Hierarchy<'id>,
+    node: NodeId<'id>,
+) -> Option<NodeId<'id>> {
+    let parent = hierarchy.parent_of(node)?;
+    cx.is_layout(parent).then_some(parent)
+}
+
 /// Make `node`'s take AABB equal its parent's give AABB.
 ///
 /// # Returns
@@ -108,15 +118,29 @@ pub fn fill_parent_give<'id>(
     hierarchy: &Hierarchy<'id>,
     node: NodeId<'id>,
 ) -> bool {
-    let Some(parent) = hierarchy.parent_of(node) else {
+    let Some(parent) = layout_parent(cx, hierarchy, node) else {
         return false;
     };
-    if !cx.is_layout(parent) {
-        return false;
-    }
     let constraints =
         LayoutVar::aabb_take(node).merge(LayoutVar::aabb_give(parent), LinearEq::between);
     cx.with_rule(node, Rule::Fill, |cx| cx.extend_constraints(constraints));
+    true
+}
+
+/// Make `node`'s take size equal its parent's give size along `axis`.
+///
+/// See [`fill_parent_give`] for the returned value.
+pub fn fill_parent_give_along<'id>(
+    cx: &mut impl LayoutPass<'id>,
+    hierarchy: &Hierarchy<'id>,
+    node: NodeId<'id>,
+    axis: Axis,
+) -> bool {
+    let Some(parent) = layout_parent(cx, hierarchy, node) else {
+        return false;
+    };
+    let constraint = LinearEq::between(take_size_along(node, axis), give_size_along(parent, axis));
+    cx.with_rule(node, Rule::Fill, |cx| cx.push_constraint(constraint));
     true
 }
 
