@@ -9,7 +9,7 @@ use std::{
     rc::Rc,
 };
 
-use parley::{Alignment, AlignmentOptions, FontFamily, FontStyle, FontWeight, Layout};
+use parley::{Alignment, AlignmentOptions, FontFamily, FontStyle, FontWeight, Layout, LineHeight};
 
 /// Shaped text arranged into lines.
 ///
@@ -38,7 +38,7 @@ pub(crate) struct TextKey {
     pub(crate) alignment: Alignment,
 }
 
-/// Properties of a font.
+/// Properties of a style that affect the shape of a text.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct FontKey {
     /// Font to use, with fallbacks.
@@ -49,6 +49,12 @@ pub(crate) struct FontKey {
     pub(crate) weight: FontWeight,
     /// Slant of the font.
     pub(crate) slant: FontStyle,
+    /// Height of lines.
+    pub(crate) line_height: LineHeight,
+    /// Extra space between letters in pixels.
+    pub(crate) letter_spacing: f32,
+    /// Extra space between words in pixels.
+    pub(crate) word_spacing: f32,
 }
 
 /// Part of a text with its own font.
@@ -229,7 +235,8 @@ mod tests {
     use std::rc::Rc;
 
     use parley::{
-        Alignment, FontFamily, FontStyle, FontWeight, GenericFamily, PositionedLayoutItem,
+        Alignment, FontFamily, FontStyle, FontWeight, GenericFamily, LineHeight,
+        PositionedLayoutItem,
     };
 
     use super::{FontKey, MAX_AGE, SpanKey, TextKey};
@@ -242,6 +249,9 @@ mod tests {
             size,
             weight: FontWeight::NORMAL,
             slant: FontStyle::Normal,
+            line_height: LineHeight::NORMAL,
+            letter_spacing: 0.,
+            word_spacing: 0.,
         }
     }
 

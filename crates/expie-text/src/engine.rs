@@ -94,13 +94,16 @@ impl TextEngine {
     }
 }
 
-/// Get the properties that select a font.
-fn font_properties(font: &FontKey) -> [StyleProperty<'static, Option<usize>>; 4] {
+/// Get the properties that affect the shape of a text.
+fn font_properties(font: &FontKey) -> [StyleProperty<'static, Option<usize>>; 7] {
     [
         StyleProperty::FontFamily(font.family.clone()),
         StyleProperty::FontSize(font.size),
         StyleProperty::FontWeight(font.weight),
         StyleProperty::FontStyle(font.slant),
+        StyleProperty::LineHeight(font.line_height),
+        StyleProperty::LetterSpacing(font.letter_spacing),
+        StyleProperty::WordSpacing(font.word_spacing),
     ]
 }
 

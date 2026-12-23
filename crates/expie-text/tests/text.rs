@@ -138,6 +138,18 @@ fn draws_decorations() {
     assert!(lines.iter().all(|[_, end]| (end - 100.).abs() < 0.1));
 }
 
+#[test]
+fn spacing_affects_size() {
+    let [width, height] = measure!(text("a b\nc d").line_height(2.));
+    assert_eq!(height, 16. * 2. * 2.);
+    let [wide_letters, _] = measure!(text("a b\nc d").letter_spacing(10));
+    assert!(wide_letters >= width + 20.);
+    let [wide_words, _] = measure!(text("a b\nc d").word_spacing(10));
+    assert!((wide_words - width - 10.).abs() <= 1.);
+    let [narrow, _] = measure!(text("a b\nc d").letter_spacing(-1));
+    assert!(narrow < width);
+}
+
 /// Font sizes are lengths, and only pixels ignore the scale of the scene.
 #[test]
 fn size_is_scaled() {

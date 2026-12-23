@@ -2,7 +2,7 @@
 
 use expie_layout::primitive::{Length, unit::SceneMetrics};
 use expie_paint::peniko::{Brush, color::palette::css};
-use parley::{FontFamily, FontStyle, FontWeight, GenericFamily};
+use parley::{FontFamily, FontStyle, FontWeight, GenericFamily, LineHeight};
 
 use crate::cache::FontKey;
 
@@ -22,6 +22,12 @@ pub struct TextStyle {
     pub weight: Option<FontWeight>,
     /// Slant of the font.
     pub slant: Option<FontStyle>,
+    /// Height of lines, as a multiple of the font size.
+    pub line_height: Option<f32>,
+    /// Extra space between letters.
+    pub letter_spacing: Option<Length<'static>>,
+    /// Extra space between words.
+    pub word_spacing: Option<Length<'static>>,
     /// Brush for the glyphs, relative to the area of the whole text.
     pub brush: Option<Brush>,
     /// Whether to draw a line below the text.
@@ -39,6 +45,9 @@ impl TextStyle {
             size: None,
             weight: None,
             slant: None,
+            line_height: None,
+            letter_spacing: None,
+            word_spacing: None,
             brush: None,
             underline: None,
             strikethrough: None,
@@ -86,6 +95,33 @@ pub trait Styled: Sized {
     #[must_use = "builder"]
     fn italic(mut self) -> Self {
         self.style_mut().slant = Some(FontStyle::Italic);
+        self
+    }
+
+    /// Set the height of lines, as a multiple of the font size.
+    ///
+    /// The default depends on the font.
+    #[must_use = "builder"]
+    fn line_height(mut self, line_height: f32) -> Self {
+        self.style_mut().line_height = Some(line_height);
+        self
+    }
+
+    /// Set the extra space between letters.
+    ///
+    /// Negative values move them closer together.
+    #[must_use = "builder"]
+    fn letter_spacing(mut self, spacing: impl Into<Length<'static>>) -> Self {
+        self.style_mut().letter_spacing = Some(spacing.into());
+        self
+    }
+
+    /// Set the extra space between words.
+    ///
+    /// Negative values move them closer together.
+    #[must_use = "builder"]
+    fn word_spacing(mut self, spacing: impl Into<Length<'static>>) -> Self {
+        self.style_mut().word_spacing = Some(spacing.into());
         self
     }
 
@@ -143,9 +179,12 @@ impl ResolvedStyle {
         Self {
             font: FontKey {
                 family: GenericFamily::SystemUi.into(),
-                size: to_pixels(SIZE.into(), metrics).unwrap_or(0.),
+                size: to_pixels(Some(SIZE.into()), metrics).unwrap_or(0.),
                 weight: FontWeight::NORMAL,
                 slant: FontStyle::Normal,
+                line_height: LineHeight::NORMAL,
+                letter_spacing: 0.,
+                word_spacing: 0.,
             },
             paint: PaintStyle {
                 brush: css::BLACK.into(),
@@ -164,6 +203,9 @@ impl ResolvedStyle {
             size,
             weight,
             slant,
+            line_height,
+            letter_spacing,
+            word_spacing,
             brush,
             underline,
             strikethrough,
@@ -171,11 +213,12 @@ impl ResolvedStyle {
         Self {
             font: FontKey {
                 family: family.unwrap_or_else(|| font.family.clone()),
-                size: size
-                    .and_then(|size| to_pixels(size, metrics))
-                    .unwrap_or(font.size),
+                size: to_pixels(size, metrics).map_or(font.size, |size| size.max(0.)),
                 weight: weight.unwrap_or(font.weight),
                 slant: slant.unwrap_or(font.slant),
+                line_height: line_height.map_or(font.line_height, LineHeight::FontSizeRelative),
+                letter_spacing: to_pixels(letter_spacing, metrics).unwrap_or(font.letter_spacing),
+                word_spacing: to_pixels(word_spacing, metrics).unwrap_or(font.word_spacing),
             },
             paint: PaintStyle {
                 brush: brush.unwrap_or_else(|| paint.brush.clone()),
@@ -186,8 +229,7 @@ impl ResolvedStyle {
     }
 }
 
-/// Convert a size to pixels, unless it is [`Length::Infer`].
-fn to_pixels(size: Length<'static>, metrics: SceneMetrics) -> Option<f32> {
-    let size = size.to_layout(metrics).ok()?;
-    Some(size.raw().max(0.))
+/// Convert a length to pixels, unless it is missing or [`Length::Infer`].
+fn to_pixels(length: Option<Length<'static>>, metrics: SceneMetrics) -> Option<f32> {
+    Some(length?.to_layout(metrics).ok()?.raw())
 }
