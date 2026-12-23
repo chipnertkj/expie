@@ -23,8 +23,8 @@ pub(crate) mod prelude {
         },
         axis::{Axis, CrossAlign, LinearDirection, backward, forward, horizontal, vertical},
         geom::{
-            AaEdges, AaOffset, AaSize, Aabb, Axes, Extent, Layout, aa_edges, aa_offset, aa_size,
-            aabb, axes, extent,
+            AaEdges, AaOffset, AaSize, Aabb, Axes, Extent, Layout, LayoutNode, aa_edges, aa_offset,
+            aa_size, aabb, axes, extent,
         },
         length::{
             IntoLength, Length, LengthConvertError, LengthPending, ProtocolLength, Value, infer,

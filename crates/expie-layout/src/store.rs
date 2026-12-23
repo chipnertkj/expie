@@ -2,7 +2,7 @@
 //!
 //! [`Pass`]: expie_elab::Pass
 
-use std::{collections::HashMap, task::Poll};
+use std::task::Poll;
 
 use expie_elab::{EffectDialect, Hierarchy, Host, NodeId, PassCx};
 use expie_solver::{Constraint, Seed, SeedProvenance, SolveSession, Tolerance};
@@ -10,7 +10,7 @@ use expie_solver::{Constraint, Seed, SeedProvenance, SolveSession, Tolerance};
 use crate::{
     LayoutSlot, LayoutVar, LocalSlot,
     error::{LayoutError, LengthErrorKind},
-    primitive::{Float, Layout, LengthPending, unit::SceneMetrics},
+    primitive::{Aabb, Float, Layout, LayoutNode, LengthPending, unit::SceneMetrics},
 };
 
 mod deps;
@@ -218,7 +218,7 @@ impl<'id> LayoutStore<'id> {
         }
     }
 
-    /// Read the solved take-AABB of every layout node.
+    /// Read the solved geometry of every layout node.
     ///
     /// # Errors
     /// - [`LayoutError::Unresolved`] or [`LayoutError::Cycle`] when any
@@ -232,14 +232,15 @@ impl<'id> LayoutStore<'id> {
         if session.classify().is_err() {
             return Err(unresolved());
         }
+        let solved = |aabb: Aabb<_>| aabb.map(|var| session.get(&var).copied()).transpose();
         self.terms
             .nodes()
             .map(|node| {
-                let take = LayoutVar::aabb_take(node).map(|var| session.get(&var).copied());
-                Some((node, take.transpose()?))
+                let take = solved(LayoutVar::aabb_take(node))?;
+                let give = solved(LayoutVar::aabb_give(node));
+                Some(LayoutNode { node, take, give })
             })
-            .collect::<Option<HashMap<_, _>>>()
-            .map(Into::into)
+            .collect::<Option<_>>()
             .ok_or_else(unresolved)
     }
 

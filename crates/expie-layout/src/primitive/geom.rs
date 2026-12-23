@@ -1,7 +1,5 @@
 //! Geometric primitives for reasoning about the layout of terms on a 2D plane.
 
-use std::collections::HashMap;
-
 use expie_elab::NodeId;
 use num_traits::Zero;
 
@@ -378,22 +376,79 @@ impl_primitive!(@math [left, top, right, bottom] for AaEdges<T>);
 /// *lowering* and *host finalization*.
 ///
 /// [`Constraint`]: expie_solver::Constraint
-#[derive(Default, Debug, Clone, derive_more::From, derive_more::Into)]
+#[derive(Debug, Clone)]
 pub struct Layout<'id, T> {
-    /// Inner mapping of [`NodeId`]s to [`Aabb`]s.
-    map: HashMap<NodeId<'id>, Aabb<T>>,
+    /// Each node in the layout, by node index.
+    // PERF: Nodes are allocated consecutively, so they are indexed directly
+    // instead of being hashed.
+    nodes: Vec<Option<LayoutNode<'id, T>>>,
+}
+
+/// Solved geometry of a single node in a [`Layout`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LayoutNode<'id, T> {
+    /// The node that the geometry belongs to.
+    pub node: NodeId<'id>,
+    /// Area taken by the node.
+    pub take: Aabb<T>,
+    /// Area given by the node to its children.
+    ///
+    /// This is [`None`] if the term that registered the node does not constrain
+    /// its give-AABB.
+    pub give: Option<Aabb<T>>,
+}
+
+impl<T> Default for Layout<'_, T> {
+    fn default() -> Self {
+        Self { nodes: Vec::new() }
+    }
 }
 
 impl<'id, T> Layout<'id, T> {
-    /// Get the [`Aabb`] for a given [`NodeId`].
-    #[must_use = "getter"]
-    pub fn get(&self, node_id: NodeId<'id>) -> Option<&Aabb<T>> {
-        self.map.get(&node_id)
+    /// Get the solved geometry of a node.
+    fn node(&self, node_id: NodeId<'id>) -> Option<&LayoutNode<'id, T>> {
+        self.nodes.get(node_id.erased().raw_value())?.as_ref()
     }
 
-    /// Iterate over the [`NodeId`]s and [`Aabb`]s pairs present in the layout.
+    /// Get the take-[`Aabb`] for a given [`NodeId`].
+    ///
+    /// This is the actual area of the node.
+    #[must_use = "getter"]
+    pub fn get(&self, node_id: NodeId<'id>) -> Option<&Aabb<T>> {
+        self.node(node_id).map(|node| &node.take)
+    }
+
+    /// Get the give-[`Aabb`] for a given [`NodeId`].
+    ///
+    /// This is the area that the node provides to its children. It differs from
+    /// the take-AABB for terms like [`inset`] and [`margin`].
+    ///
+    /// [`inset`]: crate::term::inset
+    /// [`margin`]: crate::term::margin
+    #[must_use = "getter"]
+    pub fn give(&self, node_id: NodeId<'id>) -> Option<&Aabb<T>> {
+        self.node(node_id)?.give.as_ref()
+    }
+
+    /// Iterate over the [`NodeId`]s and take-[`Aabb`]s present in the layout,
+    /// in allocation order.
     #[must_use = "iterator"]
     pub fn iter(&self) -> impl Iterator<Item = (&NodeId<'id>, &Aabb<T>)> + '_ {
-        self.map.iter()
+        let nodes = self.nodes.iter().flatten();
+        nodes.map(|LayoutNode { node, take, .. }| (node, take))
+    }
+}
+
+impl<'id, T> FromIterator<LayoutNode<'id, T>> for Layout<'id, T> {
+    fn from_iter<I: IntoIterator<Item = LayoutNode<'id, T>>>(iter: I) -> Self {
+        let mut nodes = Vec::new();
+        for node in iter {
+            let index = node.node.erased().raw_value();
+            if index >= nodes.len() {
+                nodes.resize_with(index + 1, || None);
+            }
+            nodes[index] = Some(node);
+        }
+        Self { nodes }
     }
 }

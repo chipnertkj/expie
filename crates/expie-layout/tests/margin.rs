@@ -28,5 +28,7 @@ fn margin_asymmetric_edges() {
         assert_matches_aabb!(parent => [0., 0., 240., 120.]);
         assert_matches_aabb!(wrap => [0., 0., 70., 40.]);
         assert_matches_aabb!(child => [10., 5., 40., 20.]);
+        // The area given to children excludes the margin.
+        assert_matches_aabb!(layout.give(nodes[1]) => [10., 5., 40., 20.]);
     });
 }
