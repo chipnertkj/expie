@@ -9,7 +9,11 @@ use std::{
     rc::Rc,
 };
 
-use parley::{Alignment, AlignmentOptions, FontFamily, FontStyle, FontWeight, Layout, LineHeight};
+use expie_layout::primitive::AaSize;
+use parley::{
+    Alignment, AlignmentOptions, FontFamily, FontStyle, FontWeight, Layout, LineHeight,
+    VerticalAlign,
+};
 
 /// Shaped text arranged into lines.
 ///
@@ -34,6 +38,8 @@ pub(crate) struct TextKey {
     pub(crate) font: FontKey,
     /// Parts of the text with their own font.
     pub(crate) spans: Vec<SpanKey>,
+    /// Space left between characters for other content.
+    pub(crate) boxes: Vec<BoxKey>,
     /// Horizontal position of the lines.
     pub(crate) alignment: Alignment,
 }
@@ -64,6 +70,18 @@ pub(crate) struct SpanKey {
     pub(crate) range: Range<usize>,
     /// Font of the span.
     pub(crate) font: FontKey,
+}
+
+/// Space left within a text for other content.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct BoxKey {
+    /// Position of the box in bytes. The text must contain an object
+    /// replacement character (U+FFFC) there.
+    pub(crate) index: usize,
+    /// Size of the box in pixels.
+    pub(crate) size: AaSize<f32>,
+    /// Vertical position of the box within its line.
+    pub(crate) vertical_align: VerticalAlign,
 }
 
 impl Eq for TextKey {}
@@ -250,12 +268,13 @@ impl TextCache {
 mod tests {
     use std::rc::Rc;
 
+    use expie_layout::primitive::aa_size;
     use parley::{
         Alignment, FontFamily, FontStyle, FontWeight, GenericFamily, LineHeight,
-        PositionedLayoutItem,
+        PositionedLayoutItem, VerticalAlign,
     };
 
-    use super::{FontKey, MAX_AGE, SpanKey, TextKey};
+    use super::{BoxKey, FontKey, MAX_AGE, SpanKey, TextKey};
     use crate::{TextEngine, TextStore};
 
     /// The default font in the given size.
@@ -277,6 +296,7 @@ mod tests {
             content: content.into(),
             font: font(16.),
             spans: Vec::new(),
+            boxes: Vec::new(),
             alignment: Alignment::Start,
         }
     }
@@ -322,6 +342,32 @@ mod tests {
             PositionedLayoutItem::InlineBox(_) => None,
         });
         assert_eq!(labels.collect::<Vec<_>>(), [Some(0), Some(1), None]);
+    }
+
+    /// Boxes take up space in the text, and are numbered in order.
+    #[test]
+    fn boxes_are_placed_between_text() {
+        let store = TextStore::new(&TextEngine::new());
+        let space = |index, width| BoxKey {
+            index,
+            size: aa_size(width, 50.),
+            vertical_align: VerticalAlign::BASELINE,
+        };
+        let content = "a\u{FFFC}b\u{FFFC}";
+        let text = store.shape(TextKey {
+            boxes: vec![space(1, 20.), space(5, 30.)],
+            ..key(content)
+        });
+        let lines = text.unwrapped();
+        let letters = store.shape(key("ab")).unwrapped().width();
+        assert!((lines.width() - letters - 50.).abs() < 1.);
+        assert!(lines.height() >= 50.);
+        let line = lines.get(0).expect("line");
+        let boxes = line.items().filter_map(|item| match item {
+            PositionedLayoutItem::InlineBox(item) => Some((item.id, item.width)),
+            PositionedLayoutItem::GlyphRun(_) => None,
+        });
+        assert_eq!(boxes.collect::<Vec<_>>(), [(0, 20.), (1, 30.)]);
     }
 
     #[test]

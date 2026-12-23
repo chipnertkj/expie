@@ -2,7 +2,7 @@
 
 use std::{cell::RefCell, rc::Rc};
 
-use parley::{FontContext, LayoutContext, StyleProperty};
+use parley::{FontContext, InlineBox, LayoutContext, StyleProperty};
 
 use crate::cache::{FontKey, ShapedText, TextCache, TextKey};
 
@@ -77,6 +77,7 @@ impl TextEngine {
                 content,
                 font,
                 spans,
+                boxes,
                 alignment: _,
             } = key;
             let mut builder = scratch.ranged_builder(fonts, content, SCALE, QUANTIZE);
@@ -88,6 +89,16 @@ impl TextEngine {
                 for property in font_properties(&span.font) {
                     builder.push(property, span.range.clone());
                 }
+            }
+            for (id, item) in (0..).zip(boxes) {
+                builder.push_inline_box(InlineBox {
+                    id,
+                    index: item.index,
+                    width: item.size.width,
+                    height: item.size.height,
+                    baseline: None,
+                    vertical_align: item.vertical_align,
+                });
             }
             builder.build_into(lines, content);
         })

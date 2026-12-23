@@ -169,6 +169,7 @@ where
                 content: text,
                 font,
                 spans,
+                boxes: Vec::new(),
                 alignment,
             };
             let store: &TextStore = cx.store().as_ref();
