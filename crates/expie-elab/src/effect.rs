@@ -234,7 +234,8 @@ pub trait TermEffectMapping<'id, H, D, Old> {
     where
         Self: Sized,
         H: Host,
-        D: EffectDialect;
+        D: EffectDialect,
+        F: Clone + Fn(Old) -> New;
 }
 
 impl<'id, H, D, Inner, T> TermEffectMapping<'id, H, D, Inner> for T
@@ -246,6 +247,7 @@ where
         Self: Sized,
         H: Host,
         D: EffectDialect,
+        F: Clone + Fn(Inner) -> Outer,
     {
         MapEffect {
             inner: self,
