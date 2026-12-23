@@ -1,0 +1,14 @@
+[package]
+name = "expie-window"
+version = "0.0.0"
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+pollster = { workspace = true }
+thiserror = { workspace = true }
+vello = { workspace = true, features = ["wgpu", "wgpu_default"] }
+winit = { workspace = true }
+
+[lints]
+workspace = true
