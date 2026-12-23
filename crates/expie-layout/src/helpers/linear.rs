@@ -18,6 +18,8 @@ pub struct LinearPack<'id, 'pass, P> {
     hierarchy: &'pass Hierarchy<'id>,
     /// Owner node whose children are packed.
     node: NodeId<'id>,
+    /// Layout children of the owner node, in allocation order.
+    children: Vec<NodeId<'id>>,
     /// Packing axis used for children.
     /// The children are packed along this axis.
     axis: Axis,
@@ -47,15 +49,16 @@ where
         gap: impl Into<Length<'id>>,
         gap_provenance: SeedProvenance,
     ) -> Self {
-        let child_count = hierarchy
+        let children: Vec<_> = hierarchy
             .children_of(node)
             .filter(|&child| cx.is_layout(child))
-            .count();
-        let gap = bind_shared_gap(cx, node, child_count, gap, gap_provenance);
+            .collect();
+        let gap = bind_shared_gap(cx, node, children.len(), gap, gap_provenance);
         Self {
             cx,
             hierarchy,
             node,
+            children,
             axis: Axis::default(),
             direction: LinearDirection::default(),
             gap,
@@ -229,11 +232,8 @@ where
     }
 
     /// Number of layout children on the owner node.
-    fn track_node_count(&self) -> usize {
-        self.hierarchy
-            .children_of(self.node)
-            .filter(|&child| self.cx.is_layout(child))
-            .count()
+    const fn track_node_count(&self) -> usize {
+        self.children.len()
     }
 
     /// Layout child at travel-order index `i`.
@@ -246,20 +246,7 @@ where
             LinearDirection::Forward => i,
             LinearDirection::Backward => n - 1 - i,
         };
-        let mut seen = 0;
-        let mut layout_child = None;
-        // Index among immediate children that participate in layout.
-        for child in self.hierarchy.children_of(self.node) {
-            if !self.cx.is_layout(child) {
-                continue;
-            }
-            if seen == index {
-                layout_child = Some(child);
-                break;
-            }
-            seen += 1;
-        }
-        layout_child.expect("index bounded by layout child count")
+        self.children[index]
     }
 
     /// Constrain `target` length on the packing axis to the `main` variable,
