@@ -13,4 +13,4 @@ pub(crate) mod prelude {
     pub use super::paint::Paint;
 }
 
-pub use self::prelude::*;
+pub use self::{paint::Stroke, prelude::*};

@@ -11,10 +11,10 @@ use expie_layout::primitive::{Float, Layout, unit::SceneMetrics};
 use crate::{
     PaintStore, Shape, ShapeCx,
     error::{PaintError, PaintErrorKind},
-    kurbo::Affine,
+    kurbo::{self, Affine, Cap, Join},
     peniko::Fill,
     store::PaintOp,
-    term::Paint,
+    term::{Paint, Stroke},
 };
 
 /// Dyn-compatible drawing of a [`Paint`] with any [`Shape`].
@@ -26,7 +26,7 @@ pub(crate) trait Draw<'id>: Debug {
     fn location(&self) -> &'static Location<'static>;
 }
 
-impl<'id, S: Shape<'id>> Draw<'id> for Paint<S> {
+impl<'id, S: Shape<'id>> Draw<'id> for Paint<'id, S> {
     fn draw(&self, cx: &ShapeCx<'id, '_>, scene: &mut Scene) -> Result<(), PaintErrorKind> {
         // Brushes are relative to the area, while shapes use scene coordinates.
         let brush_transform = Some(Affine::translate(cx.take().origin().to_vec2()));
@@ -34,6 +34,17 @@ impl<'id, S: Shape<'id>> Draw<'id> for Paint<S> {
             let path = self.shape.resolve(cx)?;
             let rule = Fill::NonZero;
             scene.fill(rule, Affine::IDENTITY, brush, brush_transform, &path);
+        }
+        if let Some(Stroke { brush, width }) = &self.stroke {
+            let width = cx.length(*width)?;
+            let (path, width) = self.shape.resolve_stroke(cx, width)?;
+            if width > 0. {
+                // Keep box corners and line ends sharp.
+                let style = kurbo::Stroke::new(width)
+                    .with_join(Join::Miter)
+                    .with_caps(Cap::Butt);
+                scene.stroke(&style, Affine::IDENTITY, brush, brush_transform, &path);
+            }
         }
         Ok(())
     }

@@ -40,12 +40,12 @@ pub trait PaintPass<'id> {
     ///
     /// The paint uses the area of the closest layout node, starting with `node`
     /// and continuing with its ancestors.
-    fn push_paint<S: Shape<'id>>(&mut self, node: Option<NodeId<'id>>, paint: Paint<S>);
+    fn push_paint<S: Shape<'id>>(&mut self, node: Option<NodeId<'id>>, paint: Paint<'id, S>);
 }
 
 /// Implement [`PaintPass`] for [`PaintStore`].
 impl<'id> PaintPass<'id> for PaintStore<'id> {
-    fn push_paint<S: Shape<'id>>(&mut self, node: Option<NodeId<'id>>, paint: Paint<S>) {
+    fn push_paint<S: Shape<'id>>(&mut self, node: Option<NodeId<'id>>, paint: Paint<'id, S>) {
         let paint = Box::new(paint);
         self.ops.push(PaintOp { node, paint });
     }
@@ -58,7 +58,7 @@ where
     D: EffectDialect,
     <H as Host>::Store<'id>: AsMut<PaintStore<'id>>,
 {
-    fn push_paint<S: Shape<'id>>(&mut self, node: Option<NodeId<'id>>, paint: Paint<S>) {
+    fn push_paint<S: Shape<'id>>(&mut self, node: Option<NodeId<'id>>, paint: Paint<'id, S>) {
         self.store_mut().as_mut().push_paint(node, paint);
     }
 }

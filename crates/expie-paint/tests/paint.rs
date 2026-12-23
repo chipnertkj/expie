@@ -8,8 +8,9 @@ use common::{assert_scene_eq, render};
 use expie_elab::trait_prelude::*;
 use expie_layout::term_prelude::*;
 use expie_paint::{
+    Scene,
     error::{PaintError, PaintErrorKind},
-    kurbo::{Affine, Rect},
+    kurbo::{Affine, Cap, Join, Rect, Shape, Stroke},
     peniko::{Fill, Gradient, color::palette::css},
     term_prelude::*,
 };
@@ -81,4 +82,46 @@ fn paint_outside_of_layout_fails() {
     );
     // The error points at the paint in this file.
     assert!(error.to_string().contains(file!()));
+}
+
+/// Draw a blue stroke with sharp corners.
+fn draw_stroke(scene: &mut Scene, width: f64, path: &impl Shape) {
+    let style = Stroke::new(width)
+        .with_join(Join::Miter)
+        .with_caps(Cap::Butt);
+    scene.stroke(&style, Affine::IDENTITY, css::BLUE, None, path);
+}
+
+/// Strokes of boxes stay inside of the box and are drawn over the fill.
+#[test]
+fn box_stroke_is_inside_of_box() {
+    let scene = render!(frame(240, 120).child((
+        full().stroke(css::BLUE, 4).fill(css::RED),
+        rounded(10).stroke(css::BLUE, 4),
+        rounded(1).stroke(css::BLUE, 4),
+    )))
+    .expect("scene");
+    assert_scene_eq(&scene, |scene| {
+        let rule = Fill::NonZero;
+        let rect = Rect::new(0., 0., 240., 120.);
+        scene.fill(rule, Affine::IDENTITY, css::RED, None, &rect);
+        let rect = Rect::new(2., 2., 238., 118.);
+        draw_stroke(scene, 4., &rect);
+        draw_stroke(scene, 4., &rect.to_rounded_rect(8.));
+        draw_stroke(scene, 4., &rect.to_rounded_rect(0.));
+    });
+}
+
+/// Strokes that are too wide fill the box, and ones without width are skipped.
+#[test]
+fn box_stroke_width_is_limited() {
+    let scene = render!(frame(240, 120).child((
+        full().stroke(css::BLUE, 500),
+        full().stroke(css::BLUE, 0),
+        full().stroke(css::BLUE, -4),
+    )))
+    .expect("scene");
+    assert_scene_eq(&scene, |scene| {
+        draw_stroke(scene, 60., &Rect::new(30., 30., 210., 90.));
+    });
 }

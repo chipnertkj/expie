@@ -28,7 +28,8 @@ pub(crate) mod prelude {
 
 /// An outline that depends on the solved layout.
 ///
-/// Use [`Self::fill`] to turn a shape into a [`Paint`] term.
+/// Use [`Self::fill`] or [`Self::stroke`] to turn a shape into a [`Paint`]
+/// term.
 pub trait Shape<'id>: Debug + 'id {
     /// The type of path this shape resolves to.
     type Path: kurbo::Shape;
@@ -39,14 +40,41 @@ pub trait Shape<'id>: Debug + 'id {
     /// If the layout does not provide the geometry this shape depends on.
     fn resolve(&self, cx: &ShapeCx<'id, '_>) -> Result<Self::Path, PaintErrorKind>;
 
+    /// Compute the path to draw a stroke of `width` along, together with the
+    /// actual width to use.
+    ///
+    /// The stroke is centered on the outline by default. Shapes that cover an
+    /// area should keep the stroke inside of it instead, limiting the width if
+    /// necessary.
+    ///
+    /// # Errors
+    /// Same as [`Self::resolve`].
+    fn resolve_stroke(
+        &self,
+        cx: &ShapeCx<'id, '_>,
+        width: f64,
+    ) -> Result<(Self::Path, f64), PaintErrorKind> {
+        Ok((self.resolve(cx)?, width))
+    }
+
     /// Paint the interior of this shape.
     #[must_use = "constructor"]
     #[track_caller]
-    fn fill(self, brush: impl Into<Brush>) -> Paint<Self>
+    fn fill(self, brush: impl Into<Brush>) -> Paint<'id, Self>
     where
         Self: Sized,
     {
         Paint::new(self).fill(brush)
+    }
+
+    /// Paint a stroke of the given `width` along the outline of this shape.
+    #[must_use = "constructor"]
+    #[track_caller]
+    fn stroke(self, brush: impl Into<Brush>, width: impl Into<Length<'id>>) -> Paint<'id, Self>
+    where
+        Self: Sized,
+    {
+        Paint::new(self).stroke(brush, width)
     }
 }
 
@@ -145,6 +173,16 @@ fn to_rect(aabb: &Aabb<Float>) -> Rect {
     Rect::from_origin_size((origin.x, origin.y), (size.width, size.height))
 }
 
+/// Shrink `rect` so that a stroke of `width` along the result stays inside of
+/// `rect`.
+///
+/// Also returns the width to use, limited to what fits. At half of the shorter
+/// side, the stroke covers all of `rect`.
+fn inset_stroke(rect: Rect, width: f64) -> (Rect, f64) {
+    let width = width.min(rect.width().min(rect.height()) / 2.);
+    (rect.inset(-width / 2.), width)
+}
+
 /// The whole area of the surrounding layout term.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Full;
@@ -160,6 +198,14 @@ impl<'id> Shape<'id> for Full {
 
     fn resolve(&self, cx: &ShapeCx<'id, '_>) -> Result<Self::Path, PaintErrorKind> {
         Ok(cx.take())
+    }
+
+    fn resolve_stroke(
+        &self,
+        cx: &ShapeCx<'id, '_>,
+        width: f64,
+    ) -> Result<(Self::Path, f64), PaintErrorKind> {
+        Ok(inset_stroke(cx.take(), width))
     }
 }
 
@@ -182,6 +228,14 @@ impl<'id> Shape<'id> for Content {
     fn resolve(&self, cx: &ShapeCx<'id, '_>) -> Result<Self::Path, PaintErrorKind> {
         cx.give()
     }
+
+    fn resolve_stroke(
+        &self,
+        cx: &ShapeCx<'id, '_>,
+        width: f64,
+    ) -> Result<(Self::Path, f64), PaintErrorKind> {
+        Ok(inset_stroke(cx.give()?, width))
+    }
 }
 
 /// The whole area of the surrounding layout term, with rounded corners.
@@ -194,7 +248,8 @@ pub struct Rounded<'id> {
 /// The whole area of the surrounding layout term, with corners rounded by
 /// `radius`.
 ///
-/// The radius is limited to half of the shorter side.
+/// The radius is limited to half of the shorter side. Strokes that are more
+/// than twice as wide as the radius have square corners.
 #[must_use = "constructor"]
 pub fn rounded<'id>(radius: impl Into<Length<'id>>) -> Rounded<'id> {
     Rounded {
@@ -207,5 +262,16 @@ impl<'id> Shape<'id> for Rounded<'id> {
 
     fn resolve(&self, cx: &ShapeCx<'id, '_>) -> Result<Self::Path, PaintErrorKind> {
         Ok(cx.take().to_rounded_rect(cx.length(self.radius)?))
+    }
+
+    fn resolve_stroke(
+        &self,
+        cx: &ShapeCx<'id, '_>,
+        width: f64,
+    ) -> Result<(Self::Path, f64), PaintErrorKind> {
+        let (rect, width) = inset_stroke(cx.take(), width);
+        // Corners of the outer edge should have the requested radius.
+        let radius = (cx.length(self.radius)? - width / 2.).max(0.);
+        Ok((rect.to_rounded_rect(radius), width))
     }
 }
