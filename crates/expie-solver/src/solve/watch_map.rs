@@ -17,7 +17,7 @@ use crate::solve::var_table::VarId;
 ///
 /// [`Constraint`]: crate::Constraint
 /// [`System`]: crate::System
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::solve) enum EqWatchIndex {
     /// An index into the [`SeededSystem::linear_eqs`] list.
     ///
@@ -29,19 +29,39 @@ pub(in crate::solve) enum EqWatchIndex {
     Forward(usize),
 }
 
+/// An equation that depends on a variable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::solve) struct Watch<V> {
+    /// The dependent equation.
+    pub(in crate::solve) eq: EqWatchIndex,
+    /// The coefficient of the variable in the equation.
+    ///
+    /// Always one for forward equations.
+    pub(in crate::solve) coeff: V,
+}
+
 /// A map between variables and the equations that depend on them.
 ///
 /// The watches of all variables share one contiguous list, grouped by variable.
-#[derive(Debug, Default)]
-pub(in crate::solve) struct WatchMap {
+#[derive(Debug)]
+pub(in crate::solve) struct WatchMap<V> {
     /// Start of each variable's group in [`Self::watches`], followed by the
     /// total length.
     starts: Vec<usize>,
     /// Watches grouped by variable.
-    watches: Vec<EqWatchIndex>,
+    watches: Vec<Watch<V>>,
 }
 
-impl WatchMap {
+impl<V> Default for WatchMap<V> {
+    fn default() -> Self {
+        Self {
+            starts: Vec::new(),
+            watches: Vec::new(),
+        }
+    }
+}
+
+impl<V> WatchMap<V> {
     /// Group `entries` by variable, preserving their order within a group.
     ///
     /// `var_count` must exceed the index of every variable in `entries`.
@@ -49,7 +69,10 @@ impl WatchMap {
     /// This does not perform deduplication – multiple entries for the same
     /// variable in the same equation are all kept.
     #[must_use = "constructor"]
-    pub(in crate::solve) fn new(var_count: usize, entries: &[(VarId, EqWatchIndex)]) -> Self {
+    pub(in crate::solve) fn new(var_count: usize, entries: &[(VarId, Watch<V>)]) -> Self
+    where
+        V: Copy,
+    {
         let Some(&(_, filler)) = entries.first() else {
             return Self::default();
         };
@@ -78,7 +101,7 @@ impl WatchMap {
     /// Returns an empty slice if the variable is not associated with any
     /// equations.
     #[must_use = "getter"]
-    pub(in crate::solve) fn watches(&self, var: VarId) -> &[EqWatchIndex] {
+    pub(in crate::solve) fn watches(&self, var: VarId) -> &[Watch<V>] {
         match self.starts.get(var.index()..=var.index() + 1) {
             Some(&[start, end]) => &self.watches[start..end],
             _ => &[],

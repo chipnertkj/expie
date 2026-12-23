@@ -24,6 +24,14 @@ pub enum LinearPropagateError<V> {
     },
 }
 
+impl<V: Real> SeededLinearEq<V> {
+    /// Fold the contribution of a newly bound unknown into the residual.
+    pub(in crate::solve::propagate) fn fold(&mut self, contribution: V) {
+        self.residual = self.residual - contribution;
+        self.unknowns -= 1;
+    }
+}
+
 impl<K, V> SeededSystem<K, V> {
     /// Unit-propagate a linear equation or check its residual.
     ///
@@ -41,37 +49,35 @@ impl<K, V> SeededSystem<K, V> {
     {
         let SeededLinearEq {
             eq_index,
-            const_term,
+            residual,
+            unknowns,
             ref terms,
         } = self.linear_eqs[index];
-        // Fold known terms into the residual and look for unknown ones.
-        let mut residual = const_term;
-        let mut unknown = None;
-        for term in &self.terms[terms.clone()] {
-            if term.coeff.is_zero() {
-                continue;
-            }
-            if let Some(&value) = self.vars.value(term.target) {
-                residual = residual - term.coeff * value;
-            } else if unknown.replace(term).is_some() {
-                // With multiple unknowns, the equation does not uniquely
-                // determine any variable. We must wait until further
-                // propagation allows us to reduce it further.
-                return Ok(());
-            }
-        }
-        match unknown {
-            // Exactly one unknown remains. The equation uniquely determines its
-            // value, so we can bind it directly.
-            Some(term) => {
-                self.bind_derived(term.target, residual / term.coeff, eq_index);
-                Ok(())
-            }
+        match unknowns {
             // This equation is fully known, so the residual must be close to 0.
-            None if tolerance.relevant_residual(residual) => {
+            0 if tolerance.relevant_residual(residual) => {
                 Err(LinearPropagateError::Unsatisfied { eq_index, residual })
             }
-            None => Ok(()),
+            // Exactly one unknown remains. The equation uniquely determines its
+            // value, so we can bind it directly.
+            1 => {
+                let term = self.terms[terms.clone()]
+                    .iter()
+                    .find(|t| !t.coeff.is_zero() && self.vars.value(t.target).is_none())
+                    .cloned();
+                // If there is no such term, then the remaining unknown is
+                // already bound and will wake this equation later.
+                if let Some(term) = term {
+                    self.bind_derived(term.target, residual / term.coeff, eq_index);
+                }
+                Ok(())
+            }
+            // With multiple unknowns, the equation does not uniquely determine
+            // any variable. We must wait until further propagation allows us to
+            // reduce it further.
+            // This case also fires if the equation is fully known and the
+            // residual is not relevant.
+            _ => Ok(()),
         }
     }
 }

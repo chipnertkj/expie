@@ -26,7 +26,7 @@ use crate::{
         BindError, Solution,
         bind_log::BindLog,
         var_table::{VarId, VarTable},
-        watch_map::{EqWatchIndex, WatchMap},
+        watch_map::{EqWatchIndex, Watch, WatchMap},
     },
 };
 
@@ -88,7 +88,7 @@ pub(in crate::solve) struct SeededSystem<K, V> {
     /// [`Constraint::Seed`].
     pub(in crate::solve) vars: VarTable<K, V>,
     /// A map between variables and the equations that depend on them.
-    pub(in crate::solve) watching: WatchMap,
+    pub(in crate::solve) watching: WatchMap<V>,
     /// Terms of all [`Self::linear_eqs`], grouped by equation.
     // PERF: One shared list instead of a `Vec` per equation.
     pub(in crate::solve) terms: Vec<LinearEqTerm<VarId, V>>,
@@ -110,11 +110,19 @@ pub(in crate::solve) struct SeededSystem<K, V> {
     next_eq_index: usize,
     /// Variables bound by seeding and propagation.
     pub(in crate::solve) bind_log: BindLog,
+    /// Whether [`propagate`] has already visited equations that can make
+    /// progress without any bind waking them.
+    ///
+    /// [`propagate`]: crate::solve::propagate
+    pub(in crate::solve) visited_initial: bool,
 }
 
 /// A [`LinearEq`] that has been [seeded].
 ///
-/// It carries an index (relative to the source [`System`]) for identification.
+/// Carries an index (relative to the source [`System`]) plus the working
+/// residual and number of remaining unknowns used during propagation. Known
+/// terms are folded into [`Self::residual`] incrementally instead of rebuilding
+/// the equation on every wake.
 ///
 /// [`System`]: crate::System
 /// [seeded]: self
@@ -129,8 +137,10 @@ pub(in crate::solve) struct SeededLinearEq<V> {
     /// Like terms are combined. Terms with an irrelevant coefficient are kept
     /// with a coefficient of zero, only to record that they were mentioned.
     pub(in crate::solve) terms: Range<usize>,
-    /// Constant term of the equation.
-    pub(in crate::solve) const_term: V,
+    /// Constant term minus contributions from variables folded so far.
+    pub(in crate::solve) residual: V,
+    /// Number of relevant terms that were not folded into the residual yet.
+    pub(in crate::solve) unknowns: usize,
 }
 
 /// A [`ForwardEq`] that has been [seeded].
@@ -149,10 +159,10 @@ pub(in crate::solve) struct SeededForwardEq<V> {
 }
 
 /// Bookkeeping needed only while constraints are being seeded.
-#[derive(Debug, Default)]
-struct SeedScratch {
+#[derive(Debug)]
+struct SeedScratch<V> {
     /// Collected dependencies between variables and equations.
-    watches: Vec<(VarId, EqWatchIndex)>,
+    watches: Vec<(VarId, Watch<V>)>,
     /// Position of the last term which mentioned each variable.
     // PERF: Finds like terms without searching the equation, which matters for
     // equations with many terms (e.g. balancing a flex with many tracks).
@@ -171,6 +181,7 @@ impl<K, V> SeededSystem<K, V> {
             forward_eqs: Vec::new(),
             next_eq_index: 0,
             bind_log: BindLog::default(),
+            visited_initial: false,
         }
     }
 
@@ -195,7 +206,10 @@ impl<K, V> SeededSystem<K, V> {
         V: Real,
     {
         let mut seeded = Self::new();
-        let mut scratch = SeedScratch::default();
+        let mut scratch = SeedScratch {
+            watches: Vec::new(),
+            last_term: Vec::new(),
+        };
         for constraint in constraints {
             seeded.seed_constraint(constraint, &mut scratch, tolerance)?;
         }
@@ -214,7 +228,7 @@ impl<K, V> SeededSystem<K, V> {
     fn seed_constraint(
         &mut self,
         constraint: Constraint<K, V>,
-        scratch: &mut SeedScratch,
+        scratch: &mut SeedScratch<V>,
         tolerance: Tolerance<V>,
     ) -> SeedResult<(), K, V>
     where
@@ -282,7 +296,7 @@ impl<K, V> SeededSystem<K, V> {
     fn seed_linear_eq(
         &mut self,
         linear_eq: LinearEq<K, V>,
-        scratch: &mut SeedScratch,
+        scratch: &mut SeedScratch<V>,
         tolerance: Tolerance<V>,
     ) where
         K: DenseKey,
@@ -290,7 +304,10 @@ impl<K, V> SeededSystem<K, V> {
     {
         let eq_index = self.alloc_eq_index();
         let eq = EqWatchIndex::Linear(self.linear_eqs.len());
-        let LinearEq { terms, const_term } = linear_eq;
+        let LinearEq {
+            terms,
+            const_term: residual,
+        } = linear_eq;
         // Gather terms by target, combining like terms.
         let start = self.terms.len();
         for LinearEqTerm { target, coeff } in terms {
@@ -311,31 +328,39 @@ impl<K, V> SeededSystem<K, V> {
             }
         }
         // Only relevant terms take part in propagation.
+        let mut unknowns = 0;
         for term in &mut self.terms[start..] {
             term.coeff = tolerance.coeff_or_zero(term.coeff);
             if !term.coeff.is_zero() {
-                scratch.watches.push((term.target, eq));
+                unknowns += 1;
+                let coeff = term.coeff;
+                scratch.watches.push((term.target, Watch { eq, coeff }));
             }
         }
         self.linear_eqs.push(SeededLinearEq {
             eq_index,
             terms: start..self.terms.len(),
-            const_term,
+            residual,
+            unknowns,
         });
     }
 
     /// Seeds a [`ForwardEq`] into the [`SeededSystem`].
     ///
     /// This constraint becomes registered as dependent on its input variables.
-    fn seed_forward_eq(&mut self, forward_eq: ForwardEq<K, V>, scratch: &mut SeedScratch)
+    fn seed_forward_eq(&mut self, forward_eq: ForwardEq<K, V>, scratch: &mut SeedScratch<V>)
     where
         K: DenseKey,
+        V: Real,
     {
         let eq_index = self.alloc_eq_index();
         let eq = EqWatchIndex::Forward(self.forward_eqs.len());
         let inner = forward_eq.map_vars(|key| self.vars.mention(key));
         let [_, &lhs, &rhs] = inner.vars();
-        scratch.watches.extend([lhs, rhs].map(|var| (var, eq)));
+        let coeff = V::one();
+        scratch
+            .watches
+            .extend([lhs, rhs].map(|var| (var, Watch { eq, coeff })));
         self.forward_eqs.push(SeededForwardEq { inner, eq_index });
     }
 }
@@ -379,7 +404,7 @@ mod tests {
                 let watches = |key| {
                     let var = seeded.vars.find(&key).expect("mentioned variable");
                     let mut watches = seeded.watching.watches(var).iter();
-                    watches.any(|watch| *watch == $index)
+                    watches.any(|watch| watch.eq == $index)
                 };
                 for v in $yes {
                     assert!(watches(v));
@@ -412,7 +437,7 @@ mod tests {
         for key in [a, b, out] {
             let var = seeded.vars.find(&key).expect("mentioned variable");
             for watch in seeded.watching.watches(var) {
-                match *watch {
+                match watch.eq {
                     EqWatchIndex::Linear(index) => assert!(index < seeded.linear_eqs.len()),
                     EqWatchIndex::Forward(index) => assert!(index < seeded.forward_eqs.len()),
                 }

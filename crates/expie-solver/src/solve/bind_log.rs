@@ -23,20 +23,17 @@ impl BindLog {
         self.vars.push(var);
     }
 
-    /// Variables whose dependents were not woken yet.
-    #[must_use = "getter"]
-    pub(in crate::solve) fn pending_wake(&self) -> &[VarId] {
-        &self.vars[self.wake_cursor..]
-    }
-
-    /// Set [`Self::wake_cursor`] to the current length of the log.
-    pub(in crate::solve) const fn advance_wake(&mut self) {
-        self.wake_cursor = self.vars.len();
+    /// Get the next variable whose dependents should be woken, if any.
+    #[must_use = "advances the wake cursor"]
+    pub(in crate::solve) fn next_wake(&mut self) -> Option<VarId> {
+        let var = self.vars.get(self.wake_cursor).copied()?;
+        self.wake_cursor += 1;
+        Some(var)
     }
 
     /// Yield all variables bound since the last call.
     ///
-    /// This does not affect [`Self::pending_wake`].
+    /// This does not affect [`Self::next_wake`].
     pub(in crate::solve) fn drain(&mut self) -> &[VarId] {
         let start = std::mem::replace(&mut self.drain_cursor, self.vars.len());
         &self.vars[start..]
