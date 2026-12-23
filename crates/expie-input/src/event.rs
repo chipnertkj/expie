@@ -32,6 +32,35 @@ impl<Ev: 'static, E: 'static> Handler<Ev, E> {
         let Self { area, call } = self;
         Handler::new(area, move |event| map(call(event)))
     }
+
+    /// Get the area that the handler is attached to.
+    #[must_use = "getter"]
+    pub const fn area(&self) -> StableId {
+        self.area
+    }
+
+    /// Get the effect of an event.
+    #[must_use = "getter"]
+    pub fn call(&self, event: &Ev) -> E {
+        (self.call)(event)
+    }
+}
+
+impl<Ev: Event, E: 'static> Handler<Ev, E> {
+    /// Find the handler attached to `area` among the effects of a pass.
+    ///
+    /// If the area has several handlers of the same event, the last one is
+    /// returned. Use [`Areas::send`] to also try the areas around it.
+    pub fn find<'a, B>(bindings: &'a [B], area: StableId) -> Option<&'a Self>
+    where
+        &'a Ev::Binding<E>: TryFrom<&'a B>,
+    {
+        let mut handlers = bindings.iter().rev().filter_map(|binding| {
+            let binding: &Ev::Binding<E> = binding.try_into().ok()?;
+            Ev::handler(binding)
+        });
+        handlers.find(|handler| handler.area == area)
+    }
 }
 
 /// Event that can be sent to an area.
@@ -136,14 +165,8 @@ impl Areas {
         E: 'static,
         &'a Ev::Binding<E>: TryFrom<&'a B>,
     {
-        let find = |area| {
-            let mut handlers = bindings.iter().rev().filter_map(|binding| {
-                let binding: &Ev::Binding<E> = binding.try_into().ok()?;
-                Ev::handler(binding)
-            });
-            handlers.find(|handler| handler.area == area)
-        };
-        let handler = self.outwards(area).find_map(find)?;
-        Some((handler.call)(event))
+        let mut areas = self.outwards(area);
+        let handler = areas.find_map(|area| Handler::find(bindings, area))?;
+        Some(handler.call(event))
     }
 }
