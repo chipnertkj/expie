@@ -2,7 +2,7 @@
 
 use std::{cell::RefCell, collections::VecDeque, rc::Rc};
 
-use raw_window_handle::HasWindowHandle;
+use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 
 use crate::{MouseInput, error::ListenError, platform::Backend};
 
@@ -35,11 +35,15 @@ pub struct MouseListener {
     /// Input to be returned by [`Self::inputs`].
     queue: Queue,
     /// Fills the queue until it is dropped.
-    _backend: Backend,
+    backend: Backend,
 }
 
 impl MouseListener {
     /// Start listening to a window.
+    ///
+    /// The `display` has to keep the connection to the system open for as long
+    /// as it exists. When using winit, get it from `owned_display_handle` of
+    /// the event loop, since a window does not do that.
     ///
     /// Has to be called on the thread that created the window.
     ///
@@ -47,20 +51,24 @@ impl MouseListener {
     /// - [`ListenError::Handle`] if the window has no handle at the moment.
     /// - [`ListenError::Unsupported`] if the windowing system is not supported.
     /// - [`ListenError::Refused`] if the window belongs to a different thread.
-    pub fn new(window: &impl HasWindowHandle) -> Result<Self, ListenError> {
+    pub fn new(
+        window: &impl HasWindowHandle,
+        display: impl HasDisplayHandle + 'static,
+    ) -> Result<Self, ListenError> {
         let queue = Queue::default();
-        let backend = Backend::new(window.window_handle()?, &queue)?;
-        Ok(Self {
-            queue,
-            _backend: backend,
-        })
+        let backend = Backend::new(window.window_handle()?, display, &queue)?;
+        Ok(Self { queue, backend })
     }
 
     /// Take all input received since the last call, starting with the oldest.
     ///
+    /// The `scale` of the window is used to get positions in physical pixels on
+    /// systems that report them in a different unit.
+    ///
     /// Should be called each time the event loop has processed its events, such
     /// as in `about_to_wait` when using winit.
-    pub fn inputs(&self) -> impl Iterator<Item = MouseInput> + '_ {
+    pub fn inputs(&self, scale: f64) -> impl Iterator<Item = MouseInput> + '_ {
+        self.backend.poll(scale);
         std::iter::from_fn(|| self.queue.pop())
     }
 }

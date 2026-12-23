@@ -4,7 +4,7 @@
 use std::{num::NonZeroIsize, ptr::null_mut};
 
 use expie_mouse::{MouseInputKind, MouseListener, error::ListenError};
-use raw_window_handle::{RawWindowHandle, Win32WindowHandle, WindowHandle};
+use raw_window_handle::{DisplayHandle, RawWindowHandle, Win32WindowHandle, WindowHandle};
 use windows_sys::{
     Win32::{
         Foundation::HWND,
@@ -91,14 +91,15 @@ impl Drop for TestWindow {
 
 /// Take all kinds of input received by the listener.
 fn kinds(listener: &MouseListener) -> Vec<MouseInputKind> {
-    listener.inputs().map(|input| input.kind).collect()
+    listener.inputs(1.).map(|input| input.kind).collect()
 }
 
 #[test]
 fn receives_input_even_outside_of_the_window() {
     use MouseInputKind::{Leave, Move, Press, Release};
     let window = TestWindow::new();
-    let listener = MouseListener::new(&window.handle()).expect("listener");
+    let listener =
+        MouseListener::new(&window.handle(), DisplayHandle::windows()).expect("listener");
     window.send(WM_MOUSEMOVE, 0, [10, 20]);
     window.send(WM_LBUTTONDOWN, LEFT, [11, 20]);
     assert!(window.has_capture());
@@ -122,7 +123,8 @@ fn receives_input_even_outside_of_the_window() {
 fn losing_the_mouse_cancels_the_press() {
     use MouseInputKind::{Cancel, Press};
     let window = TestWindow::new();
-    let listener = MouseListener::new(&window.handle()).expect("listener");
+    let listener =
+        MouseListener::new(&window.handle(), DisplayHandle::windows()).expect("listener");
     window.send(WM_LBUTTONDOWN, LEFT, [1, 1]);
     // SAFETY: The function has no requirements.
     unsafe { ReleaseCapture() };
@@ -134,7 +136,8 @@ fn losing_the_mouse_cancels_the_press() {
 fn other_buttons_keep_the_mouse_captured() {
     use MouseInputKind::{Press, Release};
     let window = TestWindow::new();
-    let listener = MouseListener::new(&window.handle()).expect("listener");
+    let listener =
+        MouseListener::new(&window.handle(), DisplayHandle::windows()).expect("listener");
     window.send(WM_LBUTTONDOWN, LEFT, [1, 1]);
     window.send(WM_RBUTTONDOWN, LEFT | RIGHT, [1, 1]);
     window.send(WM_LBUTTONUP, RIGHT, [1, 1]);
@@ -148,7 +151,8 @@ fn other_buttons_keep_the_mouse_captured() {
 #[test]
 fn fingers_and_pens_are_left_out() {
     let window = TestWindow::new();
-    let listener = MouseListener::new(&window.handle()).expect("listener");
+    let listener =
+        MouseListener::new(&window.handle(), DisplayHandle::windows()).expect("listener");
     // SAFETY: The function has no requirements.
     let previous = unsafe { SetMessageExtraInfo(0xFF51_5780) };
     window.send(WM_LBUTTONDOWN, LEFT, [1, 1]);
@@ -161,8 +165,8 @@ fn fingers_and_pens_are_left_out() {
 #[test]
 fn window_and_listeners_can_be_dropped_in_any_order() {
     let window = TestWindow::new();
-    let first = MouseListener::new(&window.handle()).expect("listener");
-    let second = MouseListener::new(&window.handle()).expect("listener");
+    let first = MouseListener::new(&window.handle(), DisplayHandle::windows()).expect("listener");
+    let second = MouseListener::new(&window.handle(), DisplayHandle::windows()).expect("listener");
     drop(first);
     window.send(WM_MOUSEMOVE, 0, [1, 1]);
     assert_eq!(kinds(&second).len(), 1);
@@ -180,7 +184,10 @@ fn windows_of_other_threads_are_refused() {
         let handle = RawWindowHandle::Win32(Win32WindowHandle::new(handle));
         // SAFETY: The window exists until this thread is joined.
         let handle = unsafe { WindowHandle::borrow_raw(handle) };
-        matches!(MouseListener::new(&handle), Err(ListenError::Refused))
+        matches!(
+            MouseListener::new(&handle, DisplayHandle::windows()),
+            Err(ListenError::Refused)
+        )
     });
     assert!(refused.join().expect("thread"));
 }

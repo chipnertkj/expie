@@ -1,6 +1,6 @@
 //! Support for different windowing systems.
 
-use raw_window_handle::{RawWindowHandle, WindowHandle};
+use raw_window_handle::{HasDisplayHandle, RawWindowHandle, WindowHandle};
 
 use crate::{error::ListenError, listener::Queue};
 
@@ -20,8 +20,15 @@ pub(crate) enum Backend {
 
 impl Backend {
     /// Start listening, using the backend for the type of the window.
-    #[cfg_attr(not(windows), expect(unused_variables, reason = "no backends"))]
-    pub(crate) fn new(window: WindowHandle<'_>, queue: &Queue) -> Result<Self, ListenError> {
+    #[cfg_attr(
+        not(target_os = "linux"),
+        expect(unused_variables, reason = "used by Wayland")
+    )]
+    pub(crate) fn new(
+        window: WindowHandle<'_>,
+        display: impl HasDisplayHandle + 'static,
+        queue: &Queue,
+    ) -> Result<Self, ListenError> {
         match window.as_raw() {
             #[cfg(windows)]
             RawWindowHandle::Win32(_) => {
@@ -31,6 +38,14 @@ impl Backend {
                 })
             }
             _ => Err(ListenError::Unsupported),
+        }
+    }
+
+    /// Add input to the queue, if the system does not do that by itself.
+    pub(crate) const fn poll(&self, _scale: f64) {
+        match self {
+            #[cfg(windows)]
+            Self::Windows { .. } => {}
         }
     }
 }

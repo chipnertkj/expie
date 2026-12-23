@@ -248,7 +248,8 @@ impl ApplicationHandler for App {
         if self.window.is_none() {
             let attributes = Window::default_attributes().with_title("faders");
             let window = Arc::new(event_loop.create_window(attributes).expect("window"));
-            let listener = MouseListener::new(&window).expect("listener");
+            let listener = MouseListener::new(&window, event_loop.owned_display_handle());
+            let listener = listener.expect("listener");
             let surface = self.renderer.create_surface(window).expect("surface");
             self.window = Some(AppWindow {
                 surface,
@@ -304,7 +305,8 @@ impl ApplicationHandler for App {
         let Some(shown) = &window.shown else {
             return;
         };
-        for input in window.listener.inputs() {
+        let scale = window.surface.window().scale_factor();
+        for input in window.listener.inputs(scale) {
             let response = state.mouse.handle(input, &shown.areas, &shown.bindings);
             if let Some(msg) = response.effect {
                 state.update(msg);
