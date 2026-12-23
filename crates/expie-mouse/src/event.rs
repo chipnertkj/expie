@@ -42,7 +42,7 @@ pub struct MousePress {
 ///
 /// Sent to the innermost of the pressed areas that handles it, wherever the
 /// mouse is. Follows the [`MouseClick`] or the last [`MouseDrag`] of the same
-/// press. Also sent when the press is [cancelled](crate::Mouse::cancel).
+/// press. Also sent when the system takes the mouse away.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MouseRelease {
     /// The last known position of the mouse.
@@ -127,8 +127,8 @@ pub struct MouseDrag {
     pub first: bool,
     /// Whether this is the last event of the drag.
     ///
-    /// Sent when the button is released, or when the drag is
-    /// [cancelled](crate::Mouse::cancel).
+    /// Sent when the button is released, or when the system takes the mouse
+    /// away.
     ///
     /// A quick drag can consist of a single event that is both the first and
     /// the last one.

@@ -2,15 +2,12 @@
 
 mod common;
 
-use std::time::Duration;
-
 use common::TestHost;
 use expie_elab::{Effects, trait_prelude::*};
-use expie_input::{Areas, Modifiers, term_prelude::*};
+use expie_input::{Areas, term_prelude::*};
 use expie_layout::term_prelude::*;
 use expie_mouse::{
-    MouseBinding, MouseButton, MouseDialect, MouseInput, MouseInputKind, MouseResponse,
-    term_prelude::*,
+    MouseBinding, MouseButton, MouseDialect, MouseInputKind, MouseResponse, term_prelude::*,
 };
 
 /// Areas used in the test.
@@ -63,7 +60,7 @@ fn drag(from: f64, to: f64) -> (Vec<Name>, Option<Name>) {
     let mut host = TestHost::default();
     let (areas, bindings, _) = build(&host);
     host.mouse.move_to(&areas, Some((from, 10.).into()));
-    host.mouse.press(MouseButton::Main, &bindings);
+    host.mouse.press(MouseButton::Main, &areas, &bindings);
     host.mouse.move_to(&areas, Some((to, 10.).into()));
     let (areas, bindings, pressed) = build(&host);
     let mut clicked = host.mouse.release(MouseButton::Main, &areas, &bindings);
@@ -90,14 +87,7 @@ fn input_redraws_only_when_needed() {
     let (areas, bindings, _) = build(&host);
     let mut check = |kind, effect: Option<Name>, redraw| {
         let effects = Vec::from_iter(effect);
-        let modifiers = Modifiers::default();
-        let time = Duration::ZERO;
-        let input = MouseInput {
-            kind,
-            modifiers,
-            time,
-        };
-        let response = host.mouse.handle(input, &areas, &bindings);
+        let response = host.mouse.input(kind, &areas, &bindings);
         assert_eq!(response, MouseResponse { effects, redraw }, "{kind:?}");
     };
     let at = |x| (x, 10.).into();

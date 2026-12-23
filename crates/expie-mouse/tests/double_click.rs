@@ -4,11 +4,11 @@ mod common;
 
 use std::time::Duration;
 
-use common::TestHost;
+use common::{TestHost, TestMouse};
 use expie_elab::{Effects, trait_prelude::*};
 use expie_input::{Areas, term_prelude::*};
 use expie_layout::term_prelude::*;
-use expie_mouse::{Mouse, MouseBinding, MouseDialect, term_prelude::*};
+use expie_mouse::{MouseBinding, MouseDialect, term_prelude::*};
 
 /// Message of the test tree.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -42,7 +42,7 @@ fn build(host: &TestHost) -> (Areas, Vec<MouseBinding<Msg>>) {
 /// Clicks a test tree at chosen times.
 struct Clicker {
     /// The mouse being tested.
-    mouse: Mouse,
+    mouse: TestMouse,
     /// Areas of the tree.
     areas: Areas,
     /// Handlers of the tree.
@@ -76,7 +76,7 @@ impl Clicker {
     fn press(&mut self, button: MouseButton, time: u64, x: f64) {
         self.mouse.time = Duration::from_millis(time);
         self.mouse.move_to(&self.areas, Some((x, 10.).into()));
-        assert_eq!(self.mouse.press(button, &self.bindings), None);
+        assert_eq!(self.mouse.press(button, &self.areas, &self.bindings), None);
     }
 }
 

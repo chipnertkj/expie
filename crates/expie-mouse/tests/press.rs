@@ -52,14 +52,14 @@ fn releases_follow_clicks_and_drags() {
     let mouse = &mut host.mouse;
     let main = MouseButton::Main;
     mouse.move_to(&areas, Some((10., 10.).into()));
-    assert_eq!(mouse.press(main, &bindings), Some(Msg::Touch));
+    assert_eq!(mouse.press(main, &areas, &bindings), Some(Msg::Touch));
     let released = mouse.release(main, &areas, &bindings);
     assert_eq!(released, [Msg::Reset, Msg::LetGo]);
-    assert_eq!(mouse.press(main, &bindings), Some(Msg::Touch));
+    assert_eq!(mouse.press(main, &areas, &bindings), Some(Msg::Touch));
     mouse.move_to(&areas, Some((100., 10.).into()));
     let released = mouse.release(main, &areas, &bindings);
     assert_eq!(released, [Msg::Move(90.), Msg::LetGo]);
-    assert_eq!(mouse.press(main, &bindings), None);
+    assert_eq!(mouse.press(main, &areas, &bindings), None);
     assert_eq!(mouse.release(main, &areas, &bindings), []);
 }
 
@@ -69,11 +69,14 @@ fn cancelling_releases_all_buttons() {
     let (areas, bindings) = build(&host);
     let mouse = &mut host.mouse;
     mouse.move_to(&areas, Some((10., 10.).into()));
-    mouse.press(MouseButton::Main, &bindings);
-    let marked = mouse.press(MouseButton::Secondary, &bindings);
+    mouse.press(MouseButton::Main, &areas, &bindings);
+    let marked = mouse.press(MouseButton::Secondary, &areas, &bindings);
     assert_eq!(marked, Some(Msg::Mark(10.)));
-    assert_eq!(mouse.cancel(&bindings), [Msg::LetGo, Msg::Unmark(10.)]);
-    assert_eq!(mouse.cancel(&bindings), []);
+    assert_eq!(
+        mouse.cancel(&areas, &bindings),
+        [Msg::LetGo, Msg::Unmark(10.)]
+    );
+    assert_eq!(mouse.cancel(&areas, &bindings), []);
 }
 
 #[test]
@@ -82,13 +85,13 @@ fn buttons_ignored_during_a_drag_are_still_released() {
     let (areas, bindings) = build(&host);
     let mouse = &mut host.mouse;
     mouse.move_to(&areas, Some((10., 10.).into()));
-    mouse.press(MouseButton::Secondary, &bindings);
-    mouse.press(MouseButton::Main, &bindings);
+    mouse.press(MouseButton::Secondary, &areas, &bindings);
+    mouse.press(MouseButton::Main, &areas, &bindings);
     mouse.move_to(&areas, Some((20., 10.).into()));
     assert_eq!(mouse.drag(&bindings), Some(Msg::Move(10.)));
     let released = mouse.release(MouseButton::Secondary, &areas, &bindings);
     assert_eq!(released, [Msg::Unmark(20.)]);
-    assert_eq!(mouse.press(MouseButton::Secondary, &bindings), None);
+    assert_eq!(mouse.press(MouseButton::Secondary, &areas, &bindings), None);
     assert_eq!(mouse.release(MouseButton::Secondary, &areas, &bindings), []);
     let released = mouse.release(MouseButton::Main, &areas, &bindings);
     assert_eq!(released, [Msg::Move(0.), Msg::LetGo]);

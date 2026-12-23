@@ -2,15 +2,11 @@
 
 mod common;
 
-use std::time::Duration;
-
 use common::TestHost;
 use expie_elab::{Effects, trait_prelude::*};
-use expie_input::{Modifiers, term_prelude::*};
+use expie_input::term_prelude::*;
 use expie_layout::term_prelude::*;
-use expie_mouse::{
-    MouseDialect, MouseInput, MouseInputKind, MouseResponse, WheelDelta, term_prelude::*,
-};
+use expie_mouse::{MouseDialect, MouseInputKind, MouseResponse, WheelDelta, term_prelude::*};
 
 /// Message of the test tree.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -36,12 +32,8 @@ fn wheel_is_handled_by_the_nearest_area() {
     });
     let delta = WheelDelta::Steps((0., 1.).into());
     let mut wheel = |x: f64| {
-        let input = MouseInput {
-            kind: MouseInputKind::Wheel(delta, (x, 10.).into()),
-            modifiers: Modifiers::default(),
-            time: Duration::ZERO,
-        };
-        let MouseResponse { effects, redraw } = host.mouse.handle(input, &areas, &bindings);
+        let kind = MouseInputKind::Wheel(delta, (x, 10.).into());
+        let MouseResponse { effects, redraw } = host.mouse.input(kind, &areas, &bindings);
         (effects, redraw)
     };
     assert_eq!(wheel(10.), (vec![Msg::Turn(delta)], true));

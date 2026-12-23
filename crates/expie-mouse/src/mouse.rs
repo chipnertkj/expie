@@ -14,8 +14,8 @@ use crate::{
 /// The mouse of a window, kept by an app between passes.
 ///
 /// The host puts a clone into the store of each pass, where [`MouseState`]
-/// reads it. An app updates it whenever the mouse moves, using the [`Areas`]
-/// that are currently shown.
+/// reads it. An app passes all input to [`Self::handle`], and calls
+/// [`Self::drag`] before each pass.
 ///
 /// The layout of a new pass may place a different area under the mouse. Call
 /// [`Self::update`] before showing the pass, and repeat the pass once if the
@@ -28,14 +28,9 @@ pub struct Mouse {
     /// monitor with a different scale.
     pub settings: MouseSettings,
     /// Modifier keys to include in events.
-    ///
-    /// Should be changed whenever the window reports a different set of keys.
-    pub modifiers: Modifiers,
-    /// Current time, relative to any fixed point in time.
-    ///
-    /// Should be changed before each press, to recognize a
-    /// [`MouseDoubleClick`].
-    pub time: Duration,
+    pub(crate) modifiers: Modifiers,
+    /// Time of the last input, relative to any fixed point in time.
+    pub(crate) time: Duration,
     /// Position of the mouse, if it is inside of the window.
     position: Option<Point>,
     /// The area under the mouse, followed by all areas around it.
@@ -131,7 +126,7 @@ impl Mouse {
     /// [`None`].
     ///
     /// Returns `true` if this changes the state of any area.
-    pub fn move_to(&mut self, areas: &Areas, position: Option<Point>) -> bool {
+    pub(crate) fn move_to(&mut self, areas: &Areas, position: Option<Point>) -> bool {
         self.position = position;
         if let Some(position) = position {
             for press in &mut self.presses {
@@ -166,7 +161,7 @@ impl Mouse {
     ///
     /// This changes the state of areas under the mouse, so a new pass is
     /// needed to show it.
-    pub fn press<'a, E, B>(&mut self, button: MouseButton, bindings: &'a [B]) -> Option<E>
+    pub(crate) fn press<'a, E, B>(&mut self, button: MouseButton, bindings: &'a [B]) -> Option<E>
     where
         E: 'static,
         &'a MouseBinding<E>: TryFrom<&'a B>,
@@ -247,7 +242,7 @@ impl Mouse {
     ///
     /// This changes the state of pressed areas, so a new pass is needed to show
     /// it.
-    pub fn release<'a, E, B>(
+    pub(crate) fn release<'a, E, B>(
         &mut self,
         button: MouseButton,
         areas: &Areas,
@@ -313,7 +308,7 @@ impl Mouse {
     ///
     /// This changes the state of pressed areas, so a new pass is needed to show
     /// it.
-    pub fn cancel<'a, E, B>(&mut self, bindings: &'a [B]) -> Vec<E>
+    pub(crate) fn cancel<'a, E, B>(&mut self, bindings: &'a [B]) -> Vec<E>
     where
         E: 'static,
         &'a MouseBinding<E>: TryFrom<&'a B>,
@@ -332,8 +327,7 @@ impl Mouse {
     ///
     /// Returns the effect of the [`MouseWheel`] event, given the effects of the
     /// pass that is currently shown.
-    #[must_use]
-    pub fn wheel<'a, E, B>(&self, delta: WheelDelta, bindings: &'a [B]) -> Option<E>
+    pub(crate) fn wheel<'a, E, B>(&self, delta: WheelDelta, bindings: &'a [B]) -> Option<E>
     where
         E: 'static,
         &'a MouseBinding<E>: TryFrom<&'a B>,

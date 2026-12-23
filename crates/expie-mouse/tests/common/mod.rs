@@ -1,17 +1,24 @@
 //! Host used by mouse tests, holding layout, paint, input and the mouse.
 
+use std::{
+    ops::{Deref, DerefMut},
+    time::Duration,
+};
+
 use expie_elab::{EffectDialect, Effects, Hierarchy, Host};
-use expie_input::{Areas, InputStore};
+use expie_input::{Areas, InputStore, Modifiers};
 use expie_layout::{LayoutStore, primitive::unit::SceneMetrics};
-use expie_mouse::Mouse;
-use expie_paint::PaintStore;
+use expie_mouse::{
+    Mouse, MouseBinding, MouseButton, MouseInput, MouseInputKind, MouseResponse, MouseSettings,
+};
+use expie_paint::{PaintStore, kurbo::Point};
 use expie_solver::Tolerance;
 
 /// Host that outputs the areas and effects of a pass.
 #[derive(Default)]
 pub struct TestHost {
     /// The mouse read by areas.
-    pub mouse: Mouse,
+    pub mouse: TestMouse,
 }
 
 /// Store of the [`TestHost`].
@@ -57,7 +64,7 @@ impl Host for TestHost {
             layout: LayoutStore::new(SceneMetrics::default()),
             paint: PaintStore::default(),
             input: InputStore::default(),
-            mouse: self.mouse.clone(),
+            mouse: Mouse::clone(&self.mouse),
         }
     }
 
@@ -77,5 +84,96 @@ impl Host for TestHost {
         let layout = layout.expect("layout");
         let regions = paint.regions(&hierarchy, &layout, SceneMetrics::default());
         (input.finish(regions.expect("regions")), effects)
+    }
+}
+
+/// Mouse that is moved by a test.
+#[derive(Default)]
+pub struct TestMouse {
+    /// The mouse that receives input.
+    mouse: Mouse,
+    /// Position of the last input.
+    position: Point,
+    /// Modifier keys to include in input.
+    pub modifiers: Modifiers,
+    /// Time to include in input.
+    pub time: Duration,
+}
+
+impl Deref for TestMouse {
+    type Target = Mouse;
+
+    fn deref(&self) -> &Mouse {
+        &self.mouse
+    }
+}
+
+impl DerefMut for TestMouse {
+    fn deref_mut(&mut self) -> &mut Mouse {
+        &mut self.mouse
+    }
+}
+
+#[allow(dead_code, reason = "each test uses only some of these")]
+impl TestMouse {
+    /// Create a mouse that is outside of the window.
+    pub fn new(settings: MouseSettings) -> Self {
+        Self {
+            mouse: Mouse::new(settings),
+            ..Self::default()
+        }
+    }
+
+    /// Handle input with the current modifier keys and time.
+    pub fn input<E: 'static>(
+        &mut self,
+        kind: MouseInputKind,
+        areas: &Areas,
+        bindings: &[MouseBinding<E>],
+    ) -> MouseResponse<E> {
+        let input = MouseInput {
+            kind,
+            modifiers: self.modifiers,
+            time: self.time,
+        };
+        self.mouse.handle(input, areas, bindings)
+    }
+
+    /// Move to a position, or outside of the window.
+    ///
+    /// Returns `true` if this needs a redraw.
+    pub fn move_to(&mut self, areas: &Areas, position: Option<Point>) -> bool {
+        self.position = position.unwrap_or(self.position);
+        let kind = position.map_or(MouseInputKind::Leave, MouseInputKind::Move);
+        self.input::<()>(kind, areas, &[]).redraw
+    }
+
+    /// Press a button, and return the only effect.
+    pub fn press<E: 'static>(
+        &mut self,
+        button: MouseButton,
+        areas: &Areas,
+        bindings: &[MouseBinding<E>],
+    ) -> Option<E> {
+        let kind = MouseInputKind::Press(button, self.position);
+        let mut effects = self.input(kind, areas, bindings).effects;
+        assert!(effects.len() <= 1);
+        effects.pop()
+    }
+
+    /// Release a button.
+    pub fn release<E: 'static>(
+        &mut self,
+        button: MouseButton,
+        areas: &Areas,
+        bindings: &[MouseBinding<E>],
+    ) -> Vec<E> {
+        let kind = MouseInputKind::Release(button, self.position);
+        self.input(kind, areas, bindings).effects
+    }
+
+    /// Take the mouse away.
+    pub fn cancel<E: 'static>(&mut self, areas: &Areas, bindings: &[MouseBinding<E>]) -> Vec<E> {
+        self.input(MouseInputKind::Cancel, areas, bindings).effects
     }
 }
