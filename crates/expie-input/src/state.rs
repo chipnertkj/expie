@@ -1,9 +1,11 @@
 //! State that the contents of an area can depend on.
 
 use expie_elab::{StableId, for_each_tuple_12};
-use expie_paint::kurbo::Point;
+use expie_paint::kurbo::{Point, Vec2};
 
-use crate::{Areas, Click, InputStore};
+use crate::{
+    Areas, Click, Drag, InputBinding, InputStore, event::Handler, pointer::DRAG_THRESHOLD,
+};
 
 /// State of the pointer, kept by an app between passes.
 ///
@@ -19,9 +21,21 @@ pub struct InputState {
     pointer: Option<Point>,
     /// The area under the pointer, followed by all areas around it.
     hovered: Vec<StableId>,
-    /// The area that the main button was pressed on, followed by all areas
-    /// around it.
-    pressed: Vec<StableId>,
+    /// The current press of the main button, while it is held.
+    press: Option<Press>,
+}
+
+/// Press of the main button.
+#[derive(Debug, Clone)]
+struct Press {
+    /// The area that was pressed, followed by all areas around it.
+    areas: Vec<StableId>,
+    /// Position of the pointer when the button was pressed.
+    start: Point,
+    /// Position of the pointer in the last [`Drag`], or [`Self::start`].
+    last: Point,
+    /// The area that handles the drag, once the press has become one.
+    dragged: Option<StableId>,
 }
 
 impl InputState {
@@ -55,21 +69,66 @@ impl InputState {
     /// This changes the state of areas under the pointer, so a new pass is
     /// needed to show it.
     pub fn press_pointer(&mut self) {
-        self.pressed.clone_from(&self.hovered);
+        self.press = self.pointer.map(|start| Press {
+            areas: self.hovered.clone(),
+            start,
+            last: start,
+            dragged: None,
+        });
+    }
+
+    /// Continue a drag, if the main button is held and the pointer has moved.
+    ///
+    /// Returns the effect of the [`Drag`], given the effects of the pass that
+    /// is currently shown. It includes all movement since the previous call, so
+    /// calling this once per frame is enough. Also call it right before
+    /// [`Self::release_pointer`], which would otherwise miss the last movement.
+    ///
+    /// A press becomes a drag once it moves by [`DRAG_THRESHOLD`] and one of
+    /// the pressed areas handles it, starting with the innermost.
+    pub fn drag_pointer<'a, E, B>(&mut self, bindings: &'a [B]) -> Option<E>
+    where
+        E: 'static,
+        &'a InputBinding<E>: TryFrom<&'a B>,
+    {
+        let (position, press) = (self.pointer?, self.press.as_mut()?);
+        let (start, delta) = (press.start, position - press.last);
+        if delta == Vec2::ZERO {
+            return None;
+        }
+        let handler: &Handler<Drag, E> = if let Some(area) = press.dragged {
+            Handler::find(bindings, area)?
+        } else if start.distance(position) >= DRAG_THRESHOLD {
+            let mut areas = press.areas.iter();
+            areas.find_map(|area| Handler::find(bindings, *area))?
+        } else {
+            return None;
+        };
+        press.dragged = Some(handler.area());
+        press.last = position;
+        Some(handler.call(&Drag {
+            start,
+            position,
+            delta,
+        }))
     }
 
     /// Release the main button.
     ///
     /// Returns the resulting [`Click`] and the area to [send](Areas::send) it
-    /// to, unless the pointer has left every area that was pressed.
+    /// to, unless the press became a drag or the pointer has left every area
+    /// that was pressed.
     ///
     /// This changes the state of pressed areas, so a new pass is needed to show
     /// it.
     pub fn release_pointer(&mut self) -> Option<(StableId, Click)> {
-        let pressed = std::mem::take(&mut self.pressed);
+        let press = self.press.take()?;
+        if press.dragged.is_some() {
+            return None;
+        }
         let position = self.pointer?;
         let mut hovered = self.hovered.iter();
-        let area = hovered.find(|area| pressed.contains(area))?;
+        let area = hovered.find(|area| press.areas.contains(area))?;
         Some((*area, Click { position }))
     }
 
@@ -77,7 +136,15 @@ impl InputState {
     /// inside of it, and is still held.
     #[must_use = "getter"]
     pub fn is_pressed(&self, area: StableId) -> bool {
-        self.pressed.contains(&area)
+        let press = self.press.as_ref();
+        press.is_some_and(|press| press.areas.contains(&area))
+    }
+
+    /// Check if an area is handling a drag.
+    #[must_use = "getter"]
+    pub fn is_dragged(&self, area: StableId) -> bool {
+        let press = self.press.as_ref();
+        press.is_some_and(|press| press.dragged == Some(area))
     }
 }
 
@@ -107,6 +174,8 @@ pub struct AreaState {
     /// there is not a click, so a button should look pressed only if
     /// [`Self::hovered`] is also `true`.
     pub pressed: bool,
+    /// Whether the area is handling a [`Drag`] that has not ended yet.
+    pub dragged: bool,
 }
 
 impl<S: AsRef<InputStore>> ReadState<S> for AreaState {
@@ -115,6 +184,7 @@ impl<S: AsRef<InputStore>> ReadState<S> for AreaState {
         Self {
             hovered: state.is_hovered(area),
             pressed: state.is_pressed(area),
+            dragged: state.is_dragged(area),
         }
     }
 }
