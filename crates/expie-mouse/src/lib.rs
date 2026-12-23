@@ -1,16 +1,21 @@
 #![doc = include_str!("../README.md")]
+#![deny(unsafe_code)]
 
 pub mod area;
+pub mod error;
 pub mod event;
 pub mod input;
 pub mod state;
 
+mod listener;
 mod mouse;
+mod platform;
 
 pub use self::{
     area::{MouseArea, MouseDragThreshold},
     event::{MouseBinding, MouseClick, MouseDialect, MouseDrag},
     input::{MouseInput, MouseInputKind, MouseResponse},
+    listener::MouseListener,
     mouse::{Mouse, MouseSettings},
     state::MouseState,
 };

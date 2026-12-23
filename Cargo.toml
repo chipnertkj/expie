@@ -28,6 +28,9 @@ num-traits = "0.2.19"
 # Graphics
 vello = { version = "0.12.1", default-features = false }
 winit = "0.30.13"
+# System APIs
+raw-window-handle = "0.6.2"
+windows-sys = "0.101.0"
 # Text
 parley = "0.14.0"
 # Async

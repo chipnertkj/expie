@@ -1,0 +1,141 @@
+//! Mouse input from window messages.
+
+use std::cell::Cell;
+
+use expie_input::Modifiers;
+use expie_paint::kurbo::Point;
+use raw_window_handle::WindowHandle;
+use windows_sys::Win32::{
+    System::SystemServices::{MK_LBUTTON, MK_MBUTTON, MK_RBUTTON, MK_XBUTTON1, MK_XBUTTON2},
+    UI::{
+        Controls::WM_MOUSELEAVE,
+        Input::KeyboardAndMouse::{VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT},
+        WindowsAndMessaging::{
+            WM_CAPTURECHANGED, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDBLCLK,
+            WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEMOVE, WM_RBUTTONDBLCLK, WM_RBUTTONDOWN,
+            WM_RBUTTONUP, WM_XBUTTONDBLCLK, WM_XBUTTONDOWN, WM_XBUTTONUP,
+        },
+    },
+};
+
+use self::sys::{Message, Subclass, Window};
+use crate::{MouseInput, MouseInputKind, error::ListenError, listener::Queue};
+
+mod sys;
+
+/// Fills a [`Queue`] using messages of a window until it is dropped.
+#[derive(Debug)]
+pub(crate) struct Listener {
+    /// Receives the messages.
+    _subclass: Subclass,
+}
+
+impl Listener {
+    /// Start listening to `window`.
+    pub(crate) fn new(window: WindowHandle<'_>, queue: Queue) -> Result<Self, ListenError> {
+        let state = State::default();
+        let handler = move |window: Window<'_>, message| {
+            if let Some(kind) = state.handle(window, message) {
+                let modifiers = modifiers();
+                queue.push(MouseInput { kind, modifiers });
+            }
+        };
+        let subclass = Subclass::new(window, handler).ok_or(ListenError::Refused)?;
+        Ok(Self {
+            _subclass: subclass,
+        })
+    }
+}
+
+/// What is known about the mouse from previous messages.
+///
+/// Uses [`Cell`]s because capturing the mouse sends another message before it
+/// returns.
+#[derive(Debug, Default)]
+struct State {
+    /// Whether the window will be told when the mouse leaves.
+    tracked: Cell<bool>,
+    /// Whether the main button was pressed in the window and is still held.
+    pressed: Cell<bool>,
+}
+
+impl State {
+    /// Turn a message into input, unless it is about something else.
+    fn handle(&self, window: Window<'_>, message: Message) -> Option<MouseInputKind> {
+        match message.id {
+            WM_CAPTURECHANGED if !window.is(message.lparam) => {
+                let pressed = self.pressed.replace(false);
+                return pressed.then_some(MouseInputKind::Cancel);
+            }
+            WM_MOUSELEAVE => {
+                self.tracked.set(false);
+                return Some(MouseInputKind::Leave);
+            }
+            _ => {}
+        }
+        // Windows also sends these messages for fingers and pens.
+        if message.is_from_touch() {
+            return None;
+        }
+        let position = position(message.lparam);
+        match message.id {
+            WM_MOUSEMOVE => {
+                if !self.tracked.replace(true) {
+                    window.track_leave();
+                }
+                Some(MouseInputKind::Move(position))
+            }
+            // Any button captures the mouse, so that its release is received
+            // even outside of the window.
+            WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => {
+                window.capture();
+                self.pressed.set(true);
+                Some(MouseInputKind::Press(position))
+            }
+            WM_RBUTTONDOWN | WM_RBUTTONDBLCLK | WM_MBUTTONDOWN | WM_MBUTTONDBLCLK
+            | WM_XBUTTONDOWN | WM_XBUTTONDBLCLK => {
+                window.capture();
+                None
+            }
+            WM_LBUTTONUP => {
+                let pressed = self.pressed.replace(false);
+                self.release_capture(window, message);
+                pressed.then_some(MouseInputKind::Release(position))
+            }
+            WM_RBUTTONUP | WM_MBUTTONUP | WM_XBUTTONUP => {
+                self.release_capture(window, message);
+                None
+            }
+            _ => None,
+        }
+    }
+
+    /// Stop capturing the mouse once all buttons are released.
+    fn release_capture(&self, window: Window<'_>, message: Message) {
+        const BUTTONS: u32 = MK_LBUTTON | MK_MBUTTON | MK_RBUTTON | MK_XBUTTON1 | MK_XBUTTON2;
+        if message.wparam & BUTTONS as usize == 0 {
+            window.release_capture();
+            // The mouse may already be outside. Tracking it again sends the
+            // message about leaving, which is held back during a capture.
+            self.tracked.set(true);
+            window.track_leave();
+        }
+    }
+}
+
+/// Get the position stored in a mouse message.
+fn position(lparam: isize) -> Point {
+    #[expect(clippy::cast_possible_truncation, reason = "each half is an i16")]
+    let [x, y] = [lparam, lparam >> 16].map(|half| f64::from(half as i16));
+    Point { x, y }
+}
+
+/// Get the modifier keys held at the time of the current message.
+fn modifiers() -> Modifiers {
+    Modifiers {
+        shift: sys::is_key_held(VK_SHIFT),
+        control: sys::is_key_held(VK_CONTROL),
+        alt: sys::is_key_held(VK_MENU),
+        system: sys::is_key_held(VK_LWIN) || sys::is_key_held(VK_RWIN),
+    }
+}
