@@ -7,11 +7,11 @@ use expie_input::{
     term::Area,
 };
 
-use crate::{MouseBinding, MouseClick, MouseDrag};
+use crate::{MouseBinding, MouseButton, MouseClick, MouseDrag};
 
 /// Adds mouse events to [`Area`].
 pub trait MouseArea<R, F, S, P> {
-    /// Emit `effect` for each [`MouseClick`] on this area.
+    /// Emit `effect` for each [`MouseClick`] of the main button on this area.
     ///
     /// Use [`Area::on`] if the effect depends on the event, such as on its
     /// modifier keys.
@@ -20,9 +20,44 @@ pub trait MouseArea<R, F, S, P> {
     where
         E: Clone + 'static;
 
+    /// Turn each [`MouseClick`] of a `button` on this area into an effect.
+    ///
+    /// Clicks of buttons that the area does not handle are sent to the area
+    /// around it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use expie_input::term_prelude::*;
+    /// use expie_mouse::term_prelude::*;
+    ///
+    /// let strip = area(()).on_mouse_click_with(MouseButton::Secondary, |click| click.position);
+    /// ```
+    #[must_use = "builder"]
+    fn on_mouse_click_with<E, G>(
+        self,
+        button: MouseButton,
+        handler: G,
+    ) -> Area<R, F, S, (P, OnMouseClickWith<G>)>
+    where
+        G: Fn(&MouseClick) -> E + 'static;
+
     /// Turn each [`MouseDrag`] that starts on this area into an effect.
+    ///
+    /// Only handles the main button.
     #[must_use = "builder"]
     fn on_mouse_drag<E, G>(self, handler: G) -> Area<R, F, S, (P, On<MouseDrag, G>)>
+    where
+        G: Fn(&MouseDrag) -> E + 'static;
+
+    /// Turn each [`MouseDrag`] that starts on this area with a `button` into an
+    /// effect.
+    #[must_use = "builder"]
+    fn on_mouse_drag_with<E, G>(
+        self,
+        button: MouseButton,
+        handler: G,
+    ) -> Area<R, F, S, (P, OnMouseDragWith<G>)>
     where
         G: Fn(&MouseDrag) -> E + 'static;
 }
@@ -41,6 +76,74 @@ impl<R, F, S, P> MouseArea<R, F, S, P> for Area<R, F, S, P> {
     {
         self.on(handler)
     }
+
+    fn on_mouse_click_with<E, G>(
+        self,
+        button: MouseButton,
+        handler: G,
+    ) -> Area<R, F, S, (P, OnMouseClickWith<G>)>
+    where
+        G: Fn(&MouseClick) -> E + 'static,
+    {
+        self.with(OnMouseClickWith {
+            button,
+            call: handler,
+        })
+    }
+
+    fn on_mouse_drag_with<E, G>(
+        self,
+        button: MouseButton,
+        handler: G,
+    ) -> Area<R, F, S, (P, OnMouseDragWith<G>)>
+    where
+        G: Fn(&MouseDrag) -> E + 'static,
+    {
+        self.with(OnMouseDragWith {
+            button,
+            call: handler,
+        })
+    }
+}
+
+/// Define an [`AreaPart`] that handles an event of a chosen button.
+macro_rules! button_part {
+    ($(#[$doc:meta])* $name:ident, $event:ty, $binding:ident) => {
+        $(#[$doc])*
+        #[derive(derive_more::Debug, Clone, Copy)]
+        pub struct $name<F> {
+            /// The button to handle.
+            button: MouseButton,
+            /// The function to call with the event.
+            #[debug(skip)]
+            call: F,
+        }
+
+        impl<'id, H, D, E, F> AreaPart<'id, H, D, E> for $name<F>
+        where
+            D: EffectDialect<Binding<E>: From<MouseBinding<E>>>,
+            E: 'static,
+            F: Fn(&$event) -> E + 'static,
+        {
+            fn attach(self, area: StableId, cx: &mut PassCx<'id, '_, '_, H, D, E>)
+            where
+                H: Host,
+            {
+                let Self { button, call } = self;
+                let handler = Handler::new(area, call);
+                cx.push_effect(MouseBinding::$binding { button, handler }.into());
+            }
+        }
+    };
+}
+
+button_part! {
+    /// [`AreaPart`] created by [`MouseArea::on_mouse_click_with`].
+    OnMouseClickWith, MouseClick, Click
+}
+button_part! {
+    /// [`AreaPart`] created by [`MouseArea::on_mouse_drag_with`].
+    OnMouseDragWith, MouseDrag, Drag
 }
 
 /// [`AreaPart`] that emits the same effect for each click, created by

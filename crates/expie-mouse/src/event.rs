@@ -10,9 +10,11 @@ use crate::MouseButton;
 ///
 /// Sent to the innermost area that contained the mouse both times.
 ///
-/// Using [`Area::on`] with this event handles clicks of the main button.
+/// Using [`Area::on`] with this event handles clicks of the main button. For
+/// other buttons, use [`MouseArea::on_mouse_click_with`].
 ///
 /// [`Area::on`]: expie_input::term::Area::on
+/// [`MouseArea::on_mouse_click_with`]: crate::MouseArea::on_mouse_click_with
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MouseClick {
     /// Position of the mouse in the window, at the time of the release.
@@ -27,9 +29,11 @@ pub struct MouseClick {
 /// leaves it. A press that was handled as a drag does not end in a
 /// [`MouseClick`]. Other buttons do nothing during a drag.
 ///
-/// Using [`Area::on`] with this event handles drags with the main button.
+/// Using [`Area::on`] with this event handles drags with the main button. For
+/// other buttons, use [`MouseArea::on_mouse_drag_with`].
 ///
 /// [`Area::on`]: expie_input::term::Area::on
+/// [`MouseArea::on_mouse_drag_with`]: crate::MouseArea::on_mouse_drag_with
 ///
 /// # Examples
 ///
