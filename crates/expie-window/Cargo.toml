@@ -12,3 +12,9 @@ winit = { workspace = true }
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+expie-elab = { workspace = true }
+expie-layout = { workspace = true }
+expie-paint = { workspace = true }
+expie-solver = { workspace = true }
