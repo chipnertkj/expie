@@ -66,7 +66,7 @@ impl<'id, 'host, H: Host> Pass<'id, 'host, H> {
     }
 
     /// Borrow `self` together with `effects` as a root [`PassCx`] and run `f`.
-    pub fn cx<'pass, D, E, F, O>(&'pass mut self, effects: &'pass mut Effects<'id, D, E>, f: F) -> O
+    pub fn cx<'pass, D, E, F, O>(&'pass mut self, effects: &'pass mut Effects<D, E>, f: F) -> O
     where
         F: FnOnce(PassCx<'id, 'host, 'pass, H, D, E>) -> O,
         D: EffectDialect + 'id,
@@ -77,7 +77,7 @@ impl<'id, 'host, H: Host> Pass<'id, 'host, H> {
 
     /// Consume this pass and `effects`, producing the host
     /// [`Output`](Host::Output).
-    pub fn finalize<D, E>(self, effects: Effects<'id, D, E>) -> H::Output<'id, D, E>
+    pub fn finalize<D, E>(self, effects: Effects<D, E>) -> H::Output<'id, D, E>
     where
         D: EffectDialect,
         E: 'id,
@@ -121,7 +121,7 @@ impl<'id, 'host, H: Host> Pass<'id, 'host, H> {
 /// #         &self,
 /// #         _: Hierarchy<'id>,
 /// #         _: Self::Store<'id>,
-/// #         _: Effects<'id, D, E>,
+/// #         _: Effects<D, E>,
 /// #     ) -> Self::Output<'id, D, E> {
 /// #     }
 /// # }
@@ -183,7 +183,7 @@ pub trait HostScope: Host {
     /// [`NodeId::erased`]: crate::NodeId::erased
     fn scope<'host, D, E, F, O>(&'host self, f: F) -> O
     where
-        F: for<'id> FnOnce(Pass<'id, 'host, Self>, Effects<'id, D, E>) -> O,
+        F: for<'id> FnOnce(Pass<'id, 'host, Self>, Effects<D, E>) -> O,
         D: EffectDialect;
 }
 
@@ -191,7 +191,7 @@ pub trait HostScope: Host {
 impl<H: Host> HostScope for H {
     fn scope<'host, D, E, F, O>(&'host self, f: F) -> O
     where
-        F: for<'id> FnOnce(Pass<'id, 'host, Self>, Effects<'id, D, E>) -> O,
+        F: for<'id> FnOnce(Pass<'id, 'host, Self>, Effects<D, E>) -> O,
         D: EffectDialect,
     {
         generativity::make_guard!(id_guard);

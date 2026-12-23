@@ -20,7 +20,7 @@ pub struct PassCx<'id, 'host, 'pass, H: Host, D: EffectDialect, E> {
     /// The node under which the next entity will be registered.
     target_node: Option<NodeId<'id>>,
     /// Mutable view over the [`Effects`] associated with the scope.
-    effects: &'pass mut Effects<'id, D, E>,
+    effects: &'pass mut Effects<D, E>,
     /// Whether slotting is currently enabled on this context.
     /// See [`PassCx::slotted`] for more information.
     slotting: bool,
@@ -37,7 +37,7 @@ impl<'id, 'host, 'pass, H: Host, D: EffectDialect, E> PassCx<'id, 'host, 'pass, 
     /// as a *root node* (one without a parent).
     pub(in crate::pass) const fn new(
         pass: &'pass mut Pass<'id, 'host, H>,
-        effects: &'pass mut Effects<'id, D, E>,
+        effects: &'pass mut Effects<D, E>,
     ) -> Self {
         Self {
             pass,
@@ -159,7 +159,7 @@ impl<'id, 'host, 'pass, H: Host, D: EffectDialect, E> PassCx<'id, 'host, 'pass, 
     /// the scope.
     ///
     /// [`Binding`]: EffectDialect::Binding
-    pub fn push_effect(&mut self, effect: D::Binding<'id, E>) {
+    pub fn push_effect(&mut self, effect: D::Binding<E>) {
         self.effects.push(effect);
     }
 
@@ -167,7 +167,7 @@ impl<'id, 'host, 'pass, H: Host, D: EffectDialect, E> PassCx<'id, 'host, 'pass, 
     /// provided [`Binding`] iterator.
     ///
     /// [`Binding`]: EffectDialect::Binding
-    pub fn extend_effects(&mut self, effects: impl IntoIterator<Item = D::Binding<'id, E>>) {
+    pub fn extend_effects(&mut self, effects: impl IntoIterator<Item = D::Binding<E>>) {
         self.effects.extend(effects);
     }
 
@@ -237,7 +237,7 @@ impl<'id, 'host, 'pass, H: Host, D: EffectDialect, E> PassCx<'id, 'host, 'pass, 
     /// aliasing caused by a borrow of [`PassCx`].
     pub const fn split_borrow(
         &mut self,
-    ) -> (&mut H::Store<'id>, &Hierarchy<'id>, &mut Effects<'id, D, E>) {
+    ) -> (&mut H::Store<'id>, &Hierarchy<'id>, &mut Effects<D, E>) {
         (&mut self.pass.store, &self.pass.hierarchy, self.effects)
     }
 }

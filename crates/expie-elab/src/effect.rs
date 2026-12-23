@@ -50,14 +50,17 @@ pub trait EffectDialect {
     ///
     /// The binding type informs the host on how to interpret an effect provided
     /// to [`Effects`] by the [`PassCx`].
-    type Binding<'id, E>;
+    ///
+    /// Bindings can be kept after the pass is over. They refer to nodes using
+    /// an [`ErasedNodeId`](crate::ErasedNodeId).
+    type Binding<E>;
 
     /// Provides a mapping operation between [`Binding`]s of different effect
     /// types `E`. Here, `Old` is the effect type of the original
     /// binding, and `New` is the effect type of the mapped binding.
     ///
     /// [`Binding`]: Self::Binding
-    fn map_effect<Old, New, F>(binding: Self::Binding<'_, Old>, map: F) -> Self::Binding<'_, New>
+    fn map_effect<Old, New, F>(binding: Self::Binding<Old>, map: F) -> Self::Binding<New>
     where
         F: Clone + Fn(Old) -> New;
 }
@@ -70,9 +73,9 @@ pub trait EffectDialect {
 ///
 /// [`Binding`]: EffectDialect::Binding
 impl EffectDialect for ! {
-    type Binding<'id, E> = Self;
+    type Binding<E> = Self;
 
-    fn map_effect<Old, New, F>(binding: Self::Binding<'_, Old>, _map: F) -> Self::Binding<'_, New>
+    fn map_effect<Old, New, F>(binding: Self::Binding<Old>, _map: F) -> Self::Binding<New>
     where
         F: Fn(Old) -> New,
     {
@@ -93,19 +96,19 @@ impl EffectDialect for ! {
 /// [`Host::finalize_pass`], once all [`Term`]s have been lowered for a given
 /// pass. The host is then responsible for interpreting the effects, in
 /// accordance with the rules specified by the [`EffectDialect::Binding`].
-pub struct Effects<'id, D: EffectDialect, E> {
+pub struct Effects<D: EffectDialect, E> {
     /// All effects pushed to this collection.
-    entries: Vec<D::Binding<'id, E>>,
+    entries: Vec<D::Binding<E>>,
 }
 
 /// Type alias for [`Effects`] that has its effect type and dialect type set to
 /// [`!`].
-pub type NoEffects<'id> = Effects<'id, !, !>;
+pub type NoEffects = Effects<!, !>;
 
-impl<'id, D, E> std::fmt::Debug for Effects<'id, D, E>
+impl<D, E> std::fmt::Debug for Effects<D, E>
 where
     D: EffectDialect,
-    D::Binding<'id, E>: std::fmt::Debug,
+    D::Binding<E>: std::fmt::Debug,
 {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Effects")
@@ -114,7 +117,7 @@ where
     }
 }
 
-impl<'id, D: EffectDialect, E> Effects<'id, D, E> {
+impl<D: EffectDialect, E> Effects<D, E> {
     /// Create an empty collection of effects.
     #[must_use = "constructor does not have side effects"]
     pub(crate) const fn new() -> Self {
@@ -125,7 +128,7 @@ impl<'id, D: EffectDialect, E> Effects<'id, D, E> {
 
     /// Map the current effect type `E` to a new effect type `New` according to
     /// the [`EffectDialect`].
-    pub(crate) fn map_effect<New, F>(self, map: F) -> Effects<'id, D, New>
+    pub(crate) fn map_effect<New, F>(self, map: F) -> Effects<D, New>
     where
         F: Clone + Fn(E) -> New,
     {
@@ -142,23 +145,23 @@ impl<'id, D: EffectDialect, E> Effects<'id, D, E> {
     /// Push a new [`Binding`] to the collection.
     ///
     /// [`Binding`]: EffectDialect::Binding
-    pub(crate) fn push(&mut self, binding: D::Binding<'id, E>) {
+    pub(crate) fn push(&mut self, binding: D::Binding<E>) {
         self.entries.push(binding);
     }
 
     /// Extend the collection with the contents of an iterator.
-    pub(crate) fn extend(&mut self, bindings: impl IntoIterator<Item = D::Binding<'id, E>>) {
+    pub(crate) fn extend(&mut self, bindings: impl IntoIterator<Item = D::Binding<E>>) {
         self.entries.extend(bindings);
     }
 
     /// Convert the collection into a vector of bindings.
     #[must_use = "result of a conversion"]
-    pub fn into_vec(self) -> Vec<D::Binding<'id, E>> {
+    pub fn into_vec(self) -> Vec<D::Binding<E>> {
         self.entries
     }
 
     /// Get an iterator over the collection of effects.
-    pub fn entries(&self) -> impl Iterator<Item = &D::Binding<'id, E>> {
+    pub fn entries(&self) -> impl Iterator<Item = &D::Binding<E>> {
         self.entries.iter()
     }
 
@@ -175,9 +178,9 @@ impl<'id, D: EffectDialect, E> Effects<'id, D, E> {
     }
 }
 
-impl<'id, D: EffectDialect, E> IntoIterator for Effects<'id, D, E> {
-    type Item = D::Binding<'id, E>;
-    type IntoIter = std::vec::IntoIter<D::Binding<'id, E>>;
+impl<D: EffectDialect, E> IntoIterator for Effects<D, E> {
+    type Item = D::Binding<E>;
+    type IntoIter = std::vec::IntoIter<D::Binding<E>>;
 
     fn into_iter(self) -> Self::IntoIter {
         self.entries.into_iter()

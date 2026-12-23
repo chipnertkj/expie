@@ -74,7 +74,7 @@ impl Host for BoxesHost {
         &self,
         hierarchy: Hierarchy<'id>,
         store: Self::Store<'id>,
-        _effects: Effects<'id, D, E>,
+        _effects: Effects<D, E>,
     ) -> Self::Output<'id, D, E> {
         let BoxesStore { layout, paint } = store;
         let layout = layout

@@ -41,7 +41,7 @@ impl Host for EmbeddingHost {
         &self,
         hierarchy: Hierarchy<'id>,
         store: Self::Store<'id>,
-        _effects: Effects<'id, D, E>,
+        _effects: Effects<D, E>,
     ) -> Self::Output<'id, D, E> {
         let EmbeddingStore { layout, names } = store;
         let layout = layout.solve(&hierarchy, Tolerance::default())?;

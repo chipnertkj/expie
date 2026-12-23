@@ -7,7 +7,7 @@ struct EffectHost;
 
 impl Host for EffectHost {
     type Store<'id> = ();
-    type Output<'id, D: EffectDialect + 'id, E: 'id> = Effects<'id, D, E>;
+    type Output<'id, D: EffectDialect + 'id, E: 'id> = Effects<D, E>;
 
     fn new_store<'id>(&self) -> Self::Store<'id> {}
 
@@ -15,7 +15,7 @@ impl Host for EffectHost {
         &self,
         _hierarchy: Hierarchy<'id>,
         _store: Self::Store<'id>,
-        effects: Effects<'id, D, E>,
+        effects: Effects<D, E>,
     ) -> Self::Output<'id, D, E> {
         effects
     }
@@ -25,9 +25,9 @@ impl Host for EffectHost {
 struct Values;
 
 impl EffectDialect for Values {
-    type Binding<'id, E> = E;
+    type Binding<E> = E;
 
-    fn map_effect<Old, New, F>(binding: Self::Binding<'_, Old>, map: F) -> Self::Binding<'_, New>
+    fn map_effect<Old, New, F>(binding: Self::Binding<Old>, map: F) -> Self::Binding<New>
     where
         F: Clone + Fn(Old) -> New,
     {

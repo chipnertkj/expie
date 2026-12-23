@@ -75,7 +75,7 @@ pub trait Host {
         &self,
         hierarchy: Hierarchy<'id>,
         store: Self::Store<'id>,
-        effects: Effects<'id, D, E>,
+        effects: Effects<D, E>,
     ) -> Self::Output<'id, D, E>
     where
         Self: Sized,
@@ -102,7 +102,7 @@ impl Host for ! {
         &self,
         _hierarchy: Hierarchy<'id>,
         _store: Self::Store<'id>,
-        _effects: Effects<'id, D, E>,
+        _effects: Effects<D, E>,
     ) -> Self::Output<'id, D, E>
     where
         D: EffectDialect + 'id,

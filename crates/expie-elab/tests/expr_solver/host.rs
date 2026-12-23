@@ -54,7 +54,7 @@ impl Host for ExprHost {
         &self,
         hierarchy: Hierarchy<'id>,
         store: Self::Store<'id>,
-        effects: Effects<'id, D, E>,
+        effects: Effects<D, E>,
     ) -> Self::Output<'id, D, E>
     where
         D: EffectDialect + 'id,

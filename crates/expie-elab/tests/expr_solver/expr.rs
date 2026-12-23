@@ -1,4 +1,4 @@
-use expie_elab::{EffectDialect, Hierarchy, MarkerRef, NodeId};
+use expie_elab::{EffectDialect, ErasedNodeId, Hierarchy, MarkerRef, NodeId};
 
 use crate::{
     reactive::{Reactive, ReactiveBinding, ReactiveEffect},
@@ -57,7 +57,7 @@ pub struct Expr<'id, D: EffectDialect, E> {
     pub hierarchy: Hierarchy<'id>,
     pub ops: Vec<Op<'id>>,
     pub values: Vec<Option<Num>>,
-    pub effects: Vec<D::Binding<'id, E>>,
+    pub effects: Vec<D::Binding<E>>,
 }
 
 /// An [`Expr`] that has no effects and isn't compatible with an effect dialect
@@ -108,7 +108,7 @@ impl<'id> Expr<'id, Reactive, ReactiveEffect> {
     /// Writable input nodes registered via [`Track`] effects.
     ///
     /// [`Track`]: crate::term::track
-    pub fn tracked_inputs(&self) -> impl Iterator<Item = NodeId<'id>> + '_ {
+    pub fn tracked_inputs(&self) -> impl Iterator<Item = ErasedNodeId> + '_ {
         self.effects.iter().map(|binding| {
             let ReactiveBinding::ValueChange { node, .. } = *binding;
             node
@@ -118,7 +118,7 @@ impl<'id> Expr<'id, Reactive, ReactiveEffect> {
     /// Mutate a tracked [`Op::Value`] associated with `marker`.
     pub fn set_value(&mut self, marker: MarkerRef<'id>, value: Num) {
         let id = self.tracked_for_marker(marker);
-        match self.ops.get_mut(id.erased().raw_value()) {
+        match self.ops.get_mut(id.raw_value()) {
             Some(Op::Value(slot)) => *slot = value,
             Some(other) => panic!("expected Op::Value at tracked {id}, got {other:?}"),
             None => panic!("missing op at tracked {id}"),
@@ -126,8 +126,8 @@ impl<'id> Expr<'id, Reactive, ReactiveEffect> {
         self.invalidate_all();
     }
 
-    /// Resolve `marker` to a tracked input [`NodeId`] from [`Self::effects`].
-    fn tracked_for_marker(&self, marker: MarkerRef<'id>) -> NodeId<'id> {
+    /// Resolve `marker` to a tracked input node from [`Self::effects`].
+    fn tracked_for_marker(&self, marker: MarkerRef<'id>) -> ErasedNodeId {
         let anchor = self
             .hierarchy
             .marked_node(marker)
@@ -138,15 +138,12 @@ impl<'id> Expr<'id, Reactive, ReactiveEffect> {
     }
 
     /// True when `tracked` is `anchor`, or nested under it (identity wrapper).
-    fn tracked_belongs_to_mark(&self, anchor: NodeId<'id>, tracked: NodeId<'id>) -> bool {
-        let mut walk = Some(tracked);
-        while let Some(node) = walk {
-            if node == anchor {
-                return true;
-            }
-            walk = self.hierarchy.parent_of(node);
-        }
-        false
+    fn tracked_belongs_to_mark(&self, anchor: NodeId<'id>, tracked: ErasedNodeId) -> bool {
+        anchor.erased() == tracked
+            || self
+                .hierarchy
+                .children_of(anchor)
+                .any(|child| self.tracked_belongs_to_mark(child, tracked))
     }
 
     /// Drop the whole value cache (coarse reactivity).

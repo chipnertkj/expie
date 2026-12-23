@@ -53,7 +53,7 @@ impl Host for TestHost {
         &self,
         hierarchy: Hierarchy<'id>,
         store: Self::Store<'id>,
-        _effects: Effects<'id, D, E>,
+        _effects: Effects<D, E>,
     ) -> Self::Output<'id, D, E> {
         let TestStore { layout, paint } = store;
         let layout = layout

@@ -1,4 +1,4 @@
-use expie_elab::{EffectDialect, NodeId};
+use expie_elab::{EffectDialect, ErasedNodeId};
 
 /// Possible side effects that may be caused by a reactive term.
 #[derive(Clone, Copy, Debug)]
@@ -8,8 +8,8 @@ pub enum ReactiveEffect {
 
 /// Bindings that may trigger reactive side effects.
 #[derive(Clone, Copy, Debug)]
-pub enum ReactiveBinding<'id, E> {
-    ValueChange { node: NodeId<'id>, effect: E },
+pub enum ReactiveBinding<E> {
+    ValueChange { node: ErasedNodeId, effect: E },
 }
 
 /// Reactive term effect dialect.
@@ -17,9 +17,9 @@ pub enum ReactiveBinding<'id, E> {
 pub struct Reactive;
 
 impl EffectDialect for Reactive {
-    type Binding<'id, E> = ReactiveBinding<'id, E>;
+    type Binding<E> = ReactiveBinding<E>;
 
-    fn map_effect<Old, New, F>(binding: Self::Binding<'_, Old>, map: F) -> Self::Binding<'_, New>
+    fn map_effect<Old, New, F>(binding: Self::Binding<Old>, map: F) -> Self::Binding<New>
     where
         F: Fn(Old) -> New,
     {

@@ -18,7 +18,7 @@ impl<'id> Term<'id, ExprHost, Reactive, ReactiveEffect> for Track {
             let store = cx.store_mut();
             store.push(Op::Value(value));
             cx.push_effect(ReactiveBinding::ValueChange {
-                node,
+                node: node.erased(),
                 effect: ReactiveEffect::Invalidate,
             });
         });

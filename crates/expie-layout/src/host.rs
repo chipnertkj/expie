@@ -61,7 +61,7 @@ impl Host for LayoutHost {
         &self,
         hierarchy: Hierarchy<'id>,
         store: Self::Store<'id>,
-        _effects: Effects<'id, D, E>,
+        _effects: Effects<D, E>,
     ) -> Self::Output<'id, D, E> {
         store.solve(&hierarchy, self.tolerance)
     }
