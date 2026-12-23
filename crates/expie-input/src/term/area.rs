@@ -4,8 +4,8 @@ use std::{marker::PhantomData, panic::Location};
 
 use expie_elab::{EffectDialect, Host, PassCx, Term};
 use expie_paint::{
-    PaintPass, Shape,
-    shape::{Full, full},
+    PaintPass,
+    shape::{Full, Shape, full},
 };
 
 use crate::{AreaPart, Event, InputStore, ReadState, event::On};

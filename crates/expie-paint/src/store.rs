@@ -5,10 +5,10 @@ use std::panic::Location;
 use expie_elab::{EffectDialect, Host, NodeId, PassCx, StableId};
 
 use crate::{
-    Shape,
     glyphs::{GlyphPaint, Glyphs},
     image::ImagePaint,
     outline::ResolveOutline,
+    shape::Shape,
     term::{Clip, Paint},
     vello::Draw,
 };

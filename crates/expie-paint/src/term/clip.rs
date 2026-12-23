@@ -4,7 +4,7 @@ use std::panic::Location;
 
 use expie_elab::{EffectDialect, Host, PassCx, Term};
 
-use crate::{PaintPass, Shape};
+use crate::{PaintPass, shape::Shape};
 
 /// Clipped group [`Term`].
 #[derive(Debug, Clone)]

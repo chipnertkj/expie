@@ -3,9 +3,9 @@
 use std::fmt::Debug;
 
 use crate::{
-    Shape, ShapeCx,
     error::PaintErrorKind,
     kurbo::{BezPath, Point, Rect, RoundedRect, Shape as _},
+    shape::{Shape, ShapeCx},
 };
 
 /// How far curves of an [`Outline::Path`] may be from the exact shape, in

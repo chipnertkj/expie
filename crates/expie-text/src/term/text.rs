@@ -8,9 +8,10 @@ use expie_layout::{
     primitive::{Axes, Axis, Length, aa_size, unit::SceneMetrics},
 };
 use expie_paint::{
-    PaintPass, ShapeCx,
+    PaintPass,
     error::PaintErrorKind,
     glyphs::{Glyph, GlyphPaint, GlyphRun, Glyphs},
+    shape::ShapeCx,
 };
 use expie_solver::Seed;
 use parley::{Alignment, PositionedLayoutItem};

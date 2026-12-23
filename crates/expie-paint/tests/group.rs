@@ -8,9 +8,10 @@ use common::{TestHost, TestStore, assert_scene_eq, render};
 use expie_elab::{EffectDialect, Host, PassCx, StableId, Term, trait_prelude::*};
 use expie_layout::term_prelude::*;
 use expie_paint::{
-    PaintPass, Scene, Shape,
+    PaintPass, Scene,
     kurbo::{Affine, Point, Rect},
     peniko::{BlendMode, Color, Fill, color::palette::css},
+    shape::Shape,
     term_prelude::*,
 };
 

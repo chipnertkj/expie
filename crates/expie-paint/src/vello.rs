@@ -9,14 +9,16 @@ use expie_elab::Hierarchy;
 use expie_layout::primitive::{Layout, unit::SceneMetrics};
 
 use crate::{
-    PaintStore, Shape, ShapeCx,
+    PaintStore,
     dash::DashPattern,
     error::{PaintError, PaintErrorKind},
     glyphs::{GlyphPaint, GlyphRun, Glyphs},
     image::ImagePaint,
-    kurbo::{self, Affine, Cap, Diagonal2, Join, Rect},
+    kurbo,
+    kurbo::{Affine, Cap, Diagonal2, Join, Rect},
     outline::Outline,
     peniko::{BlendMode, Brush, Fill},
+    shape::{Shape, ShapeCx},
     store::PaintOp,
     term::{Dash, Paint, Stroke, StrokeStyle},
 };

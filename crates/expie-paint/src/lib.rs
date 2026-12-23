@@ -16,7 +16,6 @@ pub use ::vello::{Scene, kurbo, peniko};
 
 pub use self::{
     region::Regions,
-    shape::{Shape, ShapeCx},
     store::{PaintPass, PaintStore},
 };
 

@@ -7,10 +7,11 @@ use expie_layout::primitive::{
 };
 
 use crate::{
-    PaintStore, ShapeCx,
+    PaintStore,
     error::PaintError,
     kurbo::{Point, Rect},
     outline::{Outline, ResolveOutline},
+    shape::ShapeCx,
     store::PaintOp,
 };
 

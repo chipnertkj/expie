@@ -6,9 +6,10 @@ use expie_elab::{EffectDialect, Host, PassCx, Term};
 use expie_layout::primitive::Length;
 
 use crate::{
-    PaintPass, Shape,
+    PaintPass,
     kurbo::{Cap, Join},
     peniko::Brush,
+    shape::Shape,
 };
 
 /// Painted shape [`Term`].

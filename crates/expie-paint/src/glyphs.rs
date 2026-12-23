@@ -3,10 +3,10 @@
 use std::{fmt::Debug, panic::Location};
 
 use crate::{
-    ShapeCx,
     error::PaintErrorKind,
     kurbo::Rect,
     peniko::{Brush, FontData},
+    shape::ShapeCx,
 };
 
 /// A source of [`GlyphRun`]s, drawn by [`PaintPass::push_glyphs`].
