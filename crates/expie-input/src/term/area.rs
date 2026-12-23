@@ -8,7 +8,7 @@ use expie_paint::{
     shape::{Full, full},
 };
 
-use crate::{AreaPart, AreaState, Event, InputStore, ReadState, event::On};
+use crate::{AreaPart, Event, InputStore, ReadState, event::On};
 
 /// Interactive area [`Term`].
 #[derive(derive_more::Debug, Clone)]
@@ -26,8 +26,7 @@ pub struct Area<R, F, S = Full, P = ()> {
     pub state: PhantomData<fn() -> R>,
 }
 
-/// Build an [`Area`] that responds to the pointer, with contents that depend on
-/// its [`AreaState`].
+/// Build an [`Area`] around `contents`, which can receive input.
 ///
 /// # Area
 /// An input [`Term`] that covers the area of the layout term that surrounds it,
@@ -37,11 +36,12 @@ pub struct Area<R, F, S = Full, P = ()> {
 /// The contents are laid out as if they were placed directly in the surrounding
 /// term.
 ///
-/// See [`area_with`] for using other types of state.
+/// See [`area_with`] for contents that change with input, such as a button that
+/// is highlighted under the mouse.
 #[must_use = "constructor"]
 #[track_caller]
-pub const fn area<T, F: FnOnce(AreaState) -> T>(build: F) -> Area<AreaState, F> {
-    area_with(build)
+pub const fn area<T>(contents: T) -> Area<(), impl FnOnce(()) -> T> {
+    area_with(move |()| contents)
 }
 
 /// Build an [`Area`] with contents that depend on any types of state.

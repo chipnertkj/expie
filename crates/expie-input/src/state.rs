@@ -223,10 +223,8 @@ pub trait ReadState<S> {
     fn read(store: &S, area: StableId) -> Self;
 }
 
-/// State passed to the contents of an [`area()`], for example to highlight a
-/// button under the pointer.
-///
-/// [`area()`]: crate::term::area()
+/// What the pointer is doing with an area, for example to highlight a button
+/// under it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct AreaState {
     /// Whether the pointer is over the area, or over another area inside of it.
@@ -251,6 +249,11 @@ impl<S: AsRef<InputStore>> ReadState<S> for AreaState {
             dragged: state.is_dragged(area),
         }
     }
+}
+
+/// Used by areas with contents that do not depend on any state.
+impl<S> ReadState<S> for () {
+    fn read(_store: &S, _area: StableId) -> Self {}
 }
 
 /// Implement [`ReadState`] for a tuple of states.

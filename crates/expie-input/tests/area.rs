@@ -34,7 +34,7 @@ fn named<'id, C: Term<'id, TestHost, !, !>>(
     [width, height]: [i32; 2],
     contents: C,
 ) -> impl Term<'id, TestHost, !, !> {
-    frame(width, height).child(area(move |state| {
+    frame(width, height).child(area_with(move |state: AreaState| {
         if state.hovered {
             hovered.borrow_mut().push(name);
         }
@@ -85,7 +85,7 @@ fn areas_respond_only_where_they_are_visible() {
         ($x:expr, $y:expr) => {
             hovered_at!(($x, $y), |names| frame(100, 100).child((
                 named(names, "below", [100, 100], ()),
-                area(|state: AreaState| {
+                area_with(|state: AreaState| {
                     if state.hovered {
                         names.borrow_mut().push("round");
                     }
@@ -182,7 +182,7 @@ fn attaches_parts_to_areas() {
     let areas = build!(
         TestHost::default(),
         frame(10, 10).child(
-            area(|_| area(|_| ()).with(Record("inner", &records)))
+            area(area(()).with(Record("inner", &records)))
                 .with(Record("first", &records))
                 .shape(rounded(2))
                 .with(Record("second", &records))

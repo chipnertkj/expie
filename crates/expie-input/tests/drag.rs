@@ -31,13 +31,12 @@ enum Msg {
 /// The handle inside of the fader is a separate area that can be left out.
 fn build(host: &TestHost, handle: bool) -> (Areas, Vec<InputBinding<Msg>>) {
     host.scope(|mut pass, mut effects: Effects<InputDialect, Msg>| {
-        let handle = handle.then(|| area(|_| ()));
-        let fader =
-            area(|_| Array::horizontal().child(handle.map(|area| frame(50, 50).child(area))));
+        let handle = handle.then(|| area(()));
+        let fader = area(Array::horizontal().child(handle.map(|area| frame(50, 50).child(area))));
         let fader = fader.on_drag(|drag| Msg::Fader(drag.delta.x));
         let fader = frame(50, 50).child(fader.on_click(Msg::Reset));
-        let button = frame(50, 50).child(area(|_| ()).on_click(Msg::Button));
-        let knob = area(|_| ()).with(DragThreshold(0.));
+        let button = frame(50, 50).child(area(()).on_click(Msg::Button));
+        let knob = area(()).with(DragThreshold(0.));
         let knob = knob.on_drag(|drag| Msg::Knob(drag.delta.x, drag.first, drag.last));
         let knob = frame(50, 50).child(knob.on_click(Msg::KnobReset));
         pass.cx(&mut effects, |mut cx| {
@@ -154,7 +153,7 @@ fn drags_end_outside_of_the_window() {
 fn events_include_modifier_keys() {
     let mut host = TestHost::default();
     let (areas, bindings) = host.scope(|mut pass, mut effects: Effects<InputDialect, _>| {
-        let area = area(|_| ()).on_drag(|drag| drag.modifiers);
+        let area = area(()).on_drag(|drag| drag.modifiers);
         let area = area.on(|click: &Click| click.modifiers);
         pass.cx(&mut effects, |mut cx| {
             frame(50, 50).child(area).lower(&mut cx);

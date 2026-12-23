@@ -84,9 +84,9 @@ enum Msg {
 
 /// Area with messages of its own.
 fn knob<'id>() -> impl Term<'id, TestHost, TestDialect, KnobMsg> {
-    let contents = area(|_| ()).on(|_: &Turn| KnobMsg::Change(0));
+    let contents = area(()).on(|_: &Turn| KnobMsg::Change(0));
     frame(50, 50).child(
-        area(|_| contents)
+        area(contents)
             .on(|_: &Turn| KnobMsg::Change(-1))
             .on(|Turn(value): &Turn| KnobMsg::Change(*value)),
     )
@@ -97,7 +97,7 @@ fn events_reach_the_closest_area_that_handles_them() {
     let host = TestHost::default();
     let (areas, bindings) = host.scope(|mut pass, mut effects: Effects<TestDialect, Msg>| {
         let knobs = [0, 1].map(|index| knob().map_effect(move |msg| Msg::Knob(index, msg)));
-        let panel = area(|_| Array::horizontal().child(knobs)).on(|_: &Tap| Msg::Panel);
+        let panel = area(Array::horizontal().child(knobs)).on(|_: &Tap| Msg::Panel);
         pass.cx(&mut effects, |mut cx| {
             frame(200, 50).child(panel).lower(&mut cx);
         });

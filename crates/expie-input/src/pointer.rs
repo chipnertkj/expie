@@ -73,7 +73,7 @@ pub struct Drag {
 /// ```
 /// use expie_input::{Drag, DragThreshold, term_prelude::*};
 ///
-/// let fader = area(|_| ())
+/// let fader = area(())
 ///     .with(DragThreshold(0.))
 ///     .on_drag(|drag: &Drag| drag.delta.y);
 /// ```
