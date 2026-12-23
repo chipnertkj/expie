@@ -14,7 +14,7 @@ use crate::{
     kurbo::{self, Affine, Rect},
     peniko::{BlendMode, Brush, Fill},
     store::PaintOp,
-    term::{Clip, Paint, Stroke, StrokeStyle},
+    term::{Clip, Dash, Paint, Stroke, StrokeStyle},
 };
 
 /// Clip for layers that should show all of their contents, since vello requires
@@ -22,6 +22,16 @@ use crate::{
 ///
 /// The bounds are far outside of any screen, and exact as [`Float`]s.
 const UNCLIPPED: Rect = Rect::new(-1e6, -1e6, 1e6, 1e6);
+
+/// Shortest dash pattern to draw, in pixels.
+// PERF: Every dash becomes a separate path, so very short patterns could take
+// up all memory without being visible.
+const MIN_DASH_PERIOD: f64 = 0.1;
+
+/// Shortest dash to draw, in pixels.
+///
+/// Vello leaves out lines without any length, along with their caps.
+const MIN_DASH: f64 = 0.01;
 
 /// Dyn-compatible drawing of a [`Paint`] or [`Clip`] with any [`Shape`].
 pub(crate) trait Draw<'id>: Debug {
@@ -45,8 +55,14 @@ impl<'id, S: Shape<'id>> Draw<'id> for Paint<'id, S> {
             let (path, width) = self.shape.resolve_stroke(cx, width)?;
             if width > 0. {
                 let brush_transform = brush_transform(brush, cx);
-                let StrokeStyle { cap, join } = self.stroke_style;
-                let style = kurbo::Stroke::new(width).with_join(join).with_caps(cap);
+                let StrokeStyle { cap, join, dash } = self.stroke_style;
+                let mut style = kurbo::Stroke::new(width).with_join(join).with_caps(cap);
+                if let Some(Dash { on, off }) = dash {
+                    let [on, off] = [cx.length(on)?.max(MIN_DASH), cx.length(off)?.max(0.)];
+                    if on + off >= MIN_DASH_PERIOD {
+                        style = style.with_dashes(0., [on, off]);
+                    }
+                }
                 scene.stroke(&style, Affine::IDENTITY, brush, brush_transform, &path);
             }
         }

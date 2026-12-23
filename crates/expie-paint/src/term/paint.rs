@@ -28,7 +28,7 @@ pub struct Paint<'id, S> {
     /// Stroke along the outline of the shape.
     pub stroke: Option<Stroke<'id>>,
     /// Style of [`Self::stroke`].
-    pub stroke_style: StrokeStyle,
+    pub stroke_style: StrokeStyle<'id>,
     /// Source location of this occurrence.
     pub location: &'static Location<'static>,
 }
@@ -43,26 +43,38 @@ pub struct Stroke<'id> {
 }
 
 /// Style of a [`Stroke`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct StrokeStyle {
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct StrokeStyle<'id> {
     /// Shape of line ends.
     pub cap: Cap,
     /// Shape of corners.
     pub join: Join,
+    /// Pattern to split the stroke into, or [`None`] if it is solid.
+    pub dash: Option<Dash<'id>>,
 }
 
-impl StrokeStyle {
+/// Repeating pattern of a dashed [`Stroke`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Dash<'id> {
+    /// Length of each dash, excluding its caps.
+    pub on: Length<'id>,
+    /// Length of the gap between neighboring dashes.
+    pub off: Length<'id>,
+}
+
+impl StrokeStyle<'_> {
     /// Solid stroke with sharp corners and line ends.
     #[must_use = "constructor"]
     pub const fn new() -> Self {
         Self {
             cap: Cap::Butt,
             join: Join::Miter,
+            dash: None,
         }
     }
 }
 
-impl Default for StrokeStyle {
+impl Default for StrokeStyle<'_> {
     fn default() -> Self {
         Self::new()
     }
@@ -117,6 +129,22 @@ impl<'id, S> Paint<'id, S> {
     #[must_use = "builder"]
     pub const fn join(mut self, join: Join) -> Self {
         self.stroke_style.join = join;
+        self
+    }
+
+    /// Split the stroke into dashes of length `on`, separated by gaps of length
+    /// `off`.
+    ///
+    /// Caps are added to both ends of every dash, taking up space in the gaps.
+    /// For round dots, set `on` to zero and use [`Cap::Round`].
+    ///
+    /// Patterns that are too short to be visible are drawn as a solid stroke.
+    #[must_use = "builder"]
+    pub fn dash(mut self, on: impl Into<Length<'id>>, off: impl Into<Length<'id>>) -> Self {
+        self.stroke_style.dash = Some(Dash {
+            on: on.into(),
+            off: off.into(),
+        });
         self
     }
 }

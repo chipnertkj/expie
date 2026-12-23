@@ -166,3 +166,38 @@ fn stroke_uses_cap_and_join() {
         }
     });
 }
+
+/// Dashes are layout lengths, and patterns without any length are solid.
+#[test]
+fn stroke_is_split_into_dashes() {
+    let scene = render!(TestHost::default(), |pass| {
+        markers!(pass; root => root_ref);
+        frame(240, 120).mark(root).child((
+            full().stroke(css::BLUE, 4).dash(0.05.tw(root_ref), 6),
+            full().stroke(css::BLUE, 4).dash(0, 0),
+            full().stroke(css::BLUE, 4).dash(-8, 0.001),
+        ))
+    })
+    .expect("scene");
+    assert_scene_eq(&scene, |scene| {
+        let rect = Rect::new(2., 2., 238., 118.);
+        let style = Stroke::new(4.)
+            .with_join(Join::Miter)
+            .with_caps(Cap::Butt)
+            .with_dashes(0., [f64::from(0.05_f32 * 240.), 6.]);
+        scene.stroke(&style, Affine::IDENTITY, css::BLUE, None, &rect);
+        draw_stroke(scene, 4., &rect);
+        draw_stroke(scene, 4., &rect);
+    });
+}
+
+/// Dashes without any length still have caps, which make them into dots.
+#[test]
+fn empty_dashes_are_visible() {
+    let scene =
+        render!(frame(240, 120).child(full().stroke(css::BLUE, 4).cap(Cap::Round).dash(0, 8)))
+            .expect("scene");
+    // Paths of the box are 236 and 116 long.
+    let dots = (236. + 116.) * 2. / 8.;
+    assert!(f64::from(scene.encoding().n_path_segments) >= dots - 1.);
+}

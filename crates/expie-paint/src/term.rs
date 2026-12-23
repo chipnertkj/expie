@@ -20,6 +20,6 @@ pub(crate) mod prelude {
 }
 
 pub use self::{
-    paint::{Stroke, StrokeStyle},
+    paint::{Dash, Stroke, StrokeStyle},
     prelude::*,
 };
