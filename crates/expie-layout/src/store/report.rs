@@ -14,7 +14,7 @@ use expie_solver::{
 };
 
 use crate::{
-    LayoutStore, LayoutVar, Sizing,
+    LayoutSlot, LayoutStore, LayoutVar, Sizing,
     error::{
         ConflictError, ConflictInput, CycleError, JobError, JobFailure, LayoutError, LengthError,
         LengthErrorKind, RuleTrace, TermTrace, UnresolvedError, UnresolvedVar, VarTrace,
@@ -37,6 +37,10 @@ impl<'id> LayoutStore<'id> {
         VarTrace {
             term: self.trace_term(var.node),
             slot: var.slot,
+            hint: match var.slot {
+                LayoutSlot::Local(slot) => self.locals.get(slot.identity()).copied(),
+                LayoutSlot::Protocol(_) => None,
+            },
         }
     }
 

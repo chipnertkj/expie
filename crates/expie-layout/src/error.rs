@@ -68,25 +68,26 @@ pub struct VarTrace {
     pub term: TermTrace,
     /// The slot that the variable refers to.
     pub slot: LayoutSlot,
+    /// Name of the variable, if it is local to a rule.
+    pub hint: Option<&'static str>,
 }
 
 impl Display for VarTrace {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        let Self { term, slot } = self;
-        write!(f, "{} of {term}", SlotName(*slot))
+        write!(f, "{} of {}", SlotName(self), self.term)
     }
 }
 
-/// Displays the name of a layout variable slot as seen by the user.
-struct SlotName(/** Slot to name. */ LayoutSlot);
+/// Displays the name of a layout variable as seen by the user.
+struct SlotName<'a>(/** Variable to name. */ &'a VarTrace);
 
-impl Display for SlotName {
+impl Display for SlotName<'_> {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        let Self(slot) = self;
+        let Self(VarTrace { slot, hint, .. }) = self;
         match slot {
             LayoutSlot::Protocol(ProtocolSlot::Take(slot)) => write!(f, "{slot}"),
             LayoutSlot::Protocol(ProtocolSlot::Give(slot)) => write!(f, "inner {slot}"),
-            LayoutSlot::Local(slot) => write!(f, "{}", slot.hint()),
+            LayoutSlot::Local(_) => write!(f, "{}", hint.unwrap_or("local variable")),
         }
     }
 }
@@ -172,7 +173,7 @@ impl Display for UnresolvedError {
                     0 => write!(f, "\n  {:#}: ", var.term)?,
                     _ => write!(f, ", ")?,
                 }
-                write!(f, "{}", SlotName(var.slot))?;
+                write!(f, "{}", SlotName(var))?;
             }
         }
         if let hidden @ 1.. = terms.count() {

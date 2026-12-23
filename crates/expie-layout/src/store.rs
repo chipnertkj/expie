@@ -57,10 +57,10 @@ pub struct LayoutStore<'id> {
     length_binds: Vec<QueuedLengthBind<'id>>,
     /// Rules that the constraints in [`Self::system`] originate from.
     rules: RuleSpans<'id>,
-    /// Next identity for [`LocalSlot`] allocations during lowering.
+    /// Name of each allocated [`LocalSlot`], by identity.
     ///
     /// [`LocalSlot`]: crate::LocalSlot
-    next_local: usize,
+    locals: Vec<&'static str>,
     /// Descriptions of nodes that declared layout participation.
     terms: TermTable<'id>,
 }
@@ -459,9 +459,9 @@ impl<'id> LayoutPass<'id> for LayoutStore<'id> {
     }
 
     fn alloc_local(&mut self, node: NodeId<'id>, hint: &'static str) -> LayoutVar<'id> {
-        let identity = self.next_local;
-        self.next_local += 1;
-        LayoutVar::new(node, LocalSlot::new(identity, hint))
+        let slot = LocalSlot::new(self.locals.len());
+        self.locals.push(hint);
+        LayoutVar::new(node, slot)
     }
 
     fn set_source(&mut self, source: Option<RuleSource<'id>>) -> Option<RuleSource<'id>> {
