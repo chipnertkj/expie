@@ -3,7 +3,7 @@
 //!
 //! [`Layout`]: crate::primitive::Layout
 
-use crate::primitive::{Float, Int, Value};
+use crate::primitive::Value;
 
 /// A length in units of [`Layout`] coordinate space.
 /// Relative to `Layout`, it is the absolute coordinate unit for this crate.
@@ -17,12 +17,12 @@ use crate::primitive::{Float, Int, Value};
 /// Values of this type can only be constructed through conversion from other
 /// unit primitives.
 #[derive(derive_more::Display, Clone, Copy, Debug, PartialEq, PartialOrd)]
-pub struct LayoutLength(/** Actual value. */ Float);
+pub struct LayoutLength(/** Actual value. */ f32);
 
 impl LayoutLength {
-    /// Convert self to a [`Float`].
+    /// Convert self to an [`f32`].
     #[must_use = "result of a conversion"]
-    pub const fn raw(self) -> Float {
+    pub const fn raw(self) -> f32 {
         let Self(v) = self;
         v
     }
@@ -45,12 +45,12 @@ impl LayoutLength {
 /// spaces.
 #[derive(derive_more::Display, Clone, Copy, Debug, PartialEq, PartialOrd)]
 #[display("{_0} ppi")]
-pub struct Ppi(/** Actual value. */ pub Float);
+pub struct Ppi(/** Actual value. */ pub f32);
 
 /// Scale factor applied when converting [`SceneUnit`] into [`LayoutLength`].
 #[derive(derive_more::Display, Clone, Copy, Debug, PartialEq, PartialOrd)]
 #[display("x{_0}")]
-pub struct SceneScale(/** Actual value. */ pub Float);
+pub struct SceneScale(/** Actual value. */ pub f32);
 
 /// Factors used to convert scene and physical coordinate space lengths into
 /// [`LayoutLength`].
@@ -72,16 +72,16 @@ impl Default for SceneMetrics {
 }
 
 /// <https://en.wikipedia.org/wiki/Point_(typography)>
-const PT_PER_IN: Float = 72.;
+const PT_PER_IN: f32 = 72.;
 /// <https://en.wikipedia.org/wiki/Inch>
-const MM_PER_IN: Float = 25.4;
+const MM_PER_IN: f32 = 25.4;
 /// <https://en.wikipedia.org/wiki/Centimeter>
-const MM_PER_CM: Float = 10.;
+const MM_PER_CM: f32 = 10.;
 
 /// Discrete version of [`LayoutLength`]: <https://en.wikipedia.org/wiki/Pixel>
 #[derive(derive_more::Display, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 #[display("{_0} px")]
-pub struct Pixel(/** Actual value. */ pub Int);
+pub struct Pixel(/** Actual value. */ pub i32);
 
 impl Pixel {
     /// Convert a physical pixel length to [`LayoutLength`].
@@ -110,7 +110,7 @@ impl Pixel {
 /// [`SceneScale`].
 #[derive(derive_more::Display, Clone, Copy, Debug, PartialEq, PartialOrd)]
 #[display("{_0} su")]
-pub struct SceneUnit(/** Actual value. */ pub Float);
+pub struct SceneUnit(/** Actual value. */ pub f32);
 
 impl SceneUnit {
     /// Convert a scene length to [`LayoutLength`].
@@ -128,7 +128,7 @@ impl SceneUnit {
 /// Physical unit: <https://en.wikipedia.org/wiki/Inch>
 #[derive(derive_more::Display, Clone, Copy, Debug, PartialEq, PartialOrd)]
 #[display("{_0} in")]
-pub struct Inch(/** Actual value. */ pub Float);
+pub struct Inch(/** Actual value. */ pub f32);
 
 impl Inch {
     /// Convert a physical inch length to [`LayoutLength`].
@@ -143,7 +143,7 @@ impl Inch {
 /// Physical unit: <https://en.wikipedia.org/wiki/Millimeter>
 #[derive(derive_more::Display, Clone, Copy, Debug, PartialEq, PartialOrd)]
 #[display("{_0} mm")]
-pub struct Millimeter(/** Actual value. */ pub Float);
+pub struct Millimeter(/** Actual value. */ pub f32);
 
 impl Millimeter {
     /// Convert a physical millimeter length to [`LayoutLength`].
@@ -158,7 +158,7 @@ impl Millimeter {
 /// Physical unit: <https://en.wikipedia.org/wiki/Centimeter>
 #[derive(derive_more::Display, Clone, Copy, Debug, PartialEq, PartialOrd)]
 #[display("{_0} cm")]
-pub struct Centimeter(/** Actual value. */ pub Float);
+pub struct Centimeter(/** Actual value. */ pub f32);
 
 impl Centimeter {
     /// Convert a physical centimeter length to [`LayoutLength`].
@@ -173,7 +173,7 @@ impl Centimeter {
 /// Physical unit: <https://en.wikipedia.org/wiki/Point_(typography)>
 #[derive(derive_more::Display, Clone, Copy, Debug, PartialEq, PartialOrd)]
 #[display("{_0} pt")]
-pub struct Point(/** Actual value. */ pub Float);
+pub struct Point(/** Actual value. */ pub f32);
 
 impl Point {
     /// Convert a physical point length to [`LayoutLength`].
@@ -192,20 +192,20 @@ mod tests {
     use super::*;
     use crate::primitive::IntoLength;
 
-    const SCALE: Float = 2.;
-    const PPI: Float = 96.;
+    const SCALE: f32 = 2.;
+    const PPI: f32 = 96.;
     const METRICS: SceneMetrics = {
         let scene_scale = SceneScale(SCALE);
         let ppi = Ppi(PPI);
         SceneMetrics { scene_scale, ppi }
     };
-    const TOLERANCE: Tolerance<Float> = Tolerance::<Float>::recommended();
+    const TOLERANCE: Tolerance<f32> = Tolerance::<f32>::recommended();
 
     fn assert_layout(
-        input: Float,
-        expected: Float,
+        input: f32,
+        expected: f32,
         metrics: SceneMetrics,
-        convert: impl FnOnce(Float, SceneMetrics) -> Float,
+        convert: impl FnOnce(f32, SceneMetrics) -> f32,
     ) {
         let result = convert(input, metrics);
         assert!(

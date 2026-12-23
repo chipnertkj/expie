@@ -6,7 +6,7 @@ use expie_solver::{LinearEq, LinearEqTerm, Max, Seed, SeedProvenance};
 use crate::{
     LayoutPass, LayoutVar, LengthBind, Rule, map_axes,
     primitive::{
-        AAlign, AaEdges, AaOffset, AaSize, Aabb, Axis, Extent, Float, Length, LengthConvertError,
+        AAlign, AaEdges, AaOffset, AaSize, Aabb, Axis, Extent, Length, LengthConvertError,
         aa_offset,
     },
 };
@@ -232,7 +232,7 @@ pub fn child_align<'id>(
     origin: AAlign,
     target: AAlign,
     offset: AaOffset<LayoutVar<'id>>,
-) -> impl IntoIterator<Item = LinearEq<LayoutVar<'id>, Float>> {
+) -> impl IntoIterator<Item = LinearEq<LayoutVar<'id>, f32>> {
     map_axes!({
         parent = LayoutVar::aabb_give(node_id).extents(),
         child = LayoutVar::aabb_take(child_id).extents(),

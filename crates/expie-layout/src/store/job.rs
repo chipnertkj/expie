@@ -8,7 +8,7 @@ use expie_solver::{Seed, SeedProvenance, Tolerance};
 use crate::{
     LayoutStore, LayoutVar,
     error::{ConflictError, CycleError, LayoutError},
-    primitive::{Aabb, Float},
+    primitive::Aabb,
     store::{LayoutSession, RuleSource},
 };
 
@@ -149,7 +149,7 @@ pub struct JobCx<'id, 'pass> {
     /// Hierarchy for child discovery.
     hierarchy: &'pass Hierarchy<'id>,
     /// Floating-point tolerance for job computations.
-    tolerance: Tolerance<Float>,
+    tolerance: Tolerance<f32>,
 }
 
 impl<'id> JobCx<'id, '_> {
@@ -178,13 +178,13 @@ impl<'id> JobCx<'id, '_> {
 
     /// Value of `var` in the session, if known.
     #[must_use = "getter"]
-    pub fn get(&self, var: LayoutVar<'id>) -> Option<Float> {
+    pub fn get(&self, var: LayoutVar<'id>) -> Option<f32> {
         self.session.get(&var).copied()
     }
 
     /// AABB value when all four coordinates of `aabb` are known.
     #[must_use = "getter"]
-    pub fn get_aabb(&self, aabb: Aabb<LayoutVar<'id>>) -> Option<Aabb<Float>> {
+    pub fn get_aabb(&self, aabb: Aabb<LayoutVar<'id>>) -> Option<Aabb<f32>> {
         Some(crate::primitive::aabb(
             self.get(aabb.origin.x)?,
             self.get(aabb.origin.y)?,
@@ -198,7 +198,7 @@ impl<'id> JobCx<'id, '_> {
     /// # Errors
     /// - [`JobError::Conflict`] or [`JobError::Cycle`] when the seed conflicts
     ///   with an existing bind.
-    pub fn push_seed(&mut self, seed: Seed<LayoutVar<'id>, Float>) -> Result<(), JobError> {
+    pub fn push_seed(&mut self, seed: Seed<LayoutVar<'id>, f32>) -> Result<(), JobError> {
         self.session
             .push_seed(seed, self.tolerance)
             .map_err(|error| {
@@ -215,7 +215,7 @@ impl<'id> JobCx<'id, '_> {
     pub fn seed_aabb(
         &mut self,
         target: Aabb<LayoutVar<'id>>,
-        values: Aabb<Float>,
+        values: Aabb<f32>,
         provenance: SeedProvenance,
     ) -> Result<(), JobError> {
         target
@@ -230,7 +230,7 @@ impl<'id> LayoutStore<'id> {
     #[must_use = "constructor"]
     pub(in crate::store) const fn job_cx<'pass>(
         &'pass mut self,
-        tolerance: Tolerance<Float>,
+        tolerance: Tolerance<f32>,
         hierarchy: &'pass Hierarchy<'id>,
         session: &'pass mut LayoutSession<'id>,
     ) -> JobCx<'id, 'pass> {

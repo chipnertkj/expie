@@ -19,7 +19,7 @@ use crate::{
         ConflictError, ConflictInput, CycleError, JobError, JobFailure, LayoutError, LengthError,
         LengthErrorKind, RuleTrace, TermTrace, UnresolvedError, UnresolvedVar, VarTrace,
     },
-    primitive::{Axes, Float},
+    primitive::Axes,
     store::RuleSource,
 };
 
@@ -61,7 +61,7 @@ impl<'id> LayoutStore<'id> {
     /// Describe the value of a layout variable, if known.
     fn trace_input(
         &self,
-        session: &SolveSession<LayoutVar<'id>, Float>,
+        session: &SolveSession<LayoutVar<'id>, f32>,
         var: LayoutVar<'id>,
     ) -> Option<ConflictInput> {
         Some(ConflictInput {
@@ -74,7 +74,7 @@ impl<'id> LayoutStore<'id> {
     /// Explain a seed that disagrees with the current value of its variable.
     pub(in crate::store) fn explain_seed(
         &self,
-        error: SeedError<LayoutVar<'id>, Float>,
+        error: SeedError<LayoutVar<'id>, f32>,
     ) -> ConflictError {
         let SeedError::AlreadyBound {
             source:
@@ -101,8 +101,8 @@ impl<'id> LayoutStore<'id> {
     pub(in crate::store) fn explain_solve(
         &self,
         hierarchy: &Hierarchy<'id>,
-        session: &SolveSession<LayoutVar<'id>, Float>,
-        error: &SolveError<LayoutVar<'id>, Float>,
+        session: &SolveSession<LayoutVar<'id>, f32>,
+        error: &SolveError<LayoutVar<'id>, f32>,
     ) -> LayoutError {
         match error {
             SolveError::Seed(error) => self.explain_seed(*error).into(),
@@ -115,8 +115,8 @@ impl<'id> LayoutStore<'id> {
     pub(in crate::store) fn explain_propagate(
         &self,
         hierarchy: &Hierarchy<'id>,
-        session: &SolveSession<LayoutVar<'id>, Float>,
-        error: PropagateError<LayoutVar<'id>, Float>,
+        session: &SolveSession<LayoutVar<'id>, f32>,
+        error: PropagateError<LayoutVar<'id>, f32>,
     ) -> LayoutError {
         let (eq_index, difference) = match error {
             PropagateError::Linear(LinearPropagateError::Unsatisfied { eq_index, residual }) => {
@@ -175,7 +175,7 @@ impl<'id> LayoutStore<'id> {
     pub(in crate::store) fn explain_unresolved(
         &self,
         hierarchy: &Hierarchy<'id>,
-        session: &SolveSession<LayoutVar<'id>, Float>,
+        session: &SolveSession<LayoutVar<'id>, f32>,
     ) -> LayoutError {
         let referenced = match session.classify() {
             Ok(()) => vec![],
@@ -282,7 +282,7 @@ impl<'id> LayoutStore<'id> {
 /// constraints with one other variable, which would hide the term that chose
 /// the value.
 fn copied_from<'id>(
-    session: &SolveSession<LayoutVar<'id>, Float>,
+    session: &SolveSession<LayoutVar<'id>, f32>,
     var: LayoutVar<'id>,
 ) -> impl Iterator<Item = LayoutVar<'id>> {
     std::iter::successors(Some(var), |&var| {

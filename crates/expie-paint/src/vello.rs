@@ -6,7 +6,7 @@ use std::{fmt::Debug, panic::Location};
 
 use ::vello::{FontEmbolden, Scene};
 use expie_elab::Hierarchy;
-use expie_layout::primitive::{Float, Layout, unit::SceneMetrics};
+use expie_layout::primitive::{Layout, unit::SceneMetrics};
 
 use crate::{
     PaintStore, Shape, ShapeCx,
@@ -24,7 +24,7 @@ use crate::{
 /// Clip for layers that should show all of their contents, since vello requires
 /// one.
 ///
-/// The bounds are far outside of any screen, and exact as [`Float`]s.
+/// The bounds are far outside of any screen, and exact as [`f32`]s.
 const UNCLIPPED: Rect = Rect::new(-1e6, -1e6, 1e6, 1e6);
 
 /// Shortest dash pattern to draw, in pixels.
@@ -252,7 +252,7 @@ impl<'id> PaintStore<'id> {
     pub fn render(
         &self,
         hierarchy: &Hierarchy<'id>,
-        layout: &Layout<'id, Float>,
+        layout: &Layout<'id, f32>,
         scene_metrics: SceneMetrics,
     ) -> Result<Scene, PaintError> {
         let mut scene = Scene::new();

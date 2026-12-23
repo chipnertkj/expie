@@ -7,10 +7,7 @@ use std::fmt::{self, Display, Formatter};
 
 use expie_elab::ErasedNodeId;
 
-use crate::{
-    LayoutSlot, ProtocolSlot, Rule, TermInfo,
-    primitive::{Axes, Float},
-};
+use crate::{LayoutSlot, ProtocolSlot, Rule, TermInfo, primitive::Axes};
 pub use crate::{host::LayoutError, store::JobError};
 
 /// A term that an error refers to.
@@ -98,7 +95,7 @@ pub struct ConflictInput {
     /// The variable holding the value.
     pub var: VarTrace,
     /// The value of the variable.
-    pub value: Float,
+    pub value: f32,
     /// The rule that determined the value, if known.
     pub rule: Option<RuleTrace>,
 }
@@ -109,7 +106,7 @@ pub struct ConflictError {
     /// The rule that can't be satisfied, if known.
     pub rule: Option<RuleTrace>,
     /// How far the rule is from being satisfied.
-    pub difference: Float,
+    pub difference: f32,
     /// Values that the rule has to agree with. If a value was copied from
     /// another variable, then that variable directly follows.
     pub inputs: Vec<ConflictInput>,

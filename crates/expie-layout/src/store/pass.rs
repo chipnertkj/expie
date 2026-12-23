@@ -5,7 +5,7 @@ use expie_solver::Constraint;
 
 use crate::{
     LayoutStore, LayoutVar, LocalSlot,
-    primitive::{Float, unit::SceneMetrics},
+    primitive::unit::SceneMetrics,
     store::{LayoutJob, LengthBind, QueuedLengthBind, Rule, RuleSource, TermInfo},
 };
 
@@ -24,13 +24,13 @@ pub trait LayoutPass<'id> {
     /// Push a constraint onto the contained [`System`].
     ///
     /// [`System`]: expie_solver::System
-    fn push_constraint(&mut self, constraint: impl Into<Constraint<LayoutVar<'id>, Float>>);
+    fn push_constraint(&mut self, constraint: impl Into<Constraint<LayoutVar<'id>, f32>>);
     /// Extend the contained [`System`] with a collection of constraints.
     ///
     /// [`System`]: expie_solver::System
     fn extend_constraints(
         &mut self,
-        constraints: impl IntoIterator<Item = impl Into<Constraint<LayoutVar<'id>, Float>>>,
+        constraints: impl IntoIterator<Item = impl Into<Constraint<LayoutVar<'id>, f32>>>,
     );
     /// Push a deferred layout job onto the queue.
     fn push_job<J: LayoutJob<'id>>(&mut self, job: J);
@@ -72,13 +72,13 @@ impl<'id> LayoutPass<'id> for LayoutStore<'id> {
         Self::is_layout(self, node)
     }
 
-    fn push_constraint(&mut self, constraint: impl Into<Constraint<LayoutVar<'id>, Float>>) {
+    fn push_constraint(&mut self, constraint: impl Into<Constraint<LayoutVar<'id>, f32>>) {
         self.system.push(constraint.into());
     }
 
     fn extend_constraints(
         &mut self,
-        constraints: impl IntoIterator<Item = impl Into<Constraint<LayoutVar<'id>, Float>>>,
+        constraints: impl IntoIterator<Item = impl Into<Constraint<LayoutVar<'id>, f32>>>,
     ) {
         self.system.extend(constraints.into_iter().map(Into::into));
     }
@@ -130,13 +130,13 @@ where
         self.store().as_ref().is_layout(node)
     }
 
-    fn push_constraint(&mut self, constraint: impl Into<Constraint<LayoutVar<'id>, Float>>) {
+    fn push_constraint(&mut self, constraint: impl Into<Constraint<LayoutVar<'id>, f32>>) {
         self.store_mut().as_mut().push_constraint(constraint);
     }
 
     fn extend_constraints(
         &mut self,
-        constraints: impl IntoIterator<Item = impl Into<Constraint<LayoutVar<'id>, Float>>>,
+        constraints: impl IntoIterator<Item = impl Into<Constraint<LayoutVar<'id>, f32>>>,
     ) {
         self.store_mut().as_mut().extend_constraints(constraints);
     }

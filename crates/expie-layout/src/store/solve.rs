@@ -8,7 +8,7 @@ use expie_solver::{Seed, Tolerance};
 use crate::{
     LayoutPass, LayoutStore, LayoutVar,
     error::{LayoutError, LengthErrorKind},
-    primitive::{Aabb, Float, Layout, LayoutNode, LengthPending},
+    primitive::{Aabb, Layout, LayoutNode, LengthPending},
     store::{LengthBind, QueuedLengthBind, Rule, session::LayoutSession},
 };
 
@@ -29,8 +29,8 @@ impl<'id> LayoutStore<'id> {
     pub fn solve(
         mut self,
         hierarchy: &Hierarchy<'id>,
-        tolerance: Tolerance<Float>,
-    ) -> Result<Layout<'id, Float>, LayoutError> {
+        tolerance: Tolerance<f32>,
+    ) -> Result<Layout<'id, f32>, LayoutError> {
         for root in hierarchy.roots() {
             if self.is_layout(root) {
                 self.seed_take_origins_zero([root]);
@@ -59,7 +59,7 @@ impl<'id> LayoutStore<'id> {
     fn propagate(
         &self,
         hierarchy: &Hierarchy<'id>,
-        tolerance: Tolerance<Float>,
+        tolerance: Tolerance<f32>,
         session: &mut LayoutSession<'id>,
     ) -> Result<(), LayoutError> {
         session
@@ -86,7 +86,7 @@ impl<'id> LayoutStore<'id> {
     fn propagate_known(
         &mut self,
         hierarchy: &Hierarchy<'id>,
-        tolerance: Tolerance<Float>,
+        tolerance: Tolerance<f32>,
         session: &mut LayoutSession<'id>,
     ) -> Result<bool, LayoutError> {
         let mut progressed = false;
@@ -121,7 +121,7 @@ impl<'id> LayoutStore<'id> {
     fn run_deferred(
         &mut self,
         hierarchy: &Hierarchy<'id>,
-        tolerance: Tolerance<Float>,
+        tolerance: Tolerance<f32>,
     ) -> Result<LayoutSession<'id>, LayoutError> {
         let mut session = LayoutSession::new(std::mem::take(&mut self.system), tolerance)
             .map_err(|error| self.explain_seed(error))?;
@@ -164,7 +164,7 @@ impl<'id> LayoutStore<'id> {
     /// Read the solved geometry of every layout node.
     ///
     /// Returns [`None`] if any variable was left undetermined.
-    fn decode(&self, session: &LayoutSession<'id>) -> Option<Layout<'id, Float>> {
+    fn decode(&self, session: &LayoutSession<'id>) -> Option<Layout<'id, f32>> {
         session.classify().ok()?;
         let solved = |aabb: Aabb<_>| aabb.map(|var| session.get(&var).copied()).transpose();
         self.terms
@@ -181,7 +181,7 @@ impl<'id> LayoutStore<'id> {
     fn unresolved(
         &self,
         hierarchy: &Hierarchy<'id>,
-        tolerance: Tolerance<Float>,
+        tolerance: Tolerance<f32>,
         session: &mut LayoutSession<'id>,
     ) -> LayoutError {
         match session.unmerge(tolerance) {
@@ -211,7 +211,7 @@ impl<'id> LayoutStore<'id> {
     fn resolve_length_binds(
         &mut self,
         hierarchy: &Hierarchy<'id>,
-        tolerance: Tolerance<Float>,
+        tolerance: Tolerance<f32>,
         session: &mut LayoutSession<'id>,
     ) -> Result<bool, LayoutError> {
         let mut progress = false;

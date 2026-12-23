@@ -6,7 +6,7 @@ use expie_solver::Tolerance;
 use crate::{
     LayoutStore,
     error::{ConflictError, CycleError, JobFailure, LengthError, UnresolvedError},
-    primitive::{Float, Layout, unit::SceneMetrics},
+    primitive::{Layout, unit::SceneMetrics},
 };
 
 /// Error that may occur when solving a layout via [`LayoutStore::solve`].
@@ -44,14 +44,14 @@ pub struct LayoutHost {
     /// Floating-point tolerance for the solver used to compute the [`Layout`].
     ///
     /// [`Layout`]: crate::primitive::Layout
-    pub tolerance: Tolerance<Float>,
+    pub tolerance: Tolerance<f32>,
     /// Factors used to convert scene and physical lengths during lowering.
     pub scene_metrics: SceneMetrics,
 }
 
 impl Host for LayoutHost {
     type Store<'id> = LayoutStore<'id>;
-    type Output<'id, D: EffectDialect + 'id, E: 'id> = Result<Layout<'id, Float>, LayoutError>;
+    type Output<'id, D: EffectDialect + 'id, E: 'id> = Result<Layout<'id, f32>, LayoutError>;
 
     fn new_store<'id>(&self) -> Self::Store<'id> {
         LayoutStore::new(self.scene_metrics)

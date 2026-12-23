@@ -5,15 +5,14 @@ use expie_elab::MarkerRef;
 
 use crate::{
     AabbSlot, ProtocolSlot,
-    primitive::{
-        Float, Int,
-        unit::{Centimeter, Inch, LayoutLength, Millimeter, Pixel, Point, SceneMetrics, SceneUnit},
+    primitive::unit::{
+        Centimeter, Inch, LayoutLength, Millimeter, Pixel, Point, SceneMetrics, SceneUnit,
     },
 };
 
 /// A dynamically typed raw value for layout calculations.
 ///
-/// This type implements lossy conversions between [`Float`] and [`Int`].
+/// This type implements lossy conversions between [`f32`] and [`i32`].
 #[derive(
     derive_more::Display,
     derive_more::Unwrap,
@@ -28,53 +27,53 @@ use crate::{
 )]
 pub enum Value {
     /// A floating point value.
-    Float(Float),
+    Float(f32),
     /// An integer value.
-    Int(Int),
+    Int(i32),
 }
 
 impl Value {
-    /// Convert this [`Value`] to a [`Float`].
+    /// Convert this [`Value`] to an [`f32`].
     ///
     /// This is either a lossless type unwrap or a lossy conversion.
     #[must_use = "result of a conversion"]
-    pub const fn to_float(self) -> Float {
+    pub const fn to_float(self) -> f32 {
         match self {
             Self::Float(v) => v,
             Self::Int(v) => Self::int_to_float(v),
         }
     }
 
-    /// Convert this [`Value`] to an [`Int`].
+    /// Convert this [`Value`] to an [`i32`].
     ///
     /// This is either a lossless type unwrap or a lossy conversion.
     #[must_use = "result of a conversion"]
-    pub const fn to_int(self) -> Int {
+    pub const fn to_int(self) -> i32 {
         match self {
             Self::Float(v) => Self::float_to_int(v),
             Self::Int(v) => v,
         }
     }
 
-    /// Convert a [`Float`] to an [`Int`] by rounding via
-    /// [`Float::round_ties_even`] and casting.
+    /// Convert an [`f32`] to an [`i32`] by rounding via
+    /// [`f32::round_ties_even`] and casting.
     #[allow(
         clippy::cast_possible_truncation,
         reason = "this explicit lossy conversion rounds first"
     )]
     #[must_use = "result of a conversion"]
-    const fn float_to_int(v: Float) -> Int {
-        v.round_ties_even() as Int
+    const fn float_to_int(v: f32) -> i32 {
+        v.round_ties_even() as i32
     }
 
-    /// Convert an [`Int`] to a [`Float`] by casting.
+    /// Convert an [`i32`] to an [`f32`] by casting.
     #[allow(
         clippy::cast_precision_loss,
         reason = "explicitly permits conversion from the integer domain into floating point coordinates"
     )]
     #[must_use = "result of a conversion"]
-    const fn int_to_float(v: Int) -> Float {
-        v as Float
+    const fn int_to_float(v: i32) -> f32 {
+        v as f32
     }
 }
 
@@ -87,7 +86,7 @@ pub struct ProtocolLength<'id> {
     /// The protocol slot to reference.
     pub slot: ProtocolSlot,
     /// The coefficient of the length taken from the node.
-    pub coeff: Float,
+    pub coeff: f32,
 }
 
 impl<'id> ProtocolLength<'id> {

@@ -31,7 +31,7 @@ impl<'id> AsMut<LayoutStore<'id>> for EmbeddingStore<'id> {
 impl Host for EmbeddingHost {
     type Store<'id> = EmbeddingStore<'id>;
     type Output<'id, D: EffectDialect + 'id, E: 'id> =
-        Result<(Layout<'id, Float>, Vec<&'static str>), LayoutError>;
+        Result<(Layout<'id, f32>, Vec<&'static str>), LayoutError>;
 
     fn new_store<'id>(&self) -> Self::Store<'id> {
         EmbeddingStore::default()

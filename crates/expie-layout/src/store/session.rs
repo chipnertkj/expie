@@ -7,7 +7,7 @@ use expie_solver::{
     error::{SeedError, SolveError},
 };
 
-use crate::{LayoutVar, primitive::Float};
+use crate::LayoutVar;
 
 /// A [`SolveSession`] that only distinguishes equal variables if it has to.
 ///
@@ -19,7 +19,7 @@ use crate::{LayoutVar, primitive::Float};
 #[derive(Debug)]
 pub(in crate::store) struct LayoutSession<'id> {
     /// The session that is currently used.
-    solver: SolveSession<LayoutVar<'id>, Float>,
+    solver: SolveSession<LayoutVar<'id>, f32>,
     /// Everything needed to repeat the session, while it is merged.
     replay: Option<Replay<'id>>,
 }
@@ -28,7 +28,7 @@ pub(in crate::store) struct LayoutSession<'id> {
 #[derive(Debug)]
 struct Replay<'id> {
     /// The initial constraints.
-    system: Vec<Constraint<LayoutVar<'id>, Float>>,
+    system: Vec<Constraint<LayoutVar<'id>, f32>>,
     /// Steps taken since the session was created.
     steps: Vec<Step<'id>>,
 }
@@ -37,7 +37,7 @@ struct Replay<'id> {
 #[derive(Debug)]
 enum Step<'id> {
     /// Call to [`SolveSession::push_seed`].
-    Seed(Seed<LayoutVar<'id>, Float>),
+    Seed(Seed<LayoutVar<'id>, f32>),
     /// Call to [`SolveSession::propagate`].
     Propagate,
 }
@@ -49,9 +49,9 @@ impl<'id> Step<'id> {
     /// See [`SolveSession::push_seed`] and [`SolveSession::propagate`].
     fn apply(
         self,
-        solver: &mut SolveSession<LayoutVar<'id>, Float>,
-        tolerance: Tolerance<Float>,
-    ) -> Result<(), SolveError<LayoutVar<'id>, Float>> {
+        solver: &mut SolveSession<LayoutVar<'id>, f32>,
+        tolerance: Tolerance<f32>,
+    ) -> Result<(), SolveError<LayoutVar<'id>, f32>> {
         match self {
             Self::Seed(seed) => solver.push_seed(seed, tolerance)?,
             Self::Propagate => solver.propagate(tolerance)?,
@@ -66,9 +66,9 @@ impl<'id> LayoutSession<'id> {
     /// # Errors
     /// - [`SeedError`] when initial seeds conflict.
     pub(in crate::store) fn new(
-        system: Vec<Constraint<LayoutVar<'id>, Float>>,
-        tolerance: Tolerance<Float>,
-    ) -> Result<Self, SeedError<LayoutVar<'id>, Float>> {
+        system: Vec<Constraint<LayoutVar<'id>, f32>>,
+        tolerance: Tolerance<f32>,
+    ) -> Result<Self, SeedError<LayoutVar<'id>, f32>> {
         let (solver, replay) = match SolveSession::merged(&system, tolerance) {
             Ok(solver) => {
                 let steps = Vec::new();
@@ -86,9 +86,9 @@ impl<'id> LayoutSession<'id> {
     /// - Any error from [`Self::unmerge`].
     pub(in crate::store) fn push_seed(
         &mut self,
-        seed: Seed<LayoutVar<'id>, Float>,
-        tolerance: Tolerance<Float>,
-    ) -> Result<(), SolveError<LayoutVar<'id>, Float>> {
+        seed: Seed<LayoutVar<'id>, f32>,
+        tolerance: Tolerance<f32>,
+    ) -> Result<(), SolveError<LayoutVar<'id>, f32>> {
         let Some(replay) = &mut self.replay else {
             return Ok(self.solver.push_seed(seed, tolerance)?);
         };
@@ -106,8 +106,8 @@ impl<'id> LayoutSession<'id> {
     /// - Any error from [`Self::unmerge`].
     pub(in crate::store) fn propagate(
         &mut self,
-        tolerance: Tolerance<Float>,
-    ) -> Result<(), SolveError<LayoutVar<'id>, Float>> {
+        tolerance: Tolerance<f32>,
+    ) -> Result<(), SolveError<LayoutVar<'id>, f32>> {
         let Some(replay) = &mut self.replay else {
             return Ok(self.solver.propagate(tolerance)?);
         };
@@ -126,8 +126,8 @@ impl<'id> LayoutSession<'id> {
     /// The first error encountered by the repeated steps.
     pub(in crate::store) fn unmerge(
         &mut self,
-        tolerance: Tolerance<Float>,
-    ) -> Result<(), SolveError<LayoutVar<'id>, Float>> {
+        tolerance: Tolerance<f32>,
+    ) -> Result<(), SolveError<LayoutVar<'id>, f32>> {
         let Some(Replay { system, steps }) = self.replay.take() else {
             return Ok(());
         };
@@ -140,7 +140,7 @@ impl<'id> LayoutSession<'id> {
 
 /// Read access to the session that is currently used.
 impl<'id> Deref for LayoutSession<'id> {
-    type Target = SolveSession<LayoutVar<'id>, Float>;
+    type Target = SolveSession<LayoutVar<'id>, f32>;
 
     fn deref(&self) -> &Self::Target {
         &self.solver

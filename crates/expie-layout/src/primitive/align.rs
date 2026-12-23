@@ -3,7 +3,7 @@
 
 use delegate_match::delegate_match;
 
-use crate::primitive::{Axes, Float, axes};
+use crate::primitive::{Axes, axes};
 
 /// Alignment across a horizontal length.
 #[derive(Debug, Clone, Copy, derive_more::Display, PartialEq, Eq, Default)]
@@ -24,7 +24,7 @@ impl HAlign {
     /// Convert this horizontal alignment into a coefficient representing an
     /// offset relative to a length.
     #[must_use = "conversion"]
-    pub const fn coeff(self) -> Float {
+    pub const fn coeff(self) -> f32 {
         delegate_match!(match self {
             Self::{ Left: 0., Center: 0.5, Right: 1. } => $assoc_ts,
         })
@@ -50,7 +50,7 @@ impl VAlign {
     /// Convert this vertical alignment into a coefficient representing an
     /// offset relative to a length.
     #[must_use = "conversion"]
-    pub const fn coeff(self) -> Float {
+    pub const fn coeff(self) -> f32 {
         delegate_match!(match self {
             Self::{ Top: 0., Middle: 0.5, Bottom: 1. } => $assoc_ts,
         })
@@ -81,7 +81,7 @@ impl AAlign {
     ///
     /// [`Aabb`]: crate::primitive::Aabb
     #[must_use = "conversion"]
-    pub const fn coeff(self) -> Axes<Float> {
+    pub const fn coeff(self) -> Axes<f32> {
         axes(self.h_align.coeff(), self.v_align.coeff())
     }
 }

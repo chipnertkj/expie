@@ -16,7 +16,6 @@ pub mod unit;
 /// [`crate::term_prelude`].
 pub(crate) mod prelude {
     pub use super::{
-        Float, Int,
         align::{
             AAlign, HAlign, VAlign, bottom_center, bottom_left, bottom_right, middle_center,
             middle_left, middle_right, top_center, top_left, top_right,
@@ -33,8 +32,3 @@ pub(crate) mod prelude {
 }
 
 pub use self::prelude::*;
-
-/// Floating-point type used for [`Layout`] calculations.
-pub type Float = f32;
-/// Integer type used for [`Layout`] calculations.
-pub type Int = i32;

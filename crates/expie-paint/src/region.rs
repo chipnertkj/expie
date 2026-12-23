@@ -2,7 +2,7 @@
 
 use expie_elab::{Hierarchy, StableId};
 use expie_layout::primitive::{
-    Float, Layout,
+    Layout,
     unit::{SceneMetrics, SceneScale},
 };
 
@@ -110,7 +110,7 @@ impl<'id> PaintStore<'id> {
     pub fn regions(
         &self,
         hierarchy: &Hierarchy<'id>,
-        layout: &Layout<'id, Float>,
+        layout: &Layout<'id, f32>,
         scene_metrics: SceneMetrics,
     ) -> Result<Regions, PaintError> {
         let resolve = |node, shape: &dyn ResolveOutline<'id>, location| {

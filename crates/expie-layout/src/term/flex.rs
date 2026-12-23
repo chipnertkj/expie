@@ -7,9 +7,7 @@ use expie_solver::{LinearEq, LinearEqTerm, Max, Seed, SeedProvenance};
 
 use crate::{
     LayoutPass, LayoutStore, LayoutVar, Rule, Sizing, TermInfo, helpers,
-    primitive::{
-        Axes, Axis, CrossAlign, Float, IntoLength as _, LinearDirection, horizontal, vertical,
-    },
+    primitive::{Axes, Axis, CrossAlign, IntoLength as _, LinearDirection, horizontal, vertical},
 };
 
 /// Weighted linear packing layout container [`Term`].
@@ -253,7 +251,7 @@ where
     /// A nonpositive or nonfinite weight uses [`Self::fit`] sizing.
     /// Tracks without layout children take zero length on the packing axis.
     #[track_caller]
-    pub fn grow_by(&mut self, weight: Float, child: impl Term<'id, H, D, E>) {
+    pub fn grow_by(&mut self, weight: f32, child: impl Term<'id, H, D, E>) {
         let weight = (weight.is_finite() && weight > 0.).then_some(weight);
         self.add_track(child, weight);
     }
@@ -278,7 +276,7 @@ where
     /// Register the track before lowering its child term so the child can
     /// bind to the track's give-AABB.
     #[track_caller]
-    fn add_track(&mut self, child: impl Term<'id, H, D, E>, weight: Option<Float>) {
+    fn add_track(&mut self, child: impl Term<'id, H, D, E>, weight: Option<f32>) {
         let axis = self.axis;
         let mut sizing = Axes::uniform(Sizing::Own);
         let name = if weight.is_some() {
@@ -318,8 +316,8 @@ struct FlexBalance<'id> {
     /// Reused as the balance equation's term buffer.
     /// - Fit entries have a coefficient of `-1`.
     /// - Grow entries hold their positive weight.
-    eq_terms: Vec<LinearEqTerm<LayoutVar<'id>, Float>>,
-    /// Weight sum, widened from [`Float`] to keep finite weights from
+    eq_terms: Vec<LinearEqTerm<LayoutVar<'id>, f32>>,
+    /// Weight sum, widened from [`f32`] to keep finite weights from
     /// overflowing.
     total_weight: f64,
 }
@@ -350,7 +348,7 @@ impl<'id> FlexBalance<'id> {
         hierarchy: &Hierarchy<'id>,
         track: NodeId<'id>,
         axis: Axis,
-        weight: Float,
+        weight: f32,
     ) {
         let size = helpers::take_size_along(track, axis);
         let any_layout = hierarchy
@@ -391,7 +389,7 @@ impl<'id> FlexBalance<'id> {
                 clippy::cast_possible_truncation,
                 reason = "downcale to layout precision"
             )]
-            let share = (f64::from(term.coeff) / total_weight) as Float;
+            let share = (f64::from(term.coeff) / total_weight) as f32;
             let eq = LinearEq::eq_scaled(term.target, leftover, share);
             cx.push_constraint(eq);
             false

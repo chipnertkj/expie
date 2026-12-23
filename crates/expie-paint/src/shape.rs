@@ -8,9 +8,7 @@ use std::fmt::Debug;
 use expie_elab::{Hierarchy, MarkerRef, NodeId};
 use expie_layout::{
     ProtocolSlot,
-    primitive::{
-        Aabb, Float, Layout, Length, LengthConvertError, LengthPending, unit::SceneMetrics,
-    },
+    primitive::{Aabb, Layout, Length, LengthConvertError, LengthPending, unit::SceneMetrics},
 };
 
 use crate::{
@@ -84,7 +82,7 @@ pub struct ShapeCx<'id, 'a> {
     /// Hierarchy that the layout was solved for.
     hierarchy: &'a Hierarchy<'id>,
     /// The solved layout.
-    layout: &'a Layout<'id, Float>,
+    layout: &'a Layout<'id, f32>,
     /// Metrics that the layout was solved with.
     scene_metrics: SceneMetrics,
     /// The layout node that the shape belongs to.
@@ -102,7 +100,7 @@ impl<'id, 'a> ShapeCx<'id, 'a> {
     /// - [`PaintErrorKind::NoArea`] if there is no such node.
     pub(crate) fn new(
         hierarchy: &'a Hierarchy<'id>,
-        layout: &'a Layout<'id, Float>,
+        layout: &'a Layout<'id, f32>,
         scene_metrics: SceneMetrics,
         target: Option<NodeId<'id>>,
     ) -> Result<Self, PaintErrorKind> {
@@ -152,7 +150,7 @@ impl<'id, 'a> ShapeCx<'id, 'a> {
     }
 
     /// Get the take-AABB of any layout node.
-    fn layout_take(&self, node: NodeId<'id>) -> Result<&'a Aabb<Float>, PaintErrorKind> {
+    fn layout_take(&self, node: NodeId<'id>) -> Result<&'a Aabb<f32>, PaintErrorKind> {
         self.layout.get(node).ok_or(PaintErrorKind::NotLayout)
     }
 
@@ -188,7 +186,7 @@ impl<'id, 'a> ShapeCx<'id, 'a> {
 }
 
 /// Convert layout geometry to a path primitive.
-fn to_rect(aabb: &Aabb<Float>) -> Rect {
+fn to_rect(aabb: &Aabb<f32>) -> Rect {
     let Aabb { origin, size } = aabb.map(f64::from);
     Rect::from_origin_size((origin.x, origin.y), (size.width, size.height))
 }

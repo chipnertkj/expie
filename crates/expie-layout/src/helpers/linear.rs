@@ -6,7 +6,7 @@ use expie_solver::{LinearEq, LinearEqTerm, Seed, SeedProvenance};
 
 use crate::{
     LayoutPass, LayoutVar, Rule, RuleSource, helpers,
-    primitive::{AaSize, Aabb, Axis, CrossAlign, Extent, Float, Length, LinearDirection},
+    primitive::{AaSize, Aabb, Axis, CrossAlign, Extent, Length, LinearDirection},
 };
 
 /// Lowering state for packing the children of one node along an axis.
@@ -318,7 +318,7 @@ fn bind_shared_gap<'id>(
 fn cross_start<'id>(
     child: Extent<LayoutVar<'id>>,
     parent: Extent<LayoutVar<'id>>,
-) -> LinearEq<LayoutVar<'id>, Float> {
+) -> LinearEq<LayoutVar<'id>, f32> {
     LinearEq::between(child.start, parent.start)
 }
 
@@ -327,7 +327,7 @@ fn cross_start<'id>(
 fn cross_center<'id>(
     child: Extent<LayoutVar<'id>>,
     parent: Extent<LayoutVar<'id>>,
-) -> LinearEq<LayoutVar<'id>, Float> {
+) -> LinearEq<LayoutVar<'id>, f32> {
     LinearEq::zero_with([
         LinearEqTerm::new(child.start),
         LinearEqTerm::scaled(child.length, 0.5),
@@ -341,7 +341,7 @@ fn cross_center<'id>(
 fn cross_end<'id>(
     child: Extent<LayoutVar<'id>>,
     parent: Extent<LayoutVar<'id>>,
-) -> LinearEq<LayoutVar<'id>, Float> {
+) -> LinearEq<LayoutVar<'id>, f32> {
     LinearEq::zero_with([
         LinearEqTerm::new(child.start),
         LinearEqTerm::new(child.length),
@@ -355,7 +355,7 @@ fn cross_end<'id>(
 fn cross_stretch<'id>(
     child: Extent<LayoutVar<'id>>,
     parent: Extent<LayoutVar<'id>>,
-) -> [LinearEq<LayoutVar<'id>, Float>; 2] {
+) -> [LinearEq<LayoutVar<'id>, f32>; 2] {
     [
         LinearEq::between(child.start, parent.start),
         LinearEq::between(child.length, parent.length),

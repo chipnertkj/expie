@@ -8,7 +8,7 @@ use expie_solver::{LinearEq, Seed, SeedProvenance};
 use crate::{
     JobCx, LayoutPass, LayoutVar, Rule,
     error::JobError,
-    primitive::{AaSize, Aabb, Float},
+    primitive::{AaSize, Aabb},
     store::LayoutJob,
 };
 
@@ -46,7 +46,7 @@ impl<'id> LayoutJob<'id> for HugChildrenJob<'id> {
 /// Attempt to compute an AABB that hugs every layout child's take-AABB.
 ///
 /// Returns [`Poll::Pending`] if any child's take-AABBs aren't known yet.
-fn hug_takes<'id>(cx: &JobCx<'id, '_>, node: NodeId<'id>) -> Poll<Aabb<Float>> {
+fn hug_takes<'id>(cx: &JobCx<'id, '_>, node: NodeId<'id>) -> Poll<Aabb<f32>> {
     let mut hugged = None;
     // Walk immediate children in allocation order.
     for n in 0..cx.children_len(node) {
@@ -71,17 +71,17 @@ fn hug_takes<'id>(cx: &JobCx<'id, '_>, node: NodeId<'id>) -> Poll<Aabb<Float>> {
 /// Query a child's take-AABB.
 ///
 /// Returns [`Poll::Pending`] if it isn't known yet.
-fn take_aabb<'id>(cx: &JobCx<'id, '_>, child: NodeId<'id>) -> Poll<Aabb<Float>> {
+fn take_aabb<'id>(cx: &JobCx<'id, '_>, child: NodeId<'id>) -> Poll<Aabb<f32>> {
     cx.get_aabb(LayoutVar::aabb_take(child))
         .map_or(Poll::Pending, Poll::Ready)
 }
 
 /// Grow `acc` AABB's area so it also covers the `next` AABB.
-fn extend_hug(acc: Aabb<Float>, next: Aabb<Float>) -> Aabb<Float> {
-    let origin = acc.origin.merge(next.origin, Float::min);
+fn extend_hug(acc: Aabb<f32>, next: Aabb<f32>) -> Aabb<f32> {
+    let origin = acc.origin.merge(next.origin, f32::min);
     let far_acc = acc.size.merge(acc.origin.into_axes(), Add::add);
     let far_next = next.size.merge(next.origin.into_axes(), Add::add);
-    let far = far_acc.merge(far_next, Float::max);
+    let far = far_acc.merge(far_next, f32::max);
     let size = far - origin.into_axes();
     Aabb::from_parts(origin, size)
 }

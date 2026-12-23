@@ -7,7 +7,7 @@ use expie_solver::{Constraint, SeedProvenance};
 
 use crate::{
     LayoutVar,
-    primitive::{Float, LengthPending, unit::SceneMetrics},
+    primitive::{LengthPending, unit::SceneMetrics},
 };
 
 mod info;
@@ -41,7 +41,7 @@ pub struct LayoutStore<'id> {
     /// A collection of constraints encoding a [`System`].
     ///
     /// [`System`]: expie_solver::System
-    system: Vec<Constraint<LayoutVar<'id>, Float>>,
+    system: Vec<Constraint<LayoutVar<'id>, f32>>,
     /// Deferred layout jobs to poll.
     jobs: JobQueue<'id>,
     /// The currently used [`SceneMetrics`].
@@ -72,7 +72,7 @@ impl<'id> LayoutStore<'id> {
     ///
     /// [`System`]: expie_solver::System
     #[must_use = "getter"]
-    pub fn system(&self) -> &[Constraint<LayoutVar<'id>, Float>] {
+    pub fn system(&self) -> &[Constraint<LayoutVar<'id>, f32>] {
         &self.system
     }
 
