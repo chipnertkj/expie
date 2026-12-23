@@ -3,9 +3,7 @@
 use expie_elab::{StableId, for_each_tuple_12};
 use expie_paint::kurbo::{Point, Vec2};
 
-use crate::{
-    Areas, Click, Drag, InputBinding, InputStore, event::Handler, pointer::DRAG_THRESHOLD,
-};
+use crate::{Areas, Click, Drag, InputBinding, InputStore, event::Handler};
 
 /// State of the pointer, kept by an app between passes.
 ///
@@ -17,12 +15,33 @@ use crate::{
 /// state has changed.
 #[derive(Debug, Clone, Default)]
 pub struct InputState {
+    /// Can be changed at any time, for example when the window moves to a
+    /// monitor with a different scale.
+    pub settings: InputSettings,
     /// Position of the pointer, if it is inside of the window.
     pointer: Option<Point>,
     /// The area under the pointer, followed by all areas around it.
     hovered: Vec<StableId>,
     /// The current press of the main button, while it is held.
     press: Option<Press>,
+}
+
+/// Preferences of the user or the platform.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct InputSettings {
+    /// Distance that the pointer has to move from where the main button was
+    /// pressed for the press to become a [`Drag`].
+    ///
+    /// Keeps a slightly unsteady press a [`Click`]. Uses the same unit as
+    /// positions of the pointer, so it should grow with the scale of the
+    /// window if they do.
+    pub drag_threshold: f64,
+}
+
+impl Default for InputSettings {
+    fn default() -> Self {
+        Self { drag_threshold: 4. }
+    }
 }
 
 /// Press of the main button.
@@ -39,6 +58,15 @@ struct Press {
 }
 
 impl InputState {
+    /// Create the state of a pointer that is outside of the window.
+    #[must_use = "constructor"]
+    pub fn new(settings: InputSettings) -> Self {
+        Self {
+            settings,
+            ..Self::default()
+        }
+    }
+
     /// Move the pointer to `position`, or outside of the window if it is
     /// [`None`].
     ///
@@ -84,8 +112,9 @@ impl InputState {
     /// calling this once per frame is enough. Also call it right before
     /// [`Self::release_pointer`], which would otherwise miss the last movement.
     ///
-    /// A press becomes a drag once it moves by [`DRAG_THRESHOLD`] and one of
-    /// the pressed areas handles it, starting with the innermost.
+    /// A press becomes a drag once it moves by
+    /// [`InputSettings::drag_threshold`] and one of the pressed areas handles
+    /// it, starting with the innermost.
     pub fn drag_pointer<'a, E, B>(&mut self, bindings: &'a [B]) -> Option<E>
     where
         E: 'static,
@@ -98,7 +127,7 @@ impl InputState {
         }
         let handler: &Handler<Drag, E> = if let Some(area) = press.dragged {
             Handler::find(bindings, area)?
-        } else if start.distance(position) >= DRAG_THRESHOLD {
+        } else if start.distance(position) >= self.settings.drag_threshold {
             let mut areas = press.areas.iter();
             areas.find_map(|area| Handler::find(bindings, *area))?
         } else {

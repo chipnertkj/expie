@@ -4,7 +4,7 @@ mod common;
 
 use common::TestHost;
 use expie_elab::{Effects, trait_prelude::*};
-use expie_input::{Areas, InputBinding, InputDialect, term_prelude::*};
+use expie_input::{Areas, InputBinding, InputDialect, InputSettings, InputState, term_prelude::*};
 use expie_layout::term_prelude::*;
 
 /// Message of the test tree.
@@ -38,11 +38,21 @@ fn build(host: &TestHost, handle: bool) -> (Areas, Vec<InputBinding<Msg>>) {
     })
 }
 
+/// Call [`drag_with`] using default settings.
+fn drag<const N: usize>(from: f64, to: [f64; N]) -> ([Option<Msg>; N], Option<Msg>) {
+    drag_with(InputSettings::default(), from, to)
+}
+
 /// Press the pointer at one position, and release it after moving to others.
 ///
 /// Returns the effect of each movement, and of the click.
-fn drag<const N: usize>(from: f64, to: [f64; N]) -> ([Option<Msg>; N], Option<Msg>) {
-    let mut host = TestHost::default();
+fn drag_with<const N: usize>(
+    settings: InputSettings,
+    from: f64,
+    to: [f64; N],
+) -> ([Option<Msg>; N], Option<Msg>) {
+    let input = InputState::new(settings);
+    let mut host = TestHost { input };
     let (areas, _) = build(&host, true);
     host.input.move_pointer(&areas, Some((from, 10.).into()));
     host.input.press_pointer();
@@ -77,4 +87,13 @@ fn small_movement_is_still_a_click() {
 fn areas_that_ignore_drags_are_clicked_after_any_movement() {
     assert_eq!(drag(60., [90.]), ([None], Some(Msg::Button)));
     assert_eq!(drag(60., [10.]), ([None], None));
+}
+
+#[test]
+fn settings_decide_when_a_drag_starts() {
+    let settings = InputSettings {
+        drag_threshold: 20.,
+    };
+    let moves = [None, Some(Msg::Fader(25.))];
+    assert_eq!(drag_with(settings, 10., [25., 35.]), (moves, None));
 }

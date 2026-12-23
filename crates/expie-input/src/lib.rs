@@ -14,7 +14,7 @@ pub use self::{
     event::Event,
     part::AreaPart,
     pointer::{Click, Drag, InputBinding, InputDialect},
-    state::{AreaState, InputState, ReadState},
+    state::{AreaState, InputSettings, InputState, ReadState},
     store::InputStore,
 };
 

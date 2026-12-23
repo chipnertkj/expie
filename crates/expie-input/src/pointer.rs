@@ -18,12 +18,6 @@ pub struct Click {
     pub position: Point,
 }
 
-/// Distance that the pointer has to move from where the main button was pressed
-/// for the press to become a [`Drag`].
-///
-/// Keeps a slightly unsteady press a [`Click`].
-pub const DRAG_THRESHOLD: f64 = 4.;
-
 /// The pointer was moved while holding the main button.
 ///
 /// Sent to the area that the button was pressed on, even after the pointer
