@@ -101,6 +101,7 @@ fn areas_that_ignore_drags_are_clicked_after_any_movement() {
 fn settings_decide_when_a_drag_starts() {
     let settings = MouseSettings {
         drag_threshold: 20.,
+        ..MouseSettings::default()
     };
     let (moves, _) = drag_with(settings, 10., [25., 35.]);
     assert_eq!(moves, [None, Some(Msg::Fader(25.))]);

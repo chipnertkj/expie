@@ -1,7 +1,7 @@
 //! Safe access to the Windows functions used by this crate.
 #![expect(unsafe_code, reason = "calls functions of the system")]
 
-use std::{cell::Cell, marker::PhantomData, rc::Rc};
+use std::{cell::Cell, marker::PhantomData, rc::Rc, time::Duration};
 
 use raw_window_handle::{RawWindowHandle, WindowHandle};
 use windows_sys::Win32::{
@@ -13,7 +13,7 @@ use windows_sys::Win32::{
             TrackMouseEvent, VIRTUAL_KEY,
         },
         Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass},
-        WindowsAndMessaging::{GetMessageExtraInfo, WM_NCDESTROY},
+        WindowsAndMessaging::{GetMessageExtraInfo, GetMessageTime, WM_NCDESTROY},
     },
 };
 
@@ -26,6 +26,8 @@ pub(super) struct Message {
     pub(super) wparam: WPARAM,
     /// Second parameter.
     pub(super) lparam: LPARAM,
+    /// When the message was sent, relative to the start of the system.
+    pub(super) time: Duration,
     /// Source of the message, if it was sent by a device.
     extra: LPARAM,
 }
@@ -205,10 +207,13 @@ unsafe extern "system" fn procedure(
     };
     // SAFETY: The function has no requirements.
     let extra = unsafe { GetMessageExtraInfo() };
+    // SAFETY: The function has no requirements.
+    let time = unsafe { GetMessageTime() };
     let message = Message {
         id,
         wparam,
         lparam,
+        time: Duration::from_millis(time.cast_unsigned().into()),
         extra,
     };
     let handle = Window {

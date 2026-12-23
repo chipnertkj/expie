@@ -2,6 +2,8 @@
 
 mod common;
 
+use std::time::Duration;
+
 use common::TestHost;
 use expie_elab::{Effects, trait_prelude::*};
 use expie_input::{Areas, Modifiers, term_prelude::*};
@@ -89,7 +91,12 @@ fn input_redraws_only_when_needed() {
     let mut check = |kind, effect: Option<Name>, redraw| {
         let effects = Vec::from_iter(effect);
         let modifiers = Modifiers::default();
-        let input = MouseInput { kind, modifiers };
+        let time = Duration::ZERO;
+        let input = MouseInput {
+            kind,
+            modifiers,
+            time,
+        };
         let response = host.mouse.handle(input, &areas, &bindings);
         assert_eq!(response, MouseResponse { effects, redraw }, "{kind:?}");
     };

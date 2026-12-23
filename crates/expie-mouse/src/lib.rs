@@ -16,8 +16,8 @@ pub use self::{
     area::{MouseArea, MouseDragThreshold},
     button::MouseButton,
     event::{
-        MouseBinding, MouseClick, MouseDialect, MouseDrag, MousePress, MouseRelease, MouseWheel,
-        WheelDelta,
+        MouseBinding, MouseClick, MouseDialect, MouseDoubleClick, MouseDrag, MousePress,
+        MouseRelease, MouseWheel, WheelDelta,
     },
     input::{MouseInput, MouseInputKind, MouseResponse},
     listener::MouseListener,
@@ -30,7 +30,10 @@ pub mod term_prelude {
     pub use crate::{
         area::{MouseArea, MouseDragThreshold},
         button::MouseButton,
-        event::{MouseClick, MouseDrag, MousePress, MouseRelease, MouseWheel, WheelDelta},
+        event::{
+            MouseClick, MouseDoubleClick, MouseDrag, MousePress, MouseRelease, MouseWheel,
+            WheelDelta,
+        },
         state::MouseState,
     };
 }

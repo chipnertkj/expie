@@ -2,6 +2,8 @@
 
 mod common;
 
+use std::time::Duration;
+
 use common::TestHost;
 use expie_elab::{Effects, trait_prelude::*};
 use expie_input::{Modifiers, term_prelude::*};
@@ -37,6 +39,7 @@ fn wheel_is_handled_by_the_nearest_area() {
         let input = MouseInput {
             kind: MouseInputKind::Wheel(delta, (x, 10.).into()),
             modifiers: Modifiers::default(),
+            time: Duration::ZERO,
         };
         let MouseResponse { effects, redraw } = host.mouse.handle(input, &areas, &bindings);
         (effects, redraw)

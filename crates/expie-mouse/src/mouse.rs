@@ -1,12 +1,14 @@
 //! The mouse of a window.
 
+use std::time::Duration;
+
 use expie_elab::StableId;
 use expie_input::{Areas, Modifiers, event::Handler};
 use expie_paint::kurbo::{Point, Vec2};
 
 use crate::{
-    MouseBinding, MouseButton, MouseClick, MouseDrag, MousePress, MouseRelease, MouseWheel,
-    WheelDelta, event::find_handler,
+    MouseBinding, MouseButton, MouseClick, MouseDoubleClick, MouseDrag, MousePress, MouseRelease,
+    MouseWheel, WheelDelta, event::find_handler,
 };
 
 /// The mouse of a window, kept by an app between passes.
@@ -29,12 +31,19 @@ pub struct Mouse {
     ///
     /// Should be changed whenever the window reports a different set of keys.
     pub modifiers: Modifiers,
+    /// Current time, relative to any fixed point in time.
+    ///
+    /// Should be changed before each press, to recognize a
+    /// [`MouseDoubleClick`].
+    pub time: Duration,
     /// Position of the mouse, if it is inside of the window.
     position: Option<Point>,
     /// The area under the mouse, followed by all areas around it.
     hovered: Vec<StableId>,
     /// Buttons that are held, in the order they were pressed.
     presses: Vec<Press>,
+    /// The last press, unless it became a drag.
+    previous: Option<Previous>,
 }
 
 /// Preferences of the user or the platform.
@@ -47,12 +56,30 @@ pub struct MouseSettings {
     /// positions of the mouse, so it should grow with the scale of the
     /// window if they do.
     pub drag_threshold: f64,
+    /// The longest time between two presses of a [`MouseDoubleClick`].
+    pub double_click_time: Duration,
 }
 
 impl Default for MouseSettings {
     fn default() -> Self {
-        Self { drag_threshold: 4. }
+        Self {
+            drag_threshold: 4.,
+            double_click_time: Duration::from_millis(500),
+        }
     }
+}
+
+/// Press that can be the first one of a [`MouseDoubleClick`].
+#[derive(Debug, Clone, Copy)]
+struct Previous {
+    /// The button that was pressed.
+    button: MouseButton,
+    /// Position of the mouse when the button was pressed.
+    start: Point,
+    /// When the button was pressed.
+    time: Duration,
+    /// Whether this was already the second press.
+    second: bool,
 }
 
 /// Press of a button that is still held.
@@ -74,6 +101,8 @@ struct Press {
     /// Whether a drag with another button prevents this press from becoming a
     /// drag or a click.
     ignored: bool,
+    /// Whether this is the second press of a [`MouseDoubleClick`].
+    second: bool,
 }
 
 impl Mouse {
@@ -135,6 +164,19 @@ impl Mouse {
         if presses.any(|press| press.dragged.is_some() || press.button == button) {
             return None;
         }
+        let second = self.previous.is_some_and(|previous| {
+            let passed = self.time.checked_sub(previous.time);
+            !previous.second
+                && previous.button == button
+                && passed.is_some_and(|passed| passed <= self.settings.double_click_time)
+                && previous.start.distance(start) <= self.settings.drag_threshold
+        });
+        self.previous = Some(Previous {
+            button,
+            start,
+            time: self.time,
+            second,
+        });
         self.presses.push(Press {
             button,
             areas: self.hovered.clone(),
@@ -143,6 +185,7 @@ impl Mouse {
             position: start,
             dragged: None,
             ignored: false,
+            second,
         });
         let mut hovered = self.hovered.iter();
         let handler: &Handler<MousePress, E> =
@@ -179,15 +222,16 @@ impl Mouse {
         for (other, press) in self.presses.iter_mut().enumerate() {
             press.ignored = other != index;
         }
+        self.previous = None;
         Some(effect)
     }
 
     /// Release a button.
     ///
     /// Returns the effect of the [last](MouseDrag::last) event of a drag, or of
-    /// a [`MouseClick`] if the press did not become a drag, followed by the
-    /// effect of the [`MouseRelease`]. Uses the areas and effects of the pass
-    /// that is currently shown.
+    /// a [`MouseClick`] or [`MouseDoubleClick`] if the press did not become a
+    /// drag, followed by the effect of the [`MouseRelease`]. Uses the areas and
+    /// effects of the pass that is currently shown.
     ///
     /// This changes the state of pressed areas, so a new pass is needed to show
     /// it.
@@ -212,6 +256,7 @@ impl Mouse {
             for other in &mut self.presses {
                 other.ignored = true;
             }
+            self.previous = None;
         } else if !press.ignored {
             effects.extend(self.click(&press, areas, bindings));
         }
@@ -219,8 +264,8 @@ impl Mouse {
         effects
     }
 
-    /// Get the effect of a [`MouseClick`], if the mouse is still over one of
-    /// the areas of a `press` that has ended.
+    /// Get the effect of a [`MouseClick`] or [`MouseDoubleClick`], if the mouse
+    /// is still over one of the areas of a `press` that has ended.
     fn click<'a, E, B>(&self, press: &Press, areas: &Areas, bindings: &'a [B]) -> Option<E>
     where
         E: 'static,
@@ -230,12 +275,22 @@ impl Mouse {
         let mut hovered = self.hovered.iter();
         let area = hovered.find(|area| press.areas.contains(area))?;
         let mut areas = areas.outwards(*area);
-        let handler: &Handler<MouseClick, E> =
-            areas.find_map(|area| find_handler(bindings, area, press.button))?;
-        Some(handler.call(&MouseClick {
-            position,
-            modifiers: self.modifiers,
-        }))
+        areas.find_map(|area| {
+            let modifiers = self.modifiers;
+            if press.second
+                && let Some(handler) = find_handler(bindings, area, press.button)
+            {
+                return Some(handler.call(&MouseDoubleClick {
+                    position,
+                    modifiers,
+                }));
+            }
+            let handler: &Handler<_, E> = find_handler(bindings, area, press.button)?;
+            Some(handler.call(&MouseClick {
+                position,
+                modifiers,
+            }))
+        })
     }
 
     /// Release all buttons without a [`MouseClick`].

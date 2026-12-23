@@ -68,6 +68,23 @@ pub struct MouseClick {
     pub modifiers: Modifiers,
 }
 
+/// An area was clicked twice in a row.
+///
+/// Sent instead of the second [`MouseClick`], unless a closer area only handles
+/// single clicks. The two clicks have to be within
+/// [`MouseSettings::double_click_time`] of each other, and no further apart
+/// than [`MouseSettings::drag_threshold`].
+///
+/// [`MouseSettings::double_click_time`]: crate::MouseSettings::double_click_time
+/// [`MouseSettings::drag_threshold`]: crate::MouseSettings::drag_threshold
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MouseDoubleClick {
+    /// Position of the mouse in the window, at the time of the last release.
+    pub position: Point,
+    /// Modifier keys held at the time of the last release.
+    pub modifiers: Modifiers,
+}
+
 /// The mouse was moved while holding a button.
 ///
 /// Sent to the area that the button was pressed on, even after the mouse
@@ -176,6 +193,13 @@ pub enum MouseBinding<E> {
         /// The function to call.
         handler: Handler<MouseClick, E>,
     },
+    /// Handler of [`MouseDoubleClick`].
+    DoubleClick {
+        /// The button that has to be clicked.
+        button: MouseButton,
+        /// The function to call.
+        handler: Handler<MouseDoubleClick, E>,
+    },
     /// Handler of [`MouseDrag`].
     Drag {
         /// The button that has to be held.
@@ -214,6 +238,10 @@ impl<E: 'static> MouseBinding<E> {
                 handler: handler.map(map),
             },
             Self::Click { button, handler } => MouseBinding::Click {
+                button,
+                handler: handler.map(map),
+            },
+            Self::DoubleClick { button, handler } => MouseBinding::DoubleClick {
                 button,
                 handler: handler.map(map),
             },
@@ -306,6 +334,7 @@ macro_rules! impl_button_event {
 impl_button_event!(MousePress, Press);
 impl_button_event!(MouseRelease, Release);
 impl_button_event!(MouseClick, Click);
+impl_button_event!(MouseDoubleClick, DoubleClick);
 impl_button_event!(MouseDrag, Drag);
 
 impl Event for MouseWheel {

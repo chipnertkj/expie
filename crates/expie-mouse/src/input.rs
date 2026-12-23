@@ -1,5 +1,7 @@
 //! Input reported by a window.
 
+use std::time::Duration;
+
 use expie_input::{Areas, Modifiers};
 use expie_paint::kurbo::Point;
 
@@ -14,6 +16,8 @@ pub struct MouseInput {
     pub kind: MouseInputKind,
     /// Modifier keys that were held at that time.
     pub modifiers: Modifiers,
+    /// When it happened, relative to any fixed point in time.
+    pub time: Duration,
 }
 
 /// Kinds of [`MouseInput`].
@@ -66,8 +70,13 @@ impl Mouse {
         E: 'static,
         &'a MouseBinding<E>: TryFrom<&'a B>,
     {
-        let MouseInput { kind, modifiers } = input;
+        let MouseInput {
+            kind,
+            modifiers,
+            time,
+        } = input;
         self.modifiers = modifiers;
+        self.time = time;
         let (effects, redraw) = match kind {
             MouseInputKind::Move(position) => {
                 let changed = self.move_to(areas, Some(position));

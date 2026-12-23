@@ -8,7 +8,8 @@ use expie_input::{
 };
 
 use crate::{
-    MouseBinding, MouseButton, MouseClick, MouseDrag, MousePress, MouseRelease, MouseWheel,
+    MouseBinding, MouseButton, MouseClick, MouseDoubleClick, MouseDrag, MousePress, MouseRelease,
+    MouseWheel,
 };
 
 /// Adds mouse events to [`Area`].
@@ -78,6 +79,24 @@ pub trait MouseArea<R, F, S, P> {
     where
         G: Fn(&MouseClick) -> E + 'static;
 
+    /// Emit `effect` for each [`MouseDoubleClick`] of the main button on this
+    /// area.
+    #[must_use = "builder"]
+    fn on_mouse_double_click<E>(self, effect: E) -> Area<R, F, S, (P, OnMouseDoubleClick<E>)>
+    where
+        E: Clone + 'static;
+
+    /// Turn each [`MouseDoubleClick`] of a `button` on this area into an
+    /// effect.
+    #[must_use = "builder"]
+    fn on_mouse_double_click_with<E, G>(
+        self,
+        button: MouseButton,
+        handler: G,
+    ) -> Area<R, F, S, (P, OnMouseDoubleClickWith<G>)>
+    where
+        G: Fn(&MouseDoubleClick) -> E + 'static;
+
     /// Turn each [`MouseDrag`] that starts on this area into an effect.
     ///
     /// Only handles the main button.
@@ -142,6 +161,27 @@ impl<R, F, S, P> MouseArea<R, F, S, P> for Area<R, F, S, P> {
         G: Fn(&MouseRelease) -> E + 'static,
     {
         self.with(OnMouseReleaseWith {
+            button,
+            call: handler,
+        })
+    }
+
+    fn on_mouse_double_click<E>(self, effect: E) -> Area<R, F, S, (P, OnMouseDoubleClick<E>)>
+    where
+        E: Clone + 'static,
+    {
+        self.with(OnMouseDoubleClick { effect })
+    }
+
+    fn on_mouse_double_click_with<E, G>(
+        self,
+        button: MouseButton,
+        handler: G,
+    ) -> Area<R, F, S, (P, OnMouseDoubleClickWith<G>)>
+    where
+        G: Fn(&MouseDoubleClick) -> E + 'static,
+    {
+        self.with(OnMouseDoubleClickWith {
             button,
             call: handler,
         })
@@ -241,6 +281,10 @@ button_part! {
     OnMouseClickWith, MouseClick, Click
 }
 button_part! {
+    /// [`AreaPart`] created by [`MouseArea::on_mouse_double_click_with`].
+    OnMouseDoubleClickWith, MouseDoubleClick, DoubleClick
+}
+button_part! {
     /// [`AreaPart`] created by [`MouseArea::on_mouse_drag_with`].
     OnMouseDragWith, MouseDrag, Drag
 }
@@ -284,6 +328,10 @@ effect_part! {
 effect_part! {
     /// [`AreaPart`] created by [`MouseArea::on_mouse_click`].
     OnMouseClick, MouseClick
+}
+effect_part! {
+    /// [`AreaPart`] created by [`MouseArea::on_mouse_double_click`].
+    OnMouseDoubleClick, MouseDoubleClick
 }
 
 /// Changes [`MouseSettings::drag_threshold`] for a single area.

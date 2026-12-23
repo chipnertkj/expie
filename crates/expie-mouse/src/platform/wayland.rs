@@ -1,6 +1,6 @@
 //! Mouse input from a Wayland compositor.
 
-use std::cell::RefCell;
+use std::{cell::RefCell, time::Duration};
 
 use expie_input::Modifiers;
 use expie_paint::kurbo::{Point, Vec2};
@@ -48,6 +48,7 @@ impl Listener {
             seats: Vec::new(),
             modifiers: Modifiers::default(),
             scale: 1.,
+            time: Duration::ZERO,
             focus: None,
         };
         connection.init(|connection, events| {
@@ -93,6 +94,8 @@ struct State {
     modifiers: Modifiers,
     /// Number of physical pixels for each unit of a position.
     scale: f64,
+    /// Time of the last event that had one.
+    time: Duration,
     /// The mouse that is over the surface.
     focus: Option<Focus>,
 }
@@ -193,8 +196,11 @@ fn button(code: u32) -> Option<MouseButton> {
 impl State {
     /// Add input to the queue.
     fn push(&self, kind: MouseInputKind) {
-        let modifiers = self.modifiers;
-        self.queue.push(MouseInput { kind, modifiers });
+        self.queue.push(MouseInput {
+            kind,
+            modifiers: self.modifiers,
+            time: self.time,
+        });
     }
 
     /// Get the focus, if it belongs to `pointer`.
@@ -224,6 +230,12 @@ impl State {
 
     /// Handle an event of a mouse.
     fn pointer_event(&mut self, pointer: &WlPointer, event: &wl_pointer::Event) {
+        if let wl_pointer::Event::Motion { time, .. }
+        | wl_pointer::Event::Button { time, .. }
+        | wl_pointer::Event::Axis { time, .. } = event
+        {
+            self.time = Duration::from_millis((*time).into());
+        }
         match event {
             wl_pointer::Event::Enter {
                 surface,

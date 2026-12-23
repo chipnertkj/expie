@@ -395,6 +395,22 @@ fn wheel_waits_for_a_full_step_on_older_compositors() {
 }
 
 #[test]
+fn input_has_the_time_of_its_event() {
+    use wayland_server::protocol::wl_pointer::ButtonState::Pressed;
+    let mut window = TestWindow::new();
+    let listener = window.listen();
+    window.run(|server| {
+        let pointer = server::pointer(server);
+        pointer.enter(0, &server.surfaces[0], 1., 1.);
+        pointer.motion(1200, 2., 2.);
+        pointer.button(0, 1500, LEFT, Pressed);
+    });
+    let times = listener.inputs(1.).map(|input| input.time);
+    let expected = [0, 1200, 1500].map(Duration::from_millis);
+    assert_eq!(times.collect::<Vec<_>>(), expected);
+}
+
+#[test]
 fn losing_the_mouse_cancels_the_press() {
     use MouseButton::Main;
     use MouseInputKind::{Cancel, Leave, Move, Press};

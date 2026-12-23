@@ -39,8 +39,11 @@ impl Listener {
         let state = State::default();
         let handler = move |window: Window<'_>, message| {
             if let Some(kind) = state.handle(window, message) {
-                let modifiers = modifiers();
-                queue.push(MouseInput { kind, modifiers });
+                queue.push(MouseInput {
+                    kind,
+                    modifiers: modifiers(),
+                    time: message.time,
+                });
             }
         };
         let subclass = Subclass::new(window, handler).ok_or(ListenError::Refused)?;
