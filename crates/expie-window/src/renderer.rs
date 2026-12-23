@@ -76,12 +76,22 @@ impl Renderer {
     /// [`RenderError::Vello`] if the window or its device is not supported.
     pub fn create_surface(&mut self, window: Arc<Window>) -> Result<Surface, RenderError> {
         let target = self.create_target(&window)?;
-        Ok(Surface { window, target })
+        Ok(Surface {
+            window,
+            target: Some(target),
+        })
     }
 
     /// Draw `scene` over `base_color` and show the result in the window.
     ///
     /// Waits for the display if frames are presented faster than it refreshes.
+    ///
+    /// The result always has the current size of the window. Apps should
+    /// request a redraw when the window is resized or becomes visible, as
+    /// nothing is drawn while it is hidden.
+    ///
+    /// If the window is not ready, the frame is skipped and a redraw is
+    /// requested.
     ///
     /// # Errors
     /// - [`RenderError::Validation`] if the window can't be drawn to.
@@ -92,10 +102,38 @@ impl Renderer {
         scene: &Scene,
         base_color: Color,
     ) -> Result<(), RenderError> {
-        let Some(frame) = acquire(surface)? else {
-            return Ok(());
-        };
         let Surface { window, target } = surface;
+        let size = window.inner_size();
+        if size.width == 0 || size.height == 0 {
+            return Ok(());
+        }
+        let current = match target.take() {
+            Some(current) => current,
+            None => self.create_target(window)?,
+        };
+        let current = target.insert(current);
+        // PERF: Resizing is slow, so do it once per frame instead of once per
+        // resize event.
+        if [current.config.width, current.config.height] != [size.width, size.height] {
+            let context = &self.context;
+            context.resize_surface(current, size.width, size.height);
+        }
+        let frame = match acquire(&self.context, current)? {
+            Acquired::Frame(frame) => frame,
+            Acquired::Hidden => return Ok(()),
+            Acquired::Retry => {
+                window.request_redraw();
+                return Ok(());
+            }
+            Acquired::Lost => {
+                // A window can only have one target at a time, so drop this one
+                // before the next frame creates another.
+                *target = None;
+                window.request_redraw();
+                return Ok(());
+            }
+        };
+        let target = current;
         let DeviceHandle { device, queue, .. } = &self.context.devices[target.dev_id];
         let renderer = self
             .renderers
@@ -128,8 +166,9 @@ impl Renderer {
         let size = window.inner_size();
         let target = pollster::block_on(self.context.create_surface(
             Arc::clone(window),
-            size.width,
-            size.height,
+            // Minimized windows have no size, but the target needs one.
+            size.width.max(1),
+            size.height.max(1),
             PresentMode::AutoVsync,
         ))?;
         self.prepare_device(target.dev_id)?;
@@ -164,16 +203,31 @@ fn new_context(backends: Backends) -> RenderContext {
     }
 }
 
-/// Get the next frame to draw to, or [`None`] if it should be skipped.
-fn acquire(surface: &Surface) -> Result<Option<SurfaceTexture>, RenderError> {
-    match surface.target.surface.get_current_texture() {
+/// Outcome of asking a window for the next frame to draw to.
+enum Acquired {
+    /// The frame can be drawn to.
+    Frame(SurfaceTexture),
+    /// There is no frame yet, but asking again should work.
+    Retry,
+    /// The graphics state of the window is gone and has to be created again.
+    Lost,
+    /// The window is not visible.
+    Hidden,
+}
+
+/// Ask for the next frame to draw to.
+fn acquire(context: &RenderContext, target: &RenderSurface<'_>) -> Result<Acquired, RenderError> {
+    Ok(match target.surface.get_current_texture() {
         CurrentSurfaceTexture::Success(frame) | CurrentSurfaceTexture::Suboptimal(frame) => {
-            Ok(Some(frame))
+            Acquired::Frame(frame)
         }
-        CurrentSurfaceTexture::Validation => Err(RenderError::Validation),
-        CurrentSurfaceTexture::Outdated
-        | CurrentSurfaceTexture::Lost
-        | CurrentSurfaceTexture::Timeout
-        | CurrentSurfaceTexture::Occluded => Ok(None),
-    }
+        CurrentSurfaceTexture::Outdated => {
+            context.configure_surface(target);
+            Acquired::Retry
+        }
+        CurrentSurfaceTexture::Timeout => Acquired::Retry,
+        CurrentSurfaceTexture::Lost => Acquired::Lost,
+        CurrentSurfaceTexture::Occluded => Acquired::Hidden,
+        CurrentSurfaceTexture::Validation => return Err(RenderError::Validation),
+    })
 }

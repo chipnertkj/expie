@@ -15,7 +15,9 @@ pub struct Surface {
     /// The window that the contents are shown in.
     pub(crate) window: Arc<Window>,
     /// Graphics state for presenting to the window.
-    pub(crate) target: RenderSurface<'static>,
+    ///
+    /// [`None`] if it was lost and has to be created again.
+    pub(crate) target: Option<RenderSurface<'static>>,
 }
 
 impl Surface {
