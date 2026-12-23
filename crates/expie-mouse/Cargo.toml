@@ -22,6 +22,12 @@ windows-sys = { workspace = true, features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+wayland-client = { workspace = true, features = ["dlopen", "system"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+wayland-server = { workspace = true }
+
 [dev-dependencies]
 expie-layout = { workspace = true }
 expie-solver = { workspace = true }

@@ -13,7 +13,7 @@ pub enum ListenError {
     #[error("windowing system is not supported")]
     Unsupported,
     /// The system refused, for example because the window belongs to a
-    /// different thread.
+    /// different thread or the connection to the system is broken.
     #[error("system does not allow listening to the window")]
     Refused,
 }

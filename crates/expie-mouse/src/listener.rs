@@ -29,7 +29,7 @@ impl Queue {
 /// Works with any library that creates windows. Fingers and pens are left out,
 /// even where the system would present them as a mouse.
 ///
-/// Only Windows is supported at the moment.
+/// Only Windows and Wayland are supported at the moment.
 #[derive(Debug)]
 pub struct MouseListener {
     /// Input to be returned by [`Self::inputs`].
@@ -50,7 +50,8 @@ impl MouseListener {
     /// # Errors
     /// - [`ListenError::Handle`] if the window has no handle at the moment.
     /// - [`ListenError::Unsupported`] if the windowing system is not supported.
-    /// - [`ListenError::Refused`] if the window belongs to a different thread.
+    /// - [`ListenError::Refused`] if the window belongs to a different thread,
+    ///   or the connection to the system is broken.
     pub fn new(
         window: &impl HasWindowHandle,
         display: impl HasDisplayHandle + 'static,

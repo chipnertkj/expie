@@ -4,6 +4,8 @@ use raw_window_handle::{HasDisplayHandle, RawWindowHandle, WindowHandle};
 
 use crate::{error::ListenError, listener::Queue};
 
+#[cfg(target_os = "linux")]
+mod wayland;
 #[cfg(windows)]
 mod windows;
 
@@ -16,6 +18,9 @@ pub(crate) enum Backend {
         /// Stops listening when dropped.
         _listener: windows::Listener,
     },
+    /// Shares the connection of the app to the Wayland compositor.
+    #[cfg(target_os = "linux")]
+    Wayland(wayland::Listener),
 }
 
 impl Backend {
@@ -37,15 +42,31 @@ impl Backend {
                     _listener: listener,
                 })
             }
+            #[cfg(target_os = "linux")]
+            RawWindowHandle::Wayland(handle) => {
+                let surface = handle.surface.as_ptr() as usize;
+                let listener = wayland::Listener::new(surface, display, queue.clone())?;
+                Ok(Self::Wayland(listener))
+            }
             _ => Err(ListenError::Unsupported),
         }
     }
 
     /// Add input to the queue, if the system does not do that by itself.
-    pub(crate) const fn poll(&self, _scale: f64) {
+    #[cfg_attr(
+        not(target_os = "linux"),
+        expect(unused_variables, reason = "used by Wayland")
+    )]
+    #[cfg_attr(
+        not(target_os = "linux"),
+        expect(clippy::missing_const_for_fn, reason = "not const for Wayland")
+    )]
+    pub(crate) fn poll(&self, scale: f64) {
         match self {
             #[cfg(windows)]
             Self::Windows { .. } => {}
+            #[cfg(target_os = "linux")]
+            Self::Wayland(listener) => listener.poll(scale),
         }
     }
 }
