@@ -222,7 +222,7 @@ impl<K, V> SeededSystem<K, V> {
             last_term: Vec::new(),
         };
         for constraint in constraints {
-            seeded.seed_constraint(constraint, &mut scratch, tolerance)?;
+            seeded.seed_constraint(&constraint, &mut scratch, tolerance)?;
         }
         seeded.watching = WatchMap::new(seeded.vars.len(), &scratch.watches);
         Ok(seeded)
@@ -262,7 +262,7 @@ impl<K, V> SeededSystem<K, V> {
     /// Seeds a [`Constraint`] into the [`SeededSystem`].
     fn seed_constraint(
         &mut self,
-        constraint: Constraint<K, V>,
+        constraint: &Constraint<K, V>,
         scratch: &mut SeedScratch<V>,
         tolerance: Tolerance<V>,
     ) -> SeedResult<(), K, V>
@@ -271,11 +271,11 @@ impl<K, V> SeededSystem<K, V> {
         V: Real,
     {
         match constraint {
-            Constraint::Seed(seed) => return self.push_seed(seed, tolerance),
+            Constraint::Seed(seed) => return self.push_seed(seed.clone(), tolerance),
             Constraint::LinearEq(eq) => self.seed_linear_eq(eq, scratch, tolerance),
-            Constraint::AbsDiff(eq) => self.seed_forward_eq(eq.into(), scratch),
-            Constraint::Min(eq) => self.seed_forward_eq(eq.into(), scratch),
-            Constraint::Max(eq) => self.seed_forward_eq(eq.into(), scratch),
+            Constraint::AbsDiff(eq) => self.seed_forward_eq(eq.clone().into(), scratch),
+            Constraint::Min(eq) => self.seed_forward_eq(eq.clone().into(), scratch),
+            Constraint::Max(eq) => self.seed_forward_eq(eq.clone().into(), scratch),
         }
         Ok(())
     }
@@ -333,7 +333,7 @@ impl<K, V> SeededSystem<K, V> {
     /// [`LinearEqTerm`]s' target variables.
     fn seed_linear_eq(
         &mut self,
-        linear_eq: LinearEq<K, V>,
+        linear_eq: &LinearEq<K, V>,
         scratch: &mut SeedScratch<V>,
         tolerance: Tolerance<V>,
     ) where
@@ -342,14 +342,10 @@ impl<K, V> SeededSystem<K, V> {
     {
         let eq_index = self.alloc_eq_index();
         let eq = EqWatchIndex::Linear(PackedIndex::new(self.linear_eqs.len()));
-        let LinearEq {
-            terms,
-            const_term: residual,
-        } = linear_eq;
         // Gather terms by target, combining like terms.
         let start = self.terms.len();
-        for LinearEqTerm { target, coeff } in terms {
-            let target = self.vars.mention(target);
+        for &LinearEqTerm { ref target, coeff } in linear_eq.terms() {
+            let target = self.vars.mention(target.clone());
             if target.index() >= scratch.last_term.len() {
                 scratch.last_term.resize(self.vars.len(), 0);
             }
@@ -379,7 +375,7 @@ impl<K, V> SeededSystem<K, V> {
             eq_index,
             terms_start: PackedIndex::new(start),
             terms_end: PackedIndex::new(self.terms.len()),
-            residual,
+            residual: linear_eq.const_term,
             unknowns,
         });
     }
