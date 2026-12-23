@@ -21,5 +21,5 @@ pub enum MouseButton {
     ///
     /// Windows only reports the five buttons above. Drivers of mice with more
     /// buttons usually let the user assign keys to them.
-    Other(u16),
+    Other(u8),
 }

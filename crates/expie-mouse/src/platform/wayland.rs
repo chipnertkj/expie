@@ -188,7 +188,7 @@ fn button(code: u32) -> Option<MouseButton> {
         2 => MouseButton::Middle,
         3 => MouseButton::Back,
         4 => MouseButton::Forward,
-        index @ 5..16 => MouseButton::Other(u16::try_from(index + 1).ok()?),
+        index @ 5..16 => MouseButton::Other(u8::try_from(index + 1).ok()?),
         _ => return None,
     })
 }
