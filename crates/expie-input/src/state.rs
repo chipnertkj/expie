@@ -3,7 +3,7 @@
 use expie_elab::{StableId, for_each_tuple_12};
 use expie_paint::kurbo::Point;
 
-use crate::{Areas, InputStore};
+use crate::{Areas, Click, InputStore};
 
 /// State of the pointer, kept by an app between passes.
 ///
@@ -19,6 +19,9 @@ pub struct InputState {
     pointer: Option<Point>,
     /// The area under the pointer, followed by all areas around it.
     hovered: Vec<StableId>,
+    /// The area that the main button was pressed on, followed by all areas
+    /// around it.
+    pressed: Vec<StableId>,
 }
 
 impl InputState {
@@ -46,6 +49,36 @@ impl InputState {
     pub fn is_hovered(&self, area: StableId) -> bool {
         self.hovered.contains(&area)
     }
+
+    /// Press the main button at the current position of the pointer.
+    ///
+    /// This changes the state of areas under the pointer, so a new pass is
+    /// needed to show it.
+    pub fn press_pointer(&mut self) {
+        self.pressed.clone_from(&self.hovered);
+    }
+
+    /// Release the main button.
+    ///
+    /// Returns the resulting [`Click`] and the area to [send](Areas::send) it
+    /// to, unless the pointer has left every area that was pressed.
+    ///
+    /// This changes the state of pressed areas, so a new pass is needed to show
+    /// it.
+    pub fn release_pointer(&mut self) -> Option<(StableId, Click)> {
+        let pressed = std::mem::take(&mut self.pressed);
+        let position = self.pointer?;
+        let mut hovered = self.hovered.iter();
+        let area = hovered.find(|area| pressed.contains(area))?;
+        Some((*area, Click { position }))
+    }
+
+    /// Check if the main button was pressed on an area, or on another area
+    /// inside of it, and is still held.
+    #[must_use = "getter"]
+    pub fn is_pressed(&self, area: StableId) -> bool {
+        self.pressed.contains(&area)
+    }
 }
 
 /// State that can be passed to the contents of an area using [`area_with`].
@@ -67,6 +100,13 @@ pub trait ReadState<S> {
 pub struct AreaState {
     /// Whether the pointer is over the area, or over another area inside of it.
     pub hovered: bool,
+    /// Whether the main button was pressed on the area, or on another area
+    /// inside of it, and is still held.
+    ///
+    /// Stays `true` when the pointer leaves the area. Releasing the button
+    /// there is not a click, so a button should look pressed only if
+    /// [`Self::hovered`] is also `true`.
+    pub pressed: bool,
 }
 
 impl<S: AsRef<InputStore>> ReadState<S> for AreaState {
@@ -74,6 +114,7 @@ impl<S: AsRef<InputStore>> ReadState<S> for AreaState {
         let state = store.as_ref().state();
         Self {
             hovered: state.is_hovered(area),
+            pressed: state.is_pressed(area),
         }
     }
 }

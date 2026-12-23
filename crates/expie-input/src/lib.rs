@@ -1,6 +1,7 @@
 #![doc = include_str!("../README.md")]
 
 pub mod event;
+pub mod pointer;
 pub mod state;
 pub mod term;
 
@@ -12,11 +13,12 @@ pub use self::{
     areas::Areas,
     event::Event,
     part::AreaPart,
+    pointer::{Click, InputBinding, InputDialect},
     state::{AreaState, InputState, ReadState},
     store::InputStore,
 };
 
 /// Prelude for building input term trees.
 pub mod term_prelude {
-    pub use crate::{state::AreaState, term::prelude::*};
+    pub use crate::{pointer::Click, state::AreaState, term::prelude::*};
 }
