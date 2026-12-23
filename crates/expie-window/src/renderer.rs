@@ -18,8 +18,10 @@ use crate::{Surface, error::RenderError};
 ///
 /// On Windows, instances with multiple backends were observed to terminate the
 /// process when a surface is dropped, so each one gets its own instance.
+// PERF: Vulkan goes first on Windows, as setting up shaders took 0.2-0.9 s with
+// it, compared to 2.7-6 s with DX12.
 const BACKENDS: &[Backends] = if cfg!(windows) {
-    &[Backends::DX12, Backends::VULKAN]
+    &[Backends::VULKAN, Backends::DX12]
 } else {
     &[Backends::PRIMARY]
 };
