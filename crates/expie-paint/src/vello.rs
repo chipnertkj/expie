@@ -57,42 +57,8 @@ impl<'id, S: Shape<'id>> Draw<'id> for Paint<'id, S> {
             let brush_transform = brush_transform(brush, cx);
             scene.fill(rule, Affine::IDENTITY, brush, brush_transform, &path);
         }
-        if let Some(Stroke { brush, width }) = &self.stroke {
-            let width = cx.length(*width)?;
-            let (path, width) = self.shape.resolve_stroke(cx, width)?;
-            if width > 0. {
-                let brush_transform = brush_transform(brush, cx);
-                let StrokeStyle {
-                    cap,
-                    join,
-                    dash,
-                    dash_phase,
-                } = self.stroke_style;
-                let mut style = kurbo::Stroke::new(width).with_join(join).with_caps(cap);
-                let mut pattern = None;
-                if let Some(Dash { on, off }) = dash {
-                    let [on, off] = [cx.length(on)?.max(MIN_DASH), cx.length(off)?];
-                    if off > 0. && on + off >= MIN_DASH_PERIOD {
-                        pattern = DashPattern::along(&path, on, off, dash_phase);
-                    }
-                    // Dots in corners should be as round as the others.
-                    if pattern.is_some() && cap == Cap::Round && on <= MIN_DASH {
-                        style = style.with_join(Join::Round);
-                    }
-                }
-                let transform = Affine::IDENTITY;
-                if let Some(pattern) = pattern {
-                    let DashPattern {
-                        path,
-                        offset,
-                        lengths,
-                    } = pattern;
-                    style = style.with_dashes(offset, lengths);
-                    scene.stroke(&style, transform, brush, brush_transform, &path);
-                } else {
-                    scene.stroke(&style, transform, brush, brush_transform, &path);
-                }
-            }
+        if let Some(stroke) = &self.stroke {
+            self.draw_stroke(stroke, cx, scene)?;
         }
         Ok(())
     }
@@ -100,6 +66,69 @@ impl<'id, S: Shape<'id>> Draw<'id> for Paint<'id, S> {
     fn location(&self) -> &'static Location<'static> {
         self.location
     }
+}
+
+impl<'id, S: Shape<'id>> Paint<'id, S> {
+    /// Draw a stroke along the outline of the shape.
+    ///
+    /// # Errors
+    /// If the shape or a length can't be resolved.
+    fn draw_stroke(
+        &self,
+        stroke: &Stroke<'id>,
+        cx: &ShapeCx<'id, '_>,
+        scene: &mut Scene,
+    ) -> Result<(), PaintErrorKind> {
+        let Stroke { brush, width } = stroke;
+        let width = cx.length(*width)?;
+        let (path, width) = self.shape.resolve_stroke(cx, width)?;
+        if width <= 0. {
+            return Ok(());
+        }
+        let StrokeStyle {
+            cap,
+            join,
+            dash,
+            dash_phase,
+        } = self.stroke_style;
+        let style = kurbo::Stroke::new(width).with_join(join).with_caps(cap);
+        let brush_transform = brush_transform(brush, cx);
+        let dash = dash.map(|dash| dash_lengths(dash, cx)).transpose()?;
+        let pattern = dash.flatten().and_then(|[on, off]| {
+            let pattern = DashPattern::along(&path, on, off, dash_phase)?;
+            Some((on, pattern))
+        });
+        let Some((on, pattern)) = pattern else {
+            scene.stroke(&style, Affine::IDENTITY, brush, brush_transform, &path);
+            return Ok(());
+        };
+        // Dots in corners should be as round as the others.
+        let is_dotted = cap == Cap::Round && on <= MIN_DASH;
+        let join = if is_dotted { Join::Round } else { join };
+        let DashPattern {
+            path,
+            offset,
+            lengths,
+        } = pattern;
+        let style = style.with_join(join).with_dashes(offset, lengths);
+        scene.stroke(&style, Affine::IDENTITY, brush, brush_transform, &path);
+        Ok(())
+    }
+}
+
+/// Get the lengths of a dash and a gap in pixels, or [`None`] if the line
+/// should be solid.
+///
+/// # Errors
+/// If a length can't be resolved.
+fn dash_lengths<'id>(
+    dash: Dash<'id>,
+    cx: &ShapeCx<'id, '_>,
+) -> Result<Option<[f64; 2]>, PaintErrorKind> {
+    let Dash { on, off } = dash;
+    let [on, off] = [cx.length(on)?.max(MIN_DASH), cx.length(off)?];
+    let is_visible = off > 0. && on + off >= MIN_DASH_PERIOD;
+    Ok(is_visible.then_some([on, off]))
 }
 
 /// Get the transform that places `brush` in the area of the layout term.
