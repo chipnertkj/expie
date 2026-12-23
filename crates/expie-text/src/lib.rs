@@ -1,5 +1,6 @@
 #![doc = include_str!("../README.md")]
 
+pub mod item;
 pub mod style;
 pub mod term;
 
@@ -8,7 +9,6 @@ mod cache;
 mod decoration;
 mod engine;
 mod feature;
-mod item;
 
 pub use self::engine::{TextEngine, TextStore};
 

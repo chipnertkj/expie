@@ -14,7 +14,7 @@ use parley::VerticalAlign;
 
 use crate::{
     arrange::InlineNode,
-    term::{TextCx, TextItem},
+    item::{TextCx, TextItem},
 };
 
 /// Term placed within a [`Text`].
