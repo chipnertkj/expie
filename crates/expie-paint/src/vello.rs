@@ -14,10 +14,10 @@ use crate::{
     kurbo::{self, Affine, Cap, Join},
     peniko::{Brush, Fill},
     store::PaintOp,
-    term::{Paint, Stroke},
+    term::{Clip, Paint, Stroke},
 };
 
-/// Dyn-compatible drawing of a [`Paint`] with any [`Shape`].
+/// Dyn-compatible drawing of a [`Paint`] or [`Clip`] with any [`Shape`].
 pub(crate) trait Draw<'id>: Debug {
     /// Draw into `scene`, resolving the shape using `cx`.
     fn draw(&self, cx: &ShapeCx<'id, '_>, scene: &mut Scene) -> Result<(), PaintErrorKind>;
@@ -68,6 +68,19 @@ fn brush_transform(brush: &Brush, cx: &ShapeCx<'_, '_>) -> Option<Affine> {
     }
 }
 
+/// Begins a layer. It must be ended separately, after drawing its contents.
+impl<'id, S: Shape<'id>> Draw<'id> for Clip<S> {
+    fn draw(&self, cx: &ShapeCx<'id, '_>, scene: &mut Scene) -> Result<(), PaintErrorKind> {
+        let path = self.shape.resolve(cx)?;
+        scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &path);
+        Ok(())
+    }
+
+    fn location(&self) -> &'static Location<'static> {
+        self.location
+    }
+}
+
 impl<'id> PaintStore<'id> {
     /// Draw all collected paints into a new [`Scene`].
     ///
@@ -89,13 +102,18 @@ impl<'id> PaintStore<'id> {
         scene_metrics: SceneMetrics,
     ) -> Result<Scene, PaintError> {
         let mut scene = Scene::new();
-        for PaintOp { node, paint } in &self.ops {
-            ShapeCx::new(hierarchy, layout, scene_metrics, *node)
-                .and_then(|cx| paint.draw(&cx, &mut scene))
-                .map_err(|kind| PaintError {
-                    kind,
-                    location: paint.location(),
-                })?;
+        for op in &self.ops {
+            match op {
+                PaintOp::Draw { node, draw } => {
+                    ShapeCx::new(hierarchy, layout, scene_metrics, *node)
+                        .and_then(|cx| draw.draw(&cx, &mut scene))
+                        .map_err(|kind| PaintError {
+                            kind,
+                            location: draw.location(),
+                        })?;
+                }
+                PaintOp::PopLayer => scene.pop_layer(),
+            }
         }
         Ok(scene)
     }

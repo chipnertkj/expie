@@ -5,12 +5,16 @@
 //!
 //! [`Term`]: expie_elab::Term
 
+mod clip;
 mod paint;
 
 /// Explicit prelude for this module to be exported from
 /// [`crate::term_prelude`].
 pub(crate) mod prelude {
-    pub use super::paint::Paint;
+    pub use super::{
+        clip::{Clip, clip},
+        paint::Paint,
+    };
 }
 
 pub use self::{paint::Stroke, prelude::*};

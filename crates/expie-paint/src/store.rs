@@ -2,7 +2,11 @@
 
 use expie_elab::{EffectDialect, Host, NodeId, PassCx};
 
-use crate::{Shape, term::Paint, vello::Draw};
+use crate::{
+    Shape,
+    term::{Clip, Paint},
+    vello::Draw,
+};
 
 /// Paints collected while lowering terms.
 ///
@@ -18,13 +22,26 @@ pub struct PaintStore<'id> {
 
 /// A single drawing operation.
 #[derive(Debug)]
-pub(crate) struct PaintOp<'id> {
-    /// The node under which the operation was lowered.
-    pub(crate) node: Option<NodeId<'id>>,
-    /// The paint to draw.
-    // PERF: Boxing costs one small allocation per paint, which is little
-    // compared to solving the layout of the node it belongs to.
-    pub(crate) paint: Box<dyn Draw<'id> + 'id>,
+pub(crate) enum PaintOp<'id> {
+    /// Draw a paint or begin a clip layer.
+    Draw {
+        /// The node under which the operation was lowered.
+        node: Option<NodeId<'id>>,
+        /// The paint or clip to draw.
+        // PERF: Boxing costs one small allocation per paint, which is little
+        // compared to solving the layout of the node it belongs to.
+        draw: Box<dyn Draw<'id> + 'id>,
+    },
+    /// End the most recently started layer.
+    PopLayer,
+}
+
+impl<'id> PaintStore<'id> {
+    /// Append a [`PaintOp::Draw`].
+    fn push_draw(&mut self, node: Option<NodeId<'id>>, draw: impl Draw<'id> + 'id) {
+        let draw = Box::new(draw);
+        self.ops.push(PaintOp::Draw { node, draw });
+    }
 }
 
 /// Implement [`AsMut<Self>`] for [`PaintPass`] usage.
@@ -41,13 +58,34 @@ pub trait PaintPass<'id> {
     /// The paint uses the area of the closest layout node, starting with `node`
     /// and continuing with its ancestors.
     fn push_paint<S: Shape<'id>>(&mut self, node: Option<NodeId<'id>>, paint: Paint<'id, S>);
+
+    /// Clip everything drawn inside of `f`.
+    ///
+    /// The shape of the clip uses the same area as a paint pushed with `node`.
+    fn with_clip<S: Shape<'id>, R>(
+        &mut self,
+        node: Option<NodeId<'id>>,
+        clip: Clip<S>,
+        f: impl FnOnce(&mut Self) -> R,
+    ) -> R;
 }
 
 /// Implement [`PaintPass`] for [`PaintStore`].
 impl<'id> PaintPass<'id> for PaintStore<'id> {
     fn push_paint<S: Shape<'id>>(&mut self, node: Option<NodeId<'id>>, paint: Paint<'id, S>) {
-        let paint = Box::new(paint);
-        self.ops.push(PaintOp { node, paint });
+        self.push_draw(node, paint);
+    }
+
+    fn with_clip<S: Shape<'id>, R>(
+        &mut self,
+        node: Option<NodeId<'id>>,
+        clip: Clip<S>,
+        f: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        self.push_draw(node, clip);
+        let result = f(self);
+        self.ops.push(PaintOp::PopLayer);
+        result
     }
 }
 
@@ -60,5 +98,17 @@ where
 {
     fn push_paint<S: Shape<'id>>(&mut self, node: Option<NodeId<'id>>, paint: Paint<'id, S>) {
         self.store_mut().as_mut().push_paint(node, paint);
+    }
+
+    fn with_clip<S: Shape<'id>, R>(
+        &mut self,
+        node: Option<NodeId<'id>>,
+        clip: Clip<S>,
+        f: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        self.store_mut().as_mut().push_draw(node, clip);
+        let result = f(self);
+        self.store_mut().as_mut().ops.push(PaintOp::PopLayer);
+        result
     }
 }

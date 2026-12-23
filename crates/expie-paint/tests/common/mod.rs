@@ -87,7 +87,16 @@ pub fn assert_scene_eq(scene: &Scene, draw: impl FnOnce(&mut Scene)) {
     let mut expected = Scene::new();
     draw(&mut expected);
     let [scene, expected] = [scene, &expected].map(Scene::encoding);
-    assert_eq!(scene.path_data, expected.path_data);
+    // Compare coordinates by value, since layout may produce negative zeros.
+    let [path, expected_path] = [scene, expected].map(|scene| {
+        scene
+            .path_data
+            .iter()
+            .copied()
+            .map(f32::from_bits)
+            .collect::<Vec<_>>()
+    });
+    assert_eq!(path, expected_path);
     let [tags, expected_tags] =
         [scene, expected].map(|scene| scene.draw_tags.iter().map(|tag| tag.0).collect::<Vec<_>>());
     assert_eq!(tags, expected_tags);
