@@ -69,6 +69,58 @@ impl<K, V> Default for VarTable<K, V> {
 }
 
 impl<K, V> VarTable<K, V> {
+    /// Create a table in which the keys of every pair share one variable.
+    ///
+    /// The variable is known by the key that was mentioned first.
+    ///
+    /// # Panics
+    /// If the table exceeds the range of a [`PackedIndex`].
+    #[must_use = "constructor"]
+    pub(in crate::solve) fn merged<'a>(pairs: impl IntoIterator<Item = [&'a K; 2]>) -> Self
+    where
+        K: DenseKey + 'a,
+    {
+        let mut table = Self::default();
+        // Variable that each variable was merged into, or itself.
+        // Always refers to an earlier variable, so the first one of a group is
+        // its root.
+        let mut parents: Vec<VarId> = Vec::new();
+        for pair in pairs {
+            let [a, b] = pair.map(|key| {
+                let var = table.mention(key.clone());
+                if var.index() == parents.len() {
+                    parents.push(var);
+                }
+                find_root(&mut parents, var)
+            });
+            let (first, second) = if a.index() <= b.index() {
+                (a, b)
+            } else {
+                (b, a)
+            };
+            parents[second.index()] = first;
+        }
+        // Keep only the roots, moving them to the front of the table.
+        let mut roots = 0;
+        for index in 0..parents.len() {
+            let parent = parents[index].index();
+            parents[index] = if parent == index {
+                table.keys.swap(roots, index);
+                roots += 1;
+                VarId(PackedIndex::new(roots - 1))
+            } else {
+                // Earlier entries have already been replaced.
+                parents[parent]
+            };
+        }
+        table.keys.truncate(roots);
+        table.bindings.truncate(roots);
+        for var in table.ids.iter_mut().flatten() {
+            *var = parents[var.index()];
+        }
+        table
+    }
+
     /// Get the number of variables mentioned so far.
     #[must_use = "length check"]
     pub(in crate::solve) const fn len(&self) -> usize {
@@ -175,6 +227,17 @@ impl<K, V> VarTable<K, V> {
             .zip(&self.bindings)
             .filter_map(|(key, binding)| Some((key, &binding.as_ref()?.value)))
     }
+}
+
+/// Follow `parents` to the root of the group that contains `var`.
+fn find_root(parents: &mut [VarId], mut var: VarId) -> VarId {
+    while parents[var.index()] != var {
+        // PERF: Skipping every other parent keeps the paths short.
+        let next = parents[parents[var.index()].index()];
+        parents[var.index()] = next;
+        var = next;
+    }
+    var
 }
 
 impl<K, V> IntoIterator for VarTable<K, V> {

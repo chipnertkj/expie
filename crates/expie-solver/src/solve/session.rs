@@ -39,6 +39,44 @@ impl<K, V> SolveSession<K, V> {
         Ok(Self { seeded })
     }
 
+    /// Seed a new session, storing variables that are equal to each other as
+    /// one.
+    ///
+    /// Two variables are equal if a [`LinearEq`] with two opposite terms sums
+    /// up to zero, or if both are equal to a third variable.
+    ///
+    /// [`LinearEq`]: crate::LinearEq
+    ///
+    /// # Differences from [`Self::new`]
+    /// - Solving is faster, as values are not copied between equal variables.
+    /// - [`Self::get`] accepts every variable, but wherever the session or its
+    ///   errors name a variable, they name one for the whole group.
+    /// - Equalities determine no values and have no [`Self::eq_vars`].
+    /// - All seeds of a group must agree with each other according to their
+    ///   [`SeedProvenance`]. [`Self::new`] compares the seeds of different
+    ///   variables with [`Tolerance::residual`].
+    /// - Merging may reveal the value of a variable that [`Self::new`] leaves
+    ///   undetermined, e.g. `a` in `a + b = 10` if `a` equals `b`.
+    ///
+    /// Constraint indices are the same for both. A system that fails to solve
+    /// can be solved again using [`Self::new`] for a more detailed error.
+    ///
+    /// [`SeedProvenance`]: crate::SeedProvenance
+    ///
+    /// # Errors
+    /// - [`SeedError`] when initial seeds conflict.
+    pub fn merged(
+        system: &[Constraint<K, V>],
+        tolerance: Tolerance<V>,
+    ) -> Result<Self, SeedError<K, V>>
+    where
+        K: DenseKey,
+        V: Real,
+    {
+        let seeded = SeededSystem::seed_merged(system, tolerance)?;
+        Ok(Self { seeded })
+    }
+
     /// Propagate constraints to fixpoint.
     ///
     /// # Errors

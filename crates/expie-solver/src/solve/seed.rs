@@ -180,12 +180,21 @@ struct SeedScratch<V> {
     last_term: Vec<usize>,
 }
 
-impl<K, V> SeededSystem<K, V> {
-    /// Creates a new, empty [`SeededSystem`] structure.
-    #[must_use = "constructor"]
-    fn new() -> Self {
+impl<V> Default for SeedScratch<V> {
+    fn default() -> Self {
         Self {
-            vars: VarTable::default(),
+            watches: Vec::new(),
+            last_term: Vec::new(),
+        }
+    }
+}
+
+impl<K, V> SeededSystem<K, V> {
+    /// Creates a new [`SeededSystem`] structure without any constraints.
+    #[must_use = "constructor"]
+    fn new(vars: VarTable<K, V>) -> Self {
+        Self {
+            vars,
             watching: WatchMap::default(),
             terms: Vec::new(),
             linear_eqs: Vec::new(),
@@ -216,13 +225,38 @@ impl<K, V> SeededSystem<K, V> {
         K: DenseKey,
         V: Real,
     {
-        let mut seeded = Self::new();
-        let mut scratch = SeedScratch {
-            watches: Vec::new(),
-            last_term: Vec::new(),
-        };
+        let mut seeded = Self::new(VarTable::default());
+        let mut scratch = SeedScratch::default();
         for constraint in constraints {
             seeded.seed_constraint(&constraint, &mut scratch, tolerance)?;
+        }
+        seeded.watching = WatchMap::new(seeded.vars.len(), &scratch.watches);
+        Ok(seeded)
+    }
+
+    /// Seeds the [`SeededSystem`] with a list of [`Constraint`]s, storing equal
+    /// variables as one.
+    ///
+    /// Every constraint is assigned the same index as in [`Self::seed`].
+    #[must_use = "constructor, performs solver seeding"]
+    pub(in crate::solve) fn seed_merged(
+        constraints: &[Constraint<K, V>],
+        tolerance: Tolerance<V>,
+    ) -> SeedResult<Self, K, V>
+    where
+        K: DenseKey,
+        V: Real,
+    {
+        let pairs = constraints.iter().filter_map(|c| c.equal_vars(tolerance));
+        let mut seeded = Self::new(VarTable::merged(pairs));
+        let mut scratch = SeedScratch::default();
+        for constraint in constraints {
+            if constraint.equal_vars(tolerance).is_some() {
+                // Already satisfied by sharing the variable.
+                seeded.alloc_eq_index();
+            } else {
+                seeded.seed_constraint(constraint, &mut scratch, tolerance)?;
+            }
         }
         seeded.watching = WatchMap::new(seeded.vars.len(), &scratch.watches);
         Ok(seeded)

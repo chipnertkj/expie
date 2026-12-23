@@ -4,8 +4,10 @@
 
 use std::ops::{Mul, Neg};
 
-use num_traits::{One, Zero};
+use num_traits::{One, Zero, real::Real};
 use smallvec::SmallVec;
+
+use crate::Tolerance;
 
 /// An algebraic relationship expressed between variables in a [`System`].
 ///
@@ -22,6 +24,20 @@ pub enum Constraint<K, V> {
     Min(Min<K>),
     /// Choose the maximum of two variables.
     Max(Max<K>),
+}
+
+impl<K, V> Constraint<K, V> {
+    /// Get the two variables of a constraint which states that they are equal.
+    #[must_use = "getter"]
+    pub(crate) fn equal_vars(&self, tolerance: Tolerance<V>) -> Option<[&K; 2]>
+    where
+        V: Real,
+    {
+        match self {
+            Self::LinearEq(eq) => eq.equal_vars(tolerance),
+            _ => None,
+        }
+    }
 }
 
 impl<K, V> AsRef<Self> for Constraint<K, V> {
@@ -251,6 +267,21 @@ pub struct LinearEq<K, V> {
 }
 
 impl<K, V> LinearEq<K, V> {
+    /// Get the two variables of an equation which states that they are equal.
+    #[must_use = "getter"]
+    pub(crate) fn equal_vars(&self, tolerance: Tolerance<V>) -> Option<[&K; 2]>
+    where
+        V: Real,
+    {
+        let [a, b] = &self.terms[..] else {
+            return None;
+        };
+        let equal = self.const_term.is_zero()
+            && a.coeff == -b.coeff
+            && !tolerance.coeff_or_zero(a.coeff).is_zero();
+        equal.then_some([&a.target, &b.target])
+    }
+
     /// Returns an iterator over the terms in the equation.
     pub fn terms(&self) -> impl Iterator<Item = &LinearEqTerm<K, V>> {
         self.terms.iter()
