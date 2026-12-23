@@ -10,9 +10,12 @@ use expie_paint::{
 
 mod contents;
 mod on;
+mod part;
+mod state;
 
 use self::{contents::Contents, on::On};
-use crate::{InputStore, area::AreaPart, event::Event};
+pub use self::{part::AreaPart, state::ReadState};
+use crate::{InputStore, event::Event};
 
 /// Interactive area [`Term`].
 #[derive(Debug, Clone)]

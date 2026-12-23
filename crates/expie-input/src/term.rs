@@ -4,7 +4,10 @@
 
 mod area;
 
-pub use self::area::{Area, area};
+pub use self::{
+    area::{AreaPart, ReadState},
+    prelude::*,
+};
 
 /// Explicit prelude for this module to be exported from
 /// [`crate::term_prelude`].
