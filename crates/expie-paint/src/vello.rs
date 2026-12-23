@@ -10,8 +10,9 @@ use expie_layout::primitive::{Float, Layout, unit::SceneMetrics};
 
 use crate::{
     PaintStore, Shape, ShapeCx,
+    dash::DashPattern,
     error::{PaintError, PaintErrorKind},
-    kurbo::{self, Affine, Rect},
+    kurbo::{self, Affine, Cap, Join, Rect},
     peniko::{BlendMode, Brush, Fill},
     store::PaintOp,
     term::{Clip, Dash, Paint, Stroke, StrokeStyle},
@@ -58,9 +59,14 @@ impl<'id, S: Shape<'id>> Draw<'id> for Paint<'id, S> {
                 let StrokeStyle { cap, join, dash } = self.stroke_style;
                 let mut style = kurbo::Stroke::new(width).with_join(join).with_caps(cap);
                 if let Some(Dash { on, off }) = dash {
-                    let [on, off] = [cx.length(on)?.max(MIN_DASH), cx.length(off)?.max(0.)];
-                    if on + off >= MIN_DASH_PERIOD {
-                        style = style.with_dashes(0., [on, off]);
+                    let [on, off] = [cx.length(on)?.max(MIN_DASH), cx.length(off)?];
+                    if off > 0. && on + off >= MIN_DASH_PERIOD {
+                        let DashPattern { offset, lengths } = DashPattern::along(&path, on, off);
+                        style = style.with_dashes(offset, lengths);
+                        // Dots in corners should be as round as the others.
+                        if cap == Cap::Round && on <= MIN_DASH {
+                            style = style.with_join(Join::Round);
+                        }
                     }
                 }
                 scene.stroke(&style, Affine::IDENTITY, brush, brush_transform, &path);

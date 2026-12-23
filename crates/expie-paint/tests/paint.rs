@@ -181,10 +181,17 @@ fn stroke_is_split_into_dashes() {
     .expect("scene");
     assert_scene_eq(&scene, |scene| {
         let rect = Rect::new(2., 2., 238., 118.);
+        let on = f64::from(0.05_f32 * 240.);
+        // The closest fit is 13 dashes for 236 pixels, and 6 for 116.
+        let sides = [(236., 13_u8), (116., 6)].map(|(length, count)| {
+            let period = length / f64::from(count);
+            std::iter::repeat_n([on, period - on], count.into())
+        });
+        let dashes = sides.into_iter().flatten().flatten();
         let style = Stroke::new(4.)
             .with_join(Join::Miter)
             .with_caps(Cap::Butt)
-            .with_dashes(0., [f64::from(0.05_f32 * 240.), 6.]);
+            .with_dashes(on / 2., dashes);
         scene.stroke(&style, Affine::IDENTITY, css::BLUE, None, &rect);
         draw_stroke(scene, 4., &rect);
         draw_stroke(scene, 4., &rect);

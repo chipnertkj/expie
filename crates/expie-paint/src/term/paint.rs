@@ -58,7 +58,8 @@ pub struct StrokeStyle<'id> {
 pub struct Dash<'id> {
     /// Length of each dash, excluding its caps.
     pub on: Length<'id>,
-    /// Length of the gap between neighboring dashes.
+    /// Length of the gap between neighboring dashes, which is approximate for
+    /// boxes.
     pub off: Length<'id>,
 }
 
@@ -138,7 +139,11 @@ impl<'id, S> Paint<'id, S> {
     /// Caps are added to both ends of every dash, taking up space in the gaps.
     /// For round dots, set `on` to zero and use [`Cap::Round`].
     ///
-    /// Patterns that are too short to be visible are drawn as a solid stroke.
+    /// Boxes have a dash in the middle of every corner. The gaps on each side
+    /// are resized to make the pattern fit.
+    ///
+    /// Patterns without a gap, and those too short to be visible, are drawn as
+    /// a solid stroke.
     #[must_use = "builder"]
     pub fn dash(mut self, on: impl Into<Length<'id>>, off: impl Into<Length<'id>>) -> Self {
         self.stroke_style.dash = Some(Dash {
