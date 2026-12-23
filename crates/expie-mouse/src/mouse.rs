@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use expie_elab::StableId;
-use expie_input::{Areas, Modifiers};
+use expie_input::{Areas, Modifiers, event::Handler};
 use expie_paint::kurbo::Point;
 
 use crate::{
@@ -263,8 +263,9 @@ impl Mouse {
         E: 'static,
         B: Bindings<'a, E>,
     {
-        let handler = shown.handler(self.hovered.iter().copied())?;
+        let handler: &Handler<MouseWheel, E> = shown.handler(self.hovered.iter().copied())?;
         Some(handler.call(&MouseWheel {
+            area: shown.areas.rect(handler.area())?,
             position,
             delta,
             modifiers: self.modifiers,

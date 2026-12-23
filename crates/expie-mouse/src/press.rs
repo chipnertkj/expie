@@ -103,6 +103,7 @@ impl Press {
     {
         let handler = self.handler(shown)?;
         Some(handler.call(&MousePress {
+            area: shown.areas.rect(handler.area())?,
             position: self.start,
             modifiers,
         }))
@@ -116,6 +117,7 @@ impl Press {
     {
         let handler = self.handler(shown)?;
         Some(handler.call(&MouseRelease {
+            area: shown.areas.rect(handler.area())?,
             position: self.position,
             modifiers,
         }))
@@ -142,6 +144,7 @@ impl Press {
             let double = self.second.then(|| {
                 let handler = shown.button_handler([area], self.button)?;
                 Some(handler.call(&MouseDoubleClick {
+                    area: shown.areas.rect(handler.area())?,
                     position,
                     modifiers,
                 }))
@@ -149,6 +152,7 @@ impl Press {
             double.flatten().or_else(|| {
                 let handler = shown.button_handler([area], self.button)?;
                 Some(handler.call(&MouseClick {
+                    area: shown.areas.rect(handler.area())?,
                     position,
                     modifiers,
                 }))
@@ -187,6 +191,7 @@ impl Press {
         self.dragged = Some(handler.area());
         self.last = position;
         Some(handler.call(&MouseDrag {
+            area: shown.areas.rect(handler.area())?,
             start,
             position,
             delta,

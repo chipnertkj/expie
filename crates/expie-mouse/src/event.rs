@@ -5,7 +5,7 @@
 //! of the contents of the window.
 
 use expie_input::Modifiers;
-use expie_paint::kurbo::{Point, Vec2};
+use expie_paint::kurbo::{Point, Rect, Vec2};
 
 /// A button was pressed.
 ///
@@ -33,6 +33,8 @@ use expie_paint::kurbo::{Point, Vec2};
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MousePress {
+    /// The smallest box around the area that handles this event.
+    pub area: Rect,
     /// Position of the mouse in the window.
     pub position: Point,
     /// Modifier keys held at the time of the press.
@@ -46,6 +48,8 @@ pub struct MousePress {
 /// press. Also sent when the system takes the mouse away.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MouseRelease {
+    /// The smallest box around the area that handles this event.
+    pub area: Rect,
     /// The last known position of the mouse.
     pub position: Point,
     /// Modifier keys held at the time of the release.
@@ -63,6 +67,8 @@ pub struct MouseRelease {
 /// [`MouseArea::on_mouse_click_with`]: crate::MouseArea::on_mouse_click_with
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MouseClick {
+    /// The smallest box around the area that handles this event.
+    pub area: Rect,
     /// Position of the mouse in the window, at the time of the release.
     pub position: Point,
     /// Modifier keys held at the time of the release.
@@ -80,6 +86,8 @@ pub struct MouseClick {
 /// [`MouseSettings::drag_threshold`]: crate::MouseSettings::drag_threshold
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MouseDoubleClick {
+    /// The smallest box around the area that handles this event.
+    pub area: Rect,
     /// Position of the mouse in the window, at the time of the last release.
     pub position: Point,
     /// Modifier keys held at the time of the last release.
@@ -100,20 +108,22 @@ pub struct MouseDoubleClick {
 ///
 /// # Examples
 ///
-/// A fader can add up [`Self::delta`] to follow the mouse, and move slower
-/// while Shift is held:
+/// A fader can add up [`Self::delta`] to follow the mouse at any size, and move
+/// slower while Shift is held:
 ///
 /// ```
 /// use expie_mouse::MouseDrag;
 ///
-/// /// Move a fader that is `height` units tall, with values from 0 to 1.
-/// fn move_fader(value: f64, height: f64, drag: &MouseDrag) -> f64 {
+/// /// Move a fader with values from 0 to 1.
+/// fn move_fader(value: f64, drag: &MouseDrag) -> f64 {
 ///     let speed = if drag.modifiers.shift { 0.1 } else { 1. };
-///     (value - speed * drag.delta.y / height).clamp(0., 1.)
+///     (value - speed * drag.delta.y / drag.area.height()).clamp(0., 1.)
 /// }
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MouseDrag {
+    /// The smallest box around the area that handles this event.
+    pub area: Rect,
     /// Position of the mouse when the button was pressed.
     pub start: Point,
     /// Current position of the mouse.
@@ -143,6 +153,8 @@ pub struct MouseDrag {
 /// Sent to the innermost of the areas under the mouse that handles it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MouseWheel {
+    /// The smallest box around the area that handles this event.
+    pub area: Rect,
     /// Position of the mouse in the window.
     pub position: Point,
     /// How far to move the contents or a value.

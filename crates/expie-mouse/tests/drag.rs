@@ -10,6 +10,7 @@ use expie_layout::{
     term_prelude::*,
 };
 use expie_mouse::{MouseBinding, MouseButton, MouseDialect, MouseSettings, term_prelude::*};
+use expie_paint::kurbo::Rect;
 
 /// Message of the test tree.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -35,7 +36,10 @@ fn build(host: &TestHost, handle: bool) -> (Areas, Vec<MouseBinding<Msg>>) {
     host.scope(|mut pass, mut effects: Effects<MouseDialect, Msg>| {
         let handle = handle.then(|| area(()));
         let fader = area(Array::horizontal().child(handle.map(|area| frame(50, 50).child(area))));
-        let fader = fader.on_mouse_drag(|drag| Msg::Fader(drag.delta.x));
+        let fader = fader.on_mouse_drag(|drag| {
+            assert_eq!(drag.area, Rect::new(0., 0., 50., 50.));
+            Msg::Fader(drag.delta.x)
+        });
         let fader = frame(50, 50).child(fader.on_mouse_click(Msg::Reset));
         let button = frame(50, 50).child(area(()).on_mouse_click(Msg::Button));
         let knob = area(()).with(MouseDragThreshold(0.));

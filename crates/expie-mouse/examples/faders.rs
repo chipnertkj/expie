@@ -22,7 +22,7 @@ use expie_layout::{
 use expie_mouse::{
     Mouse, MouseBinding, MouseDialect, MouseListener, MouseSettings, WheelDelta, term_prelude::*,
 };
-use expie_paint::{PaintStore, Scene, peniko::color::palette::css, term_prelude::*};
+use expie_paint::{PaintStore, Scene, kurbo::Rect, peniko::color::palette::css, term_prelude::*};
 use expie_solver::Tolerance;
 use expie_window::{
     Renderer, Surface,
@@ -118,7 +118,10 @@ impl Host for FadersHost {
 const TRAVEL: f32 = 240.;
 
 /// Distance that a fader moves for each step of the mouse wheel.
-const STEP: f32 = 12.;
+const STEP: f64 = 12.;
+
+/// Height of the handle.
+const HANDLE: f32 = 28.;
 
 /// Message of a [`fader`].
 #[derive(Debug, Clone, Copy)]
@@ -140,10 +143,10 @@ struct Channel {
     muted: bool,
 }
 
-/// Get the change of a value from a movement down.
-fn change(distance: f64, modifiers: Modifiers) -> f32 {
+/// Get the change of a value from a movement down on a fader.
+fn change(distance: f64, fader: Rect, modifiers: Modifiers) -> f32 {
     #[expect(clippy::cast_possible_truncation, reason = "values use f32")]
-    let change = -distance as f32 / TRAVEL;
+    let change = -(distance / (fader.height() - f64::from(HANDLE))) as f32;
     let speed = if modifiers.shift { 0.1 } else { 1. };
     speed * change
 }
@@ -162,7 +165,7 @@ fn fader<'id>(channel: Channel) -> impl Term<'id, FadersHost, MouseDialect, Fade
             MouseState { hovered: true, .. } => css::WHITE,
             _ => css::LIGHT_GRAY,
         };
-        let handle = frame(56, 28).child(rounded(6).fill(color));
+        let handle = frame(56, HANDLE).child(rounded(6).fill(color));
         (
             rounded(8).fill(track),
             Array::vertical().child((frame(56, (1. - value) * TRAVEL), handle)),
@@ -172,15 +175,15 @@ fn fader<'id>(channel: Channel) -> impl Term<'id, FadersHost, MouseDialect, Fade
         .with(MouseDragThreshold(2.))
         .on_mouse_double_click(FaderMsg::Reset)
         .on_mouse_press_with(MouseButton::Secondary, |_| FaderMsg::ToggleMute)
-        .on_mouse_drag(move |drag| FaderMsg::Move(change(drag.delta.y, drag.modifiers)))
+        .on_mouse_drag(move |drag| FaderMsg::Move(change(drag.delta.y, drag.area, drag.modifiers)))
         .on_mouse_wheel(move |wheel| {
             let distance = match wheel.delta {
-                WheelDelta::Steps(steps) => steps.y * f64::from(STEP),
+                WheelDelta::Steps(steps) => steps.y * STEP,
                 WheelDelta::Distance(distance) => distance.y,
             };
-            FaderMsg::Move(change(distance, wheel.modifiers))
+            FaderMsg::Move(change(distance, wheel.area, wheel.modifiers))
         });
-    frame(56, TRAVEL + 28.).child(area)
+    frame(56, TRAVEL + HANDLE).child(area)
 }
 
 /// Message of the app, with the index of a fader.

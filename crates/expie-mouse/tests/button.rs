@@ -7,6 +7,7 @@ use expie_elab::{Effects, trait_prelude::*};
 use expie_input::{Areas, term_prelude::*};
 use expie_layout::term_prelude::*;
 use expie_mouse::{MouseBinding, MouseDialect, term_prelude::*};
+use expie_paint::kurbo::Rect;
 
 /// Message of the test tree.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -29,10 +30,16 @@ fn build(host: &TestHost) -> (Areas, Vec<MouseBinding<Msg>>) {
         let clip = area(())
             .on_mouse_click(Msg::Select)
             .on_mouse_click_with(MouseButton::Other(6), |_| Msg::Split)
-            .on_mouse_drag(|drag| Msg::MoveClip(drag.delta.x));
+            .on_mouse_drag(|drag| {
+                assert_eq!(drag.area, Rect::new(0., 0., 50., 50.));
+                Msg::MoveClip(drag.delta.x)
+            });
         let clip = Array::horizontal().child(frame(50, 50).child(clip));
         let timeline = area(clip)
-            .on_mouse_click_with(MouseButton::Secondary, |click| Msg::Menu(click.position.x))
+            .on_mouse_click_with(MouseButton::Secondary, |click| {
+                assert_eq!(click.area, Rect::new(0., 0., 100., 50.));
+                Msg::Menu(click.position.x)
+            })
             .on_mouse_drag_with(MouseButton::Middle, |drag| Msg::Pan(drag.delta.x));
         pass.cx(&mut effects, |mut cx| {
             frame(100, 50).child(timeline).lower(&mut cx);
