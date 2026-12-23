@@ -9,7 +9,7 @@ use expie_solver::{
     SolveSession, Undetermined,
     error::{
         BindError, ClassifyError, ForwardPropagateError, LinearPropagateError, PropagateError,
-        SeedError,
+        SeedError, SolveError,
     },
 };
 
@@ -97,6 +97,20 @@ impl<'id> LayoutStore<'id> {
         }
     }
 
+    /// Explain an error of a session.
+    pub(in crate::store) fn explain_solve(
+        &self,
+        hierarchy: &Hierarchy<'id>,
+        session: &SolveSession<LayoutVar<'id>, Float>,
+        error: &SolveError<LayoutVar<'id>, Float>,
+    ) -> LayoutError {
+        match error {
+            SolveError::Seed(error) => self.explain_seed(*error).into(),
+            SolveError::Propagate(error) => self.explain_propagate(hierarchy, session, *error),
+            SolveError::Classify(_) => self.explain_unresolved(hierarchy, session),
+        }
+    }
+
     /// Explain an equation that disagrees with the values of its variables.
     pub(in crate::store) fn explain_propagate(
         &self,
@@ -149,6 +163,7 @@ impl<'id> LayoutStore<'id> {
     ) -> LayoutError {
         match error {
             JobError::Conflict(conflict) => conflict.into(),
+            JobError::Cycle(cycle) => cycle.into(),
             JobError::Custom(message) => {
                 let rule = source.map(|source| self.trace_source(source));
                 JobFailure { message, rule }.into()

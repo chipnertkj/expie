@@ -3,13 +3,13 @@
 use std::{fmt::Debug, task::Poll};
 
 use expie_elab::{Hierarchy, NodeId};
-use expie_solver::{Seed, SeedProvenance, SolveSession, Tolerance};
+use expie_solver::{Seed, SeedProvenance, Tolerance};
 
 use crate::{
     LayoutSlot, LayoutStore, LayoutVar, ProtocolSlot,
-    error::ConflictError,
+    error::{ConflictError, CycleError, LayoutError},
     primitive::{Aabb, Float},
-    store::{KnownKey, RuleSource},
+    store::{KnownKey, LayoutSession, RuleSource},
 };
 
 /// Errors that can occur when running fixpoint on the [`JobQueue`].
@@ -18,9 +18,24 @@ pub enum JobError {
     /// Conflicting seed while a job extended the session.
     #[error(transparent)]
     Conflict(#[from] ConflictError),
+    /// Conflicting seed caused by sizes that depend on each other.
+    #[error(transparent)]
+    Cycle(#[from] CycleError),
     /// Custom error message.
     #[error("{0}")]
     Custom(String),
+}
+
+impl From<LayoutError> for JobError {
+    fn from(error: LayoutError) -> Self {
+        match error {
+            LayoutError::Conflict(conflict) => conflict.into(),
+            LayoutError::Cycle(cycle) => cycle.into(),
+            LayoutError::Length(_) | LayoutError::Job(_) | LayoutError::Unresolved(_) => {
+                Self::Custom(error.to_string())
+            }
+        }
+    }
 }
 
 /// Stable identity for an enqueued [`LayoutJob`].
@@ -162,7 +177,7 @@ pub struct JobCx<'id, 'pass> {
     /// Mutable layout state access.
     store: &'pass mut LayoutStore<'id>,
     /// Progressive solve session jobs may seed.
-    session: &'pass mut SolveSession<LayoutVar<'id>, Float>,
+    session: &'pass mut LayoutSession<'id>,
     /// Hierarchy for child discovery.
     hierarchy: &'pass Hierarchy<'id>,
     /// Floating-point tolerance for job computations.
@@ -235,17 +250,22 @@ impl<'id> JobCx<'id, '_> {
     /// Seed a variable into the progressive solver session.
     ///
     /// # Errors
-    /// - [`JobError::Conflict`] when the seed conflicts with an existing bind.
+    /// - [`JobError::Conflict`] or [`JobError::Cycle`] when the seed conflicts
+    ///   with an existing bind.
     pub fn push_seed(&mut self, seed: Seed<LayoutVar<'id>, Float>) -> Result<(), JobError> {
         self.session
             .push_seed(seed, self.tolerance)
-            .map_err(|error| self.store.explain_seed(error).into())
+            .map_err(|error| {
+                self.store
+                    .explain_solve(self.hierarchy, self.session, &error)
+                    .into()
+            })
     }
 
     /// Seed all four coordinates of `target` from `values`.
     ///
     /// # Errors
-    /// - [`JobError::Conflict`] on conflict.
+    /// - [`JobError::Conflict`] or [`JobError::Cycle`] on conflict.
     pub fn seed_aabb(
         &mut self,
         target: Aabb<LayoutVar<'id>>,
@@ -267,7 +287,7 @@ impl<'id> LayoutStore<'id> {
         current: JobId,
         tolerance: Tolerance<Float>,
         hierarchy: &'pass Hierarchy<'id>,
-        session: &'pass mut SolveSession<LayoutVar<'id>, Float>,
+        session: &'pass mut LayoutSession<'id>,
     ) -> JobCx<'id, 'pass> {
         JobCx {
             current,

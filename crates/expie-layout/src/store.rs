@@ -5,7 +5,7 @@
 use std::task::Poll;
 
 use expie_elab::{EffectDialect, Hierarchy, Host, NodeId, PassCx};
-use expie_solver::{Constraint, Seed, SeedProvenance, SolveSession, Tolerance};
+use expie_solver::{Constraint, Seed, SeedProvenance, Tolerance};
 
 use crate::{
     LayoutSlot, LayoutVar, LocalSlot,
@@ -18,12 +18,14 @@ mod info;
 mod job;
 mod report;
 mod rule;
+mod session;
 
 use self::{
     deps::{KnownDeps, KnownKey},
     info::TermTable,
     job::JobQueue,
     rule::RuleSpans,
+    session::LayoutSession,
 };
 pub use self::{
     info::{Sizing, TermInfo},
@@ -111,8 +113,9 @@ impl<'id> LayoutStore<'id> {
                 self.seed_take_origins_zero([root]);
             }
         }
-        let session = self.run_deferred(hierarchy, tolerance)?;
-        self.decode(hierarchy, &session)
+        let mut session = self.run_deferred(hierarchy, tolerance)?;
+        self.decode(&session)
+            .ok_or_else(|| self.unresolved(hierarchy, tolerance, &mut session))
     }
 
     /// Seed take-origin coordinates of `nodes` to zero.
@@ -134,11 +137,11 @@ impl<'id> LayoutStore<'id> {
         &self,
         hierarchy: &Hierarchy<'id>,
         tolerance: Tolerance<Float>,
-        session: &mut SolveSession<LayoutVar<'id>, Float>,
+        session: &mut LayoutSession<'id>,
     ) -> Result<(), LayoutError> {
         session
             .propagate(tolerance)
-            .map_err(|error| self.explain_propagate(hierarchy, session, error))
+            .map_err(|error| self.explain_solve(hierarchy, session, &error))
     }
 
     /// Run a fixpoint loop that grows `session` from pending [`LengthBind`]s.
@@ -162,7 +165,7 @@ impl<'id> LayoutStore<'id> {
         &mut self,
         hierarchy: &Hierarchy<'id>,
         tolerance: Tolerance<Float>,
-        session: &mut SolveSession<LayoutVar<'id>, Float>,
+        session: &mut LayoutSession<'id>,
     ) -> Result<bool, LayoutError> {
         let mut progressed = false;
         loop {
@@ -189,7 +192,7 @@ impl<'id> LayoutStore<'id> {
         Ok(progressed)
     }
 
-    /// Seed a [`SolveSession`] from the stored system and run it to a deferred
+    /// Seed a [`LayoutSession`] from the stored system and run it to a deferred
     /// fixpoint, then return the session.
     ///
     /// Starts by propagating the session. Each later round:
@@ -214,8 +217,8 @@ impl<'id> LayoutStore<'id> {
         &mut self,
         hierarchy: &Hierarchy<'id>,
         tolerance: Tolerance<Float>,
-    ) -> Result<SolveSession<LayoutVar<'id>, Float>, LayoutError> {
-        let mut session = SolveSession::new(std::mem::take(&mut self.system), tolerance)
+    ) -> Result<LayoutSession<'id>, LayoutError> {
+        let mut session = LayoutSession::new(std::mem::take(&mut self.system), tolerance)
             .map_err(|error| self.explain_seed(error))?;
         self.propagate(hierarchy, tolerance, &mut session)?;
         loop {
@@ -248,25 +251,16 @@ impl<'id> LayoutStore<'id> {
             self.jobs.extend_queued(pending);
             // Stall if no delta. Pending jobs remain but nothing moved!
             if !(known_progress || job_progress) {
-                return Err(self.explain_unresolved(hierarchy, &session));
+                return Err(self.unresolved(hierarchy, tolerance, &mut session));
             }
         }
     }
 
     /// Read the solved geometry of every layout node.
     ///
-    /// # Errors
-    /// - [`LayoutError::Unresolved`] or [`LayoutError::Cycle`] when any
-    ///   variable was left undetermined.
-    fn decode(
-        &self,
-        hierarchy: &Hierarchy<'id>,
-        session: &SolveSession<LayoutVar<'id>, Float>,
-    ) -> Result<Layout<'id, Float>, LayoutError> {
-        let unresolved = || self.explain_unresolved(hierarchy, session);
-        if session.classify().is_err() {
-            return Err(unresolved());
-        }
+    /// Returns [`None`] if any variable was left undetermined.
+    fn decode(&self, session: &LayoutSession<'id>) -> Option<Layout<'id, Float>> {
+        session.classify().ok()?;
         let solved = |aabb: Aabb<_>| aabb.map(|var| session.get(&var).copied()).transpose();
         self.terms
             .nodes()
@@ -275,8 +269,20 @@ impl<'id> LayoutStore<'id> {
                 let give = solved(LayoutVar::aabb_give(node));
                 Some(LayoutNode { node, take, give })
             })
-            .collect::<Option<_>>()
-            .ok_or_else(unresolved)
+            .collect()
+    }
+
+    /// Explain why `session` can't determine every variable.
+    fn unresolved(
+        &self,
+        hierarchy: &Hierarchy<'id>,
+        tolerance: Tolerance<Float>,
+        session: &mut LayoutSession<'id>,
+    ) -> LayoutError {
+        match session.unmerge(tolerance) {
+            Ok(()) => self.explain_unresolved(hierarchy, session),
+            Err(error) => self.explain_solve(hierarchy, session, &error),
+        }
     }
 
     /// Apply [`LengthBind`]s where we already know the pending coordinate.
@@ -301,7 +307,7 @@ impl<'id> LayoutStore<'id> {
         &mut self,
         hierarchy: &Hierarchy<'id>,
         tolerance: Tolerance<Float>,
-        session: &mut SolveSession<LayoutVar<'id>, Float>,
+        session: &mut LayoutSession<'id>,
     ) -> Result<bool, LayoutError> {
         let mut progress = false;
         // Incremented only when impossible to resolve.
@@ -339,7 +345,7 @@ impl<'id> LayoutStore<'id> {
             let seed = Seed::new(sink, value, *provenance);
             session
                 .push_seed(seed, tolerance)
-                .map_err(|error| self.explain_seed(error))?;
+                .map_err(|error| self.explain_solve(hierarchy, session, &error))?;
             // Delete index `skipped` by moving the last element into `skipped`.
             // Then shrinks length by 1. As such, must not increment `skipped`
             // here! We can do this (getting O(1) for remove) since bind order

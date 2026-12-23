@@ -191,3 +191,17 @@ fn no_cycle_through_known_size() {
         pass.finalize(effects).expect("layout");
     });
 }
+
+/// Stretching makes both heights equal, which they are except for rounding.
+#[test]
+fn no_conflict_within_tolerance() {
+    LayoutHost::default().scope(|mut pass, mut effects: NoEffects| {
+        pass.cx(&mut effects, |mut cx| {
+            Array::horizontal()
+                .cross_align(CrossAlign::Stretch)
+                .child((frame(40, 30.), frame(40, 30.000_002)))
+                .lower(&mut cx);
+        });
+        pass.finalize(effects).expect("layout");
+    });
+}
