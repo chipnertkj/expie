@@ -1,18 +1,18 @@
-//! Host used by text tests, holding layout and text.
+//! Host used by text tests, holding layout, paint and text.
 
 use expie_elab::{EffectDialect, Effects, Hierarchy, Host};
 use expie_layout::{
     LayoutStore,
     primitive::{Aabb, unit::SceneMetrics},
 };
-use expie_paint::kurbo::Rect;
+use expie_paint::{PaintStore, Scene, kurbo::Rect};
 use expie_solver::Tolerance;
 use expie_text::{TextEngine, TextStore};
 
-/// A host that solves layout.
+/// A host that solves layout, then draws paints using the result.
 #[derive(Default)]
 pub struct TestHost {
-    /// Metrics used for layout and text.
+    /// Metrics used for layout, paint and text.
     pub scene_metrics: SceneMetrics,
     /// Fonts and cached text.
     pub text: TextEngine,
@@ -22,6 +22,8 @@ pub struct TestHost {
 pub struct TestStore<'id> {
     /// Layout part of the store.
     layout: LayoutStore<'id>,
+    /// Paint part of the store.
+    paint: PaintStore<'id>,
     /// Text part of the store.
     text: TextStore,
 }
@@ -30,6 +32,8 @@ pub struct TestStore<'id> {
 pub struct TestOutput {
     /// Areas of the layout nodes, in the order they were lowered.
     pub areas: Vec<Rect>,
+    /// The painted scene.
+    pub scene: Scene,
 }
 
 impl<'id> AsRef<LayoutStore<'id>> for TestStore<'id> {
@@ -41,6 +45,12 @@ impl<'id> AsRef<LayoutStore<'id>> for TestStore<'id> {
 impl<'id> AsMut<LayoutStore<'id>> for TestStore<'id> {
     fn as_mut(&mut self) -> &mut LayoutStore<'id> {
         &mut self.layout
+    }
+}
+
+impl<'id> AsMut<PaintStore<'id>> for TestStore<'id> {
+    fn as_mut(&mut self) -> &mut PaintStore<'id> {
+        &mut self.paint
     }
 }
 
@@ -57,6 +67,7 @@ impl Host for TestHost {
     fn new_store<'id>(&self) -> Self::Store<'id> {
         TestStore {
             layout: LayoutStore::new(self.scene_metrics),
+            paint: PaintStore::default(),
             text: TextStore::new(&self.text),
         }
     }
@@ -67,12 +78,15 @@ impl Host for TestHost {
         store: Self::Store<'id>,
         _effects: Effects<'id, D, E>,
     ) -> Self::Output<'id, D, E> {
-        let TestStore { layout, .. } = store;
+        let TestStore { layout, paint, .. } = store;
         let layout = layout
             .solve(&hierarchy, Tolerance::default())
             .expect("layout");
         let areas = layout.iter().map(|(_, take)| to_rect(take)).collect();
-        TestOutput { areas }
+        let scene = paint
+            .render(&hierarchy, &layout, self.scene_metrics)
+            .expect("paint");
+        TestOutput { areas, scene }
     }
 }
 
@@ -82,7 +96,7 @@ fn to_rect(aabb: &Aabb<f32>) -> Rect {
     Rect::from_origin_size((origin.x, origin.y), (size.width, size.height))
 }
 
-/// Lower a tree, with a name for the pass.
+/// Lower a tree and draw its paints, with a name for the pass.
 macro_rules! render {
     ($host:expr, |$pass:ident| $term:expr) => {
         $host.scope(|mut $pass, mut effects: ::expie_elab::NoEffects| {
