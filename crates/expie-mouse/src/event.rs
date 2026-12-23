@@ -31,7 +31,7 @@ pub use self::button::MouseButton;
 ///     LetGo,
 /// }
 ///
-/// let fader = area(())
+/// let fader = area()
 ///     .on_mouse_press(Msg::Touch)
 ///     .on_mouse_release(Msg::LetGo);
 /// ```

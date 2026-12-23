@@ -27,7 +27,7 @@ enum Msg {
 /// Build a timeline that is 100 pixels wide, with a clip on its left half.
 fn build(host: &TestHost) -> (Areas, Vec<MouseBinding<Msg>>) {
     host.scope(|mut pass, mut effects: Effects<MouseDialect, Msg>| {
-        let clip = area(())
+        let clip = area()
             .on_mouse_click(Msg::Select)
             .on_mouse_click_with(MouseButton::Other(6), |_| Msg::Split)
             .on_mouse_drag(|drag| {
@@ -35,7 +35,8 @@ fn build(host: &TestHost) -> (Areas, Vec<MouseBinding<Msg>>) {
                 Msg::MoveClip(drag.delta.x)
             });
         let clip = Array::horizontal().child(frame(50, 50).child(clip));
-        let timeline = area(clip)
+        let timeline = area()
+            .contents(|()| clip)
             .on_mouse_click_with(MouseButton::Secondary, |click| {
                 assert_eq!(click.area, Rect::new(0., 0., 100., 50.));
                 Msg::Menu(click.position.x)

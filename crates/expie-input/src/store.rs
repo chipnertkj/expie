@@ -29,6 +29,12 @@ impl InputStore {
         Areas { regions, parents }
     }
 
+    /// Get the innermost area being lowered.
+    #[must_use = "getter"]
+    pub(crate) const fn current_area(&self) -> Option<StableId> {
+        self.current
+    }
+
     /// Begin an area within the current one, and return the current one.
     pub(crate) fn begin_area(&mut self, id: StableId) -> Option<StableId> {
         let outer = self.current.replace(id);

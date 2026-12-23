@@ -49,8 +49,8 @@ fn finds_the_rectangle_of_an_area() {
     let areas = build!(
         TestHost,
         Array::horizontal().child((
-            frame(30, 20).child(area_with(record)),
-            frame(40, 20).child(area_with(record).shape(rounded(5))),
+            frame(30, 20).child(area().contents(record)),
+            frame(40, 20).child(area().contents(record).shape(rounded(5))),
         )),
     );
     let rects = ids.into_inner().into_iter().map(|id| areas.rect(id));
@@ -66,9 +66,9 @@ fn reads_several_types_of_state() {
     build!(
         TestHost,
         frame(10, 10).child((
-            area_with(|(id, kind): (Identity, Kind)| record(id, kind)),
-            area_with(|(kind, id): (Kind, Identity)| record(id, kind)),
-            area_with(|id: Identity| record(id, Kind("none"))),
+            area().contents(|(id, kind): (Identity, Kind)| record(id, kind)),
+            area().contents(|(kind, id): (Kind, Identity)| record(id, kind)),
+            area().contents(|id: Identity| record(id, Kind("none"))),
         )),
     );
     let ids = ids.into_inner();
@@ -94,7 +94,8 @@ fn attaches_parts_to_areas() {
     let areas = build!(
         TestHost,
         frame(10, 10).child(
-            area(area(()).with(Record("inner", &records)))
+            area()
+                .contents(|()| area().with(Record("inner", &records)))
                 .with(Record("first", &records))
                 .shape(rounded(2))
                 .with(Record("second", &records))

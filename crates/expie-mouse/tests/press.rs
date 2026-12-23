@@ -28,7 +28,8 @@ enum Msg {
 /// Build a fader that is 50 pixels wide, with a handle that ignores the mouse.
 fn build(host: &TestHost) -> (Areas, Vec<MouseBinding<Msg>>) {
     host.scope(|mut pass, mut effects: Effects<MouseDialect, Msg>| {
-        let fader = area(area(()))
+        let fader = area()
+            .contents(|()| area())
             .on_mouse_press(Msg::Touch)
             .on_mouse_release(Msg::LetGo)
             .on_mouse_click(Msg::Reset)

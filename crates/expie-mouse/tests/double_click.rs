@@ -26,8 +26,9 @@ enum Msg {
 /// Build a clip that is 100 pixels wide, with a mute button on its left half.
 fn build(host: &TestHost) -> (Areas, Vec<MouseBinding<Msg>>) {
     host.scope(|mut pass, mut effects: Effects<MouseDialect, Msg>| {
-        let mute = area(()).on_mouse_click(Msg::Mute);
-        let clip = area(Array::horizontal().child(frame(50, 50).child(mute)))
+        let mute = area().on_mouse_click(Msg::Mute);
+        let clip = area()
+            .contents(|()| Array::horizontal().child(frame(50, 50).child(mute)))
             .on_mouse_click(Msg::Select)
             .on_mouse_double_click(Msg::Open)
             .on_mouse_drag(|_| Msg::Move);

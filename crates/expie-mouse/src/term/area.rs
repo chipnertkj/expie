@@ -15,10 +15,10 @@ use crate::{
 };
 
 /// Adds mouse events to [`Area`].
-pub trait MouseArea<R, F, S, P> {
+pub trait MouseArea<C, S, P> {
     /// Emit `effect` for each [`MousePress`] of the main button on this area.
     #[must_use = "builder"]
-    fn on_mouse_press<E>(self, effect: E) -> Area<R, F, S, (P, OnMousePress<E>)>
+    fn on_mouse_press<E>(self, effect: E) -> Area<C, S, (P, OnMousePress<E>)>
     where
         E: Clone + 'static;
 
@@ -28,14 +28,14 @@ pub trait MouseArea<R, F, S, P> {
         self,
         button: MouseButton,
         handler: G,
-    ) -> Area<R, F, S, (P, OnMousePressWith<G>)>
+    ) -> Area<C, S, (P, OnMousePressWith<G>)>
     where
         G: Fn(&MousePress) -> E + 'static;
 
     /// Emit `effect` for each [`MouseRelease`] of the main button, after it was
     /// pressed on this area.
     #[must_use = "builder"]
-    fn on_mouse_release<E>(self, effect: E) -> Area<R, F, S, (P, OnMouseRelease<E>)>
+    fn on_mouse_release<E>(self, effect: E) -> Area<C, S, (P, OnMouseRelease<E>)>
     where
         E: Clone + 'static;
 
@@ -46,7 +46,7 @@ pub trait MouseArea<R, F, S, P> {
         self,
         button: MouseButton,
         handler: G,
-    ) -> Area<R, F, S, (P, OnMouseReleaseWith<G>)>
+    ) -> Area<C, S, (P, OnMouseReleaseWith<G>)>
     where
         G: Fn(&MouseRelease) -> E + 'static;
 
@@ -55,7 +55,7 @@ pub trait MouseArea<R, F, S, P> {
     /// Use [`Area::on`] if the effect depends on the event, such as on its
     /// modifier keys.
     #[must_use = "builder"]
-    fn on_mouse_click<E>(self, effect: E) -> Area<R, F, S, (P, OnMouseClick<E>)>
+    fn on_mouse_click<E>(self, effect: E) -> Area<C, S, (P, OnMouseClick<E>)>
     where
         E: Clone + 'static;
 
@@ -70,21 +70,21 @@ pub trait MouseArea<R, F, S, P> {
     /// use expie_input::term_prelude::*;
     /// use expie_mouse::term_prelude::*;
     ///
-    /// let strip = area(()).on_mouse_click_with(MouseButton::Secondary, |click| click.position);
+    /// let strip = area().on_mouse_click_with(MouseButton::Secondary, |click| click.position);
     /// ```
     #[must_use = "builder"]
     fn on_mouse_click_with<E, G>(
         self,
         button: MouseButton,
         handler: G,
-    ) -> Area<R, F, S, (P, OnMouseClickWith<G>)>
+    ) -> Area<C, S, (P, OnMouseClickWith<G>)>
     where
         G: Fn(&MouseClick) -> E + 'static;
 
     /// Emit `effect` for each [`MouseDoubleClick`] of the main button on this
     /// area.
     #[must_use = "builder"]
-    fn on_mouse_double_click<E>(self, effect: E) -> Area<R, F, S, (P, OnMouseDoubleClick<E>)>
+    fn on_mouse_double_click<E>(self, effect: E) -> Area<C, S, (P, OnMouseDoubleClick<E>)>
     where
         E: Clone + 'static;
 
@@ -95,7 +95,7 @@ pub trait MouseArea<R, F, S, P> {
         self,
         button: MouseButton,
         handler: G,
-    ) -> Area<R, F, S, (P, OnMouseDoubleClickWith<G>)>
+    ) -> Area<C, S, (P, OnMouseDoubleClickWith<G>)>
     where
         G: Fn(&MouseDoubleClick) -> E + 'static;
 
@@ -103,7 +103,7 @@ pub trait MouseArea<R, F, S, P> {
     ///
     /// Only handles the main button.
     #[must_use = "builder"]
-    fn on_mouse_drag<E, G>(self, handler: G) -> Area<R, F, S, (P, OnMouseDragWith<G>)>
+    fn on_mouse_drag<E, G>(self, handler: G) -> Area<C, S, (P, OnMouseDragWith<G>)>
     where
         G: Fn(&MouseDrag) -> E + 'static;
 
@@ -114,19 +114,19 @@ pub trait MouseArea<R, F, S, P> {
         self,
         button: MouseButton,
         handler: G,
-    ) -> Area<R, F, S, (P, OnMouseDragWith<G>)>
+    ) -> Area<C, S, (P, OnMouseDragWith<G>)>
     where
         G: Fn(&MouseDrag) -> E + 'static;
 
     /// Turn each [`MouseWheel`] event on this area into an effect.
     #[must_use = "builder"]
-    fn on_mouse_wheel<E, G>(self, handler: G) -> Area<R, F, S, (P, OnMouseWheel<G>)>
+    fn on_mouse_wheel<E, G>(self, handler: G) -> Area<C, S, (P, OnMouseWheel<G>)>
     where
         G: Fn(&MouseWheel) -> E + 'static;
 }
 
-impl<R, F, S, P> MouseArea<R, F, S, P> for Area<R, F, S, P> {
-    fn on_mouse_press<E>(self, effect: E) -> Area<R, F, S, (P, OnMousePress<E>)>
+impl<C, S, P> MouseArea<C, S, P> for Area<C, S, P> {
+    fn on_mouse_press<E>(self, effect: E) -> Area<C, S, (P, OnMousePress<E>)>
     where
         E: Clone + 'static,
     {
@@ -137,7 +137,7 @@ impl<R, F, S, P> MouseArea<R, F, S, P> for Area<R, F, S, P> {
         self,
         button: MouseButton,
         handler: G,
-    ) -> Area<R, F, S, (P, OnMousePressWith<G>)>
+    ) -> Area<C, S, (P, OnMousePressWith<G>)>
     where
         G: Fn(&MousePress) -> E + 'static,
     {
@@ -147,7 +147,7 @@ impl<R, F, S, P> MouseArea<R, F, S, P> for Area<R, F, S, P> {
         })
     }
 
-    fn on_mouse_release<E>(self, effect: E) -> Area<R, F, S, (P, OnMouseRelease<E>)>
+    fn on_mouse_release<E>(self, effect: E) -> Area<C, S, (P, OnMouseRelease<E>)>
     where
         E: Clone + 'static,
     {
@@ -158,7 +158,7 @@ impl<R, F, S, P> MouseArea<R, F, S, P> for Area<R, F, S, P> {
         self,
         button: MouseButton,
         handler: G,
-    ) -> Area<R, F, S, (P, OnMouseReleaseWith<G>)>
+    ) -> Area<C, S, (P, OnMouseReleaseWith<G>)>
     where
         G: Fn(&MouseRelease) -> E + 'static,
     {
@@ -168,7 +168,7 @@ impl<R, F, S, P> MouseArea<R, F, S, P> for Area<R, F, S, P> {
         })
     }
 
-    fn on_mouse_double_click<E>(self, effect: E) -> Area<R, F, S, (P, OnMouseDoubleClick<E>)>
+    fn on_mouse_double_click<E>(self, effect: E) -> Area<C, S, (P, OnMouseDoubleClick<E>)>
     where
         E: Clone + 'static,
     {
@@ -179,7 +179,7 @@ impl<R, F, S, P> MouseArea<R, F, S, P> for Area<R, F, S, P> {
         self,
         button: MouseButton,
         handler: G,
-    ) -> Area<R, F, S, (P, OnMouseDoubleClickWith<G>)>
+    ) -> Area<C, S, (P, OnMouseDoubleClickWith<G>)>
     where
         G: Fn(&MouseDoubleClick) -> E + 'static,
     {
@@ -189,21 +189,21 @@ impl<R, F, S, P> MouseArea<R, F, S, P> for Area<R, F, S, P> {
         })
     }
 
-    fn on_mouse_wheel<E, G>(self, handler: G) -> Area<R, F, S, (P, OnMouseWheel<G>)>
+    fn on_mouse_wheel<E, G>(self, handler: G) -> Area<C, S, (P, OnMouseWheel<G>)>
     where
         G: Fn(&MouseWheel) -> E + 'static,
     {
         self.with(OnMouseWheel { call: handler })
     }
 
-    fn on_mouse_click<E>(self, effect: E) -> Area<R, F, S, (P, OnMouseClick<E>)>
+    fn on_mouse_click<E>(self, effect: E) -> Area<C, S, (P, OnMouseClick<E>)>
     where
         E: Clone + 'static,
     {
         self.with(OnMouseClick { effect })
     }
 
-    fn on_mouse_drag<E, G>(self, handler: G) -> Area<R, F, S, (P, OnMouseDragWith<G>)>
+    fn on_mouse_drag<E, G>(self, handler: G) -> Area<C, S, (P, OnMouseDragWith<G>)>
     where
         G: Fn(&MouseDrag) -> E + 'static,
     {
@@ -214,7 +214,7 @@ impl<R, F, S, P> MouseArea<R, F, S, P> for Area<R, F, S, P> {
         self,
         button: MouseButton,
         handler: G,
-    ) -> Area<R, F, S, (P, OnMouseClickWith<G>)>
+    ) -> Area<C, S, (P, OnMouseClickWith<G>)>
     where
         G: Fn(&MouseClick) -> E + 'static,
     {
@@ -228,7 +228,7 @@ impl<R, F, S, P> MouseArea<R, F, S, P> for Area<R, F, S, P> {
         self,
         button: MouseButton,
         handler: G,
-    ) -> Area<R, F, S, (P, OnMouseDragWith<G>)>
+    ) -> Area<C, S, (P, OnMouseDragWith<G>)>
     where
         G: Fn(&MouseDrag) -> E + 'static,
     {
@@ -372,7 +372,7 @@ where
 /// use expie_input::term_prelude::*;
 /// use expie_mouse::term_prelude::*;
 ///
-/// let fader = area(())
+/// let fader = area()
 ///     .with(MouseDragThreshold(0.))
 ///     .on_mouse_drag(|drag| drag.delta.y);
 /// ```

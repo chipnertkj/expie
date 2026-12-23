@@ -16,7 +16,7 @@ use crate::Mouse;
 /// use expie_input::term_prelude::*;
 /// use expie_mouse::term_prelude::*;
 ///
-/// let label = area_with(|mouse: MouseState| if mouse.hovered { "Mute" } else { "M" });
+/// let label = area().contents(|mouse: MouseState| if mouse.hovered { "Mute" } else { "M" });
 /// ```
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[non_exhaustive]

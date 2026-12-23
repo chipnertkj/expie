@@ -172,7 +172,8 @@ fn fader<'id>(channel: Channel) -> impl Term<'id, FadersHost, MouseDialect, Fade
             Array::vertical().child((frame(56, (1. - value) * TRAVEL), handle)),
         )
     };
-    let area = area_with(contents)
+    let area = area()
+        .contents(contents)
         .with(MouseDragThreshold(2.))
         .on_mouse_double_click(FaderMsg::Reset)
         .on_mouse_press_with(MouseButton::Secondary, |_| FaderMsg::ToggleMute)

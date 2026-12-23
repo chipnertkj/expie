@@ -33,7 +33,7 @@ fn named<'id, C: Term<'id, TestHost, !, !>>(
     [width, height]: [i32; 2],
     contents: C,
 ) -> impl Term<'id, TestHost, !, !> {
-    frame(width, height).child(area_with(move |state: MouseState| {
+    frame(width, height).child(area().contents(move |state: MouseState| {
         if state.hovered {
             hovered.borrow_mut().push(name);
         }
@@ -84,12 +84,13 @@ fn areas_respond_only_where_they_are_visible() {
         ($x:expr, $y:expr) => {
             hovered_at!(($x, $y), |names| frame(100, 100).child((
                 named(names, "below", [100, 100], ()),
-                area_with(|state: MouseState| {
-                    if state.hovered {
-                        names.borrow_mut().push("round");
-                    }
-                })
-                .shape(rounded(50)),
+                area()
+                    .contents(|state: MouseState| {
+                        if state.hovered {
+                            names.borrow_mut().push("round");
+                        }
+                    })
+                    .shape(rounded(50)),
                 frame(20, 20).child(clip(full()).child(named(names, "clipped", [100, 20], ()))),
             )))
         };

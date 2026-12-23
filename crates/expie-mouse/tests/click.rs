@@ -36,10 +36,12 @@ fn build(host: &TestHost) -> Output {
             }
         };
         let buttons = [Name::Left, Name::Right].map(|name| {
-            let button = area_with(move |state| check(name, state)).on_mouse_click(name);
+            let button = area()
+                .contents(move |state| check(name, state))
+                .on_mouse_click(name);
             frame(50, 50).child(button)
         });
-        let row = area_with(|state| {
+        let row = area().contents(|state| {
             check(Name::Row, state);
             Array::horizontal().child(buttons)
         });

@@ -23,9 +23,13 @@ enum Msg {
 fn wheel_is_handled_by_the_nearest_area() {
     let mut host = TestHost::default();
     let (areas, bindings) = host.scope(|mut pass, mut effects: Effects<MouseDialect, Msg>| {
-        let knob = area(area(())).on_mouse_wheel(|wheel| Msg::Turn(wheel.delta));
+        let knob = area()
+            .contents(|()| area())
+            .on_mouse_wheel(|wheel| Msg::Turn(wheel.delta));
         let knob = Array::horizontal().child(frame(50, 50).child(knob));
-        let panel = area(knob).on_mouse_wheel(|wheel| Msg::Scroll(wheel.delta));
+        let panel = area()
+            .contents(|()| knob)
+            .on_mouse_wheel(|wheel| Msg::Scroll(wheel.delta));
         pass.cx(&mut effects, |mut cx| {
             frame(100, 50).child(panel).lower(&mut cx);
         });

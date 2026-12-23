@@ -36,7 +36,7 @@ use expie_elab::{EffectDialect, Host, PassCx, StableId};
 /// }
 /// ```
 ///
-/// The curve is then set using `area(..).with(PressureCurve(2.))`.
+/// The curve is then set using `area().with(PressureCurve(2.))`.
 ///
 /// [`Area::with`]: crate::term::Area::with
 pub trait AreaPart<'id, H, D, E> {
