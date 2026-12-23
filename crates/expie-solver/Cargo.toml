@@ -9,6 +9,7 @@ autobenches = false
 [dependencies]
 derive_more = { workspace = true, features = ["debug", "display", "from"] }
 num-traits = { workspace = true }
+smallvec = { workspace = true, features = ["union"] }
 thiserror = { workspace = true }
 
 [lints]

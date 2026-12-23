@@ -5,6 +5,7 @@
 use std::ops::{Mul, Neg};
 
 use num_traits::{One, Zero};
+use smallvec::SmallVec;
 
 /// An algebraic relationship expressed between variables in a [`System`].
 ///
@@ -243,7 +244,8 @@ impl<K, V> LinearEqTerm<K, V> {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct LinearEq<K, V> {
     /// Terms of the equation.
-    pub terms: Vec<LinearEqTerm<K, V>>,
+    // PERF: Most equations relate two variables, so those need no allocation.
+    pub terms: SmallVec<[LinearEqTerm<K, V>; 2]>,
     /// A known value the terms must sum up to.
     pub const_term: V,
 }
