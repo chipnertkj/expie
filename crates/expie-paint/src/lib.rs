@@ -3,6 +3,7 @@
 mod dash;
 pub mod error;
 pub mod glyphs;
+pub mod image;
 pub mod shape;
 pub mod term;
 

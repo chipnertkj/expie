@@ -13,6 +13,7 @@ use crate::{
     dash::DashPattern,
     error::{PaintError, PaintErrorKind},
     glyphs::{GlyphPaint, GlyphRun, Glyphs},
+    image::ImagePaint,
     kurbo::{self, Affine, Cap, Diagonal2, Join, Rect},
     peniko::{BlendMode, Brush, Fill},
     store::PaintOp,
@@ -38,7 +39,8 @@ const MIN_DASH: f64 = 0.01;
 /// How far to move outlines of emboldened glyphs, relative to the font size.
 const EMBOLDEN: f64 = 1. / 48.;
 
-/// Dyn-compatible drawing of a [`Paint`], [`Clip`] or [`GlyphPaint`].
+/// Dyn-compatible drawing of a [`Paint`], [`Clip`], [`GlyphPaint`] or
+/// [`ImagePaint`].
 pub(crate) trait Draw<'id>: Debug {
     /// Draw into `scene`, resolving the shape using `cx`.
     fn draw(&self, cx: &ShapeCx<'id, '_>, scene: &mut Scene) -> Result<(), PaintErrorKind>;
@@ -180,6 +182,26 @@ impl<'id, G: Glyphs<'id>> Draw<'id> for GlyphPaint<G> {
                 .brush(brush)
                 .draw(Fill::NonZero, glyphs);
         })
+    }
+
+    fn location(&self) -> &'static Location<'static> {
+        self.location
+    }
+}
+
+impl<'id> Draw<'id> for ImagePaint {
+    fn draw(&self, cx: &ShapeCx<'id, '_>, scene: &mut Scene) -> Result<(), PaintErrorKind> {
+        if let Some((visible, transform)) = self.place(cx.take()) {
+            let rule = Fill::NonZero;
+            scene.fill(
+                rule,
+                Affine::IDENTITY,
+                &self.brush,
+                Some(transform),
+                &visible,
+            );
+        }
+        Ok(())
     }
 
     fn location(&self) -> &'static Location<'static> {

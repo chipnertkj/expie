@@ -6,6 +6,7 @@
 //! [`Term`]: expie_elab::Term
 
 mod clip;
+mod image;
 mod opacity;
 mod paint;
 
@@ -14,6 +15,7 @@ mod paint;
 pub(crate) mod prelude {
     pub use super::{
         clip::{Clip, clip},
+        image::{Image, image},
         opacity::{Opacity, opacity},
         paint::Paint,
     };
