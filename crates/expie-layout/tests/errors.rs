@@ -1,11 +1,14 @@
 //! Verify that unsolvable layouts are explained by terms and rules.
 
-use std::assert_matches;
+use std::{assert_matches, panic::Location, task::Poll};
 
 use expie_elab::{NoEffects, markers, trait_prelude::*};
 use expie_layout::{
-    LayoutHost, Rule,
-    error::{ConflictError, LayoutError, RuleTrace, UnresolvedError},
+    JobCx, LayoutHost, LayoutJob, LayoutPass as _, Rule, Sizing, TermInfo,
+    error::{
+        ConflictError, JobError, JobFailure, LayoutError, LengthError, LengthErrorKind, RuleTrace,
+        UnresolvedError,
+    },
     term_prelude::*,
 };
 
@@ -84,4 +87,54 @@ fn unresolved_names_circular_lengths() {
     assert_eq!(orphan, None);
     let rule = vars[0].rules.first().copied();
     assert_eq!(name_and_rule(rule), ("frame", Rule::Size));
+}
+
+/// A marker that was never lowered can't be measured.
+#[test]
+fn length_names_rule_using_unknown_marker() {
+    let error = LayoutHost::default().scope(|mut pass, mut effects: NoEffects| {
+        markers!(pass; _unused => unused_ref);
+        pass.cx(&mut effects, |mut cx| {
+            frame(1.tw(unused_ref), 20).lower(&mut cx);
+        });
+        pass.finalize(effects).expect_err("layout error")
+    });
+    let LayoutError::Length(LengthError { kind, rule }) = error else {
+        panic!("expected length error, got: {error:?}");
+    };
+    assert_eq!(kind, LengthErrorKind::UnknownNode);
+    assert_eq!(name_and_rule(rule), ("frame", Rule::Size));
+}
+
+/// A job which always fails.
+#[derive(Debug)]
+struct FailingJob;
+
+impl<'id> LayoutJob<'id> for FailingJob {
+    fn poll(&mut self, _cx: &mut JobCx<'id, '_>) -> Result<Poll<()>, JobError> {
+        Err(JobError::Custom("out of ink".into()))
+    }
+}
+
+/// Custom job messages are reported along with the rule that queued the job.
+#[test]
+fn job_failure_names_rule() {
+    let error = LayoutHost::default().scope(|mut pass, mut effects: NoEffects| {
+        pass.cx(&mut effects, |mut cx| {
+            cx.register(None, |cx, node| {
+                let info = TermInfo::new("printer", Location::caller(), Axes::uniform(Sizing::Own));
+                cx.register_layout(node, info);
+                let rule = Rule::Custom("prints its children");
+                cx.with_rule(node, rule, |cx| cx.push_job(FailingJob));
+            });
+        });
+        pass.finalize(effects).expect_err("layout error")
+    });
+    let message = error.to_string();
+    let LayoutError::Job(JobFailure { rule, .. }) = error else {
+        panic!("expected job failure, got: {error:?}");
+    };
+    let expected = ("printer", Rule::Custom("prints its children"));
+    assert_eq!(name_and_rule(rule), expected);
+    assert!(message.starts_with("out of ink, reported where `printer` prints its children"));
 }

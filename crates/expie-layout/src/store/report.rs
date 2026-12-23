@@ -16,8 +16,8 @@ use expie_solver::{
 use crate::{
     LayoutStore, LayoutVar, Sizing,
     error::{
-        ConflictError, ConflictInput, RuleTrace, TermTrace, UnresolvedError, UnresolvedVar,
-        VarTrace,
+        ConflictError, ConflictInput, JobError, JobFailure, LayoutError, LengthError,
+        LengthErrorKind, RuleTrace, TermTrace, UnresolvedError, UnresolvedVar, VarTrace,
     },
     primitive::{Axes, Float},
     store::RuleSource,
@@ -116,6 +116,31 @@ impl<'id> LayoutStore<'id> {
             rule: self.trace_rule(eq_index),
             difference: difference.abs(),
             inputs,
+        }
+    }
+
+    /// Explain a length that can't be resolved.
+    pub(in crate::store) fn explain_length(
+        &self,
+        kind: LengthErrorKind,
+        source: Option<RuleSource<'id>>,
+    ) -> LengthError {
+        let rule = source.map(|source| self.trace_source(source));
+        LengthError { kind, rule }
+    }
+
+    /// Explain a failed job.
+    pub(in crate::store) fn explain_job(
+        &self,
+        error: JobError,
+        source: Option<RuleSource<'id>>,
+    ) -> LayoutError {
+        match error {
+            JobError::Conflict(conflict) => conflict.into(),
+            JobError::Custom(message) => {
+                let rule = source.map(|source| self.trace_source(source));
+                JobFailure { message, rule }.into()
+            }
         }
     }
 

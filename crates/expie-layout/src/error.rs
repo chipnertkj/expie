@@ -8,10 +8,7 @@ use std::fmt::{self, Display, Formatter};
 use expie_elab::ErasedNodeId;
 
 use crate::{LayoutSlot, ProtocolSlot, Rule, TermInfo, primitive::Float};
-pub use crate::{
-    host::LayoutError,
-    store::{JobError, ResolveLengthError},
-};
+pub use crate::{host::LayoutError, store::JobError};
 
 /// A term that an error refers to.
 ///
@@ -187,6 +184,57 @@ impl Display for UnresolvedError {
                 "\n  help: {term} fills its parent, but it is not inside of a layout term. Wrap \
                  it in a term with a known size, such as `frame`"
             )?;
+        }
+        Ok(())
+    }
+}
+
+/// Reasons for why a length that depends on a node can't be resolved.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, derive_more::Display)]
+pub enum LengthErrorKind {
+    /// The marker was never attached to a term that got lowered.
+    #[display("length refers to a marker which is not attached to any term")]
+    UnknownNode,
+    /// The marked node does not participate in layout.
+    #[display("length refers to a marker which is not attached to a layout term")]
+    NotLayout,
+}
+
+/// Error that may occur when resolving a length that depends on a node.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub struct LengthError {
+    /// Reason for the failure.
+    pub kind: LengthErrorKind,
+    /// The rule that uses the length, if known.
+    pub rule: Option<RuleTrace>,
+}
+
+impl Display for LengthError {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        let Self { kind, rule } = self;
+        write!(f, "{kind}")?;
+        if let Some(rule) = rule {
+            write!(f, ", used where {rule}")?;
+        }
+        Ok(())
+    }
+}
+
+/// Error reported by a deferred layout job.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub struct JobFailure {
+    /// Message reported by the job.
+    pub message: String,
+    /// The rule that the job originates from, if known.
+    pub rule: Option<RuleTrace>,
+}
+
+impl Display for JobFailure {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        let Self { message, rule } = self;
+        write!(f, "{message}")?;
+        if let Some(rule) = rule {
+            write!(f, ", reported where {rule}")?;
         }
         Ok(())
     }

@@ -5,7 +5,7 @@ use expie_solver::Tolerance;
 
 use crate::{
     LayoutStore,
-    error::{ConflictError, JobError, ResolveLengthError, UnresolvedError},
+    error::{ConflictError, JobFailure, LengthError, UnresolvedError},
     primitive::{Float, Layout},
 };
 
@@ -16,24 +16,15 @@ pub enum LayoutError {
     /// Rules of the layout contradict each other.
     #[error(transparent)]
     Conflict(#[from] ConflictError),
-    /// Unable to resolve length binds.
-    #[error("unable to resolve length binds")]
-    Length(#[from] ResolveLengthError),
-    /// A deferred layout job failed while polling.
-    #[error("deferred layout job failed: {_0}")]
-    Job(String),
+    /// A length depends on a node that can't be measured.
+    #[error(transparent)]
+    Length(#[from] LengthError),
+    /// A deferred layout job failed.
+    #[error(transparent)]
+    Job(#[from] JobFailure),
     /// Nothing determines the value of some variables.
     #[error(transparent)]
     Unresolved(#[from] UnresolvedError),
-}
-
-impl From<JobError> for LayoutError {
-    fn from(error: JobError) -> Self {
-        match error {
-            JobError::Conflict(conflict) => conflict.into(),
-            JobError::Custom(message) => Self::Job(message),
-        }
-    }
 }
 
 /// The layout [`Host`] is responsible for collecting information about layout

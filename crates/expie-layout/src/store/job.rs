@@ -82,6 +82,10 @@ pub trait LayoutJob<'id>: Debug + 'id {
     /// - [`Poll::Pending`] when a required coordinate is still missing (not
     ///   known). The job should call [`JobCx::watch_slot`] for that coordinate
     ///   before returning.
+    ///
+    /// # Errors
+    /// - [`JobError::Conflict`] when a seeded value conflicts with the session.
+    /// - [`JobError::Custom`] for failures specific to the job.
     fn poll(&mut self, cx: &mut JobCx<'id, '_>) -> Result<Poll<()>, JobError>;
 }
 

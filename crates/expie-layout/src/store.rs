@@ -9,7 +9,7 @@ use expie_solver::{Constraint, Seed, SeedProvenance, SolveSession, Tolerance};
 
 use crate::{
     LayoutSlot, LayoutVar, LocalSlot,
-    error::LayoutError,
+    error::{LayoutError, LengthErrorKind},
     primitive::{Float, Layout, LengthPending, unit::SceneMetrics},
 };
 
@@ -30,19 +30,6 @@ pub use self::{
     job::{JobCx, JobError, LayoutJob},
     rule::{Rule, RuleSource},
 };
-
-/// Error that may occur when resolving a [`LengthBind`] via
-/// [`LayoutStore::resolve_length_binds`].
-#[derive(Debug, Clone, Copy, thiserror::Error)]
-pub enum ResolveLengthError {
-    /// The node that the length bind is dependent on is unknown.
-    // TODO: very little info here
-    #[error("marker does not resolve to node")]
-    UnknownNode,
-    /// The marked node does not participate in layout.
-    #[error("marker does not resolve to a layout node")]
-    NotLayout,
-}
 
 /// Mutable state for the layout [`Pass`].
 ///
@@ -180,10 +167,10 @@ impl<'id> LayoutStore<'id> {
     /// - [`LayoutError::Conflict`] when seeds or constraints contradict each
     ///   other.
     /// - [`LayoutError::Length`]:
-    ///     - [`ResolveLengthError::UnknownNode`] when a bind's marker has no
+    ///     - [`LengthErrorKind::UnknownNode`] when a bind's marker has no
     ///       marked node.
-    ///     - [`ResolveLengthError::NotLayout`] when a bind's marker resolves to
-    ///       a node that does not participate in layout.
+    ///     - [`LengthErrorKind::NotLayout`] when a bind's marker resolves to a
+    ///       node that does not participate in layout.
     /// - [`LayoutError::Unresolved`] when pending jobs remain but nothing
     ///   progressed.
     pub(crate) fn run_deferred(
@@ -203,7 +190,8 @@ impl<'id> LayoutStore<'id> {
             for mut job in queue {
                 self.rules.begin(session.next_eq_index(), job.source());
                 let mut cx = self.job_cx(job.id(), tolerance, hierarchy, &mut session);
-                match job.poll(&mut cx)? {
+                let poll = job.poll(&mut cx);
+                match poll.map_err(|error| self.explain_job(error, job.source()))? {
                     Poll::Ready(()) => job_progress = true,
                     Poll::Pending => pending.push(job),
                 }
@@ -266,9 +254,9 @@ impl<'id> LayoutStore<'id> {
     /// - `false` if all binds were skipped.
     ///
     /// # Errors
-    /// - [`ResolveLengthError::UnknownNode`] when a marker has no marked node.
-    /// - [`ResolveLengthError::NotLayout`] when a marker resolves to a node
-    ///   that does not participate in layout.
+    /// - [`LengthErrorKind::UnknownNode`] when a marker has no marked node.
+    /// - [`LengthErrorKind::NotLayout`] when a marker resolves to a node that
+    ///   does not participate in layout.
     /// - [`LayoutError::Conflict`] when `session.push_seed` conflicts.
     fn resolve_length_binds(
         &mut self,
@@ -289,11 +277,15 @@ impl<'id> LayoutStore<'id> {
                 provenance,
             } = bind;
             let Some(target) = hierarchy.marked_node(pending.target) else {
-                return Err(ResolveLengthError::UnknownNode.into());
+                return Err(self
+                    .explain_length(LengthErrorKind::UnknownNode, *source)
+                    .into());
             };
             // Protocol lengths read take/give slots from layout nodes.
             if !self.is_layout(target) {
-                return Err(ResolveLengthError::NotLayout.into());
+                return Err(self
+                    .explain_length(LengthErrorKind::NotLayout, *source)
+                    .into());
             }
             // Get known value or skip if not known.
             let Some(known) = session.get(&LayoutVar::new(target, pending.slot)) else {
