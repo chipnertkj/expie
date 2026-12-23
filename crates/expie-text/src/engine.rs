@@ -62,7 +62,7 @@ impl TextEngine {
 
     /// Get a text from the cache, shaping it if it is missing.
     #[must_use = "getter"]
-    fn shape(&self, key: TextKey) -> Rc<ShapedText> {
+    pub(crate) fn shape(&self, key: TextKey) -> Rc<ShapedText> {
         /// Font sizes are already in pixels.
         const SCALE: f32 = 1.;
         /// Place lines on whole pixels.
@@ -138,6 +138,12 @@ impl TextStore {
         engine.state.borrow_mut().cache.advance();
         let engine = engine.clone();
         Self { engine }
+    }
+
+    /// Get the engine to shape text with.
+    #[must_use = "getter"]
+    pub(crate) const fn engine(&self) -> &TextEngine {
+        &self.engine
     }
 
     /// Get a text from the cache, shaping it if it is missing.

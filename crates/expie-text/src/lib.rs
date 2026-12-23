@@ -2,6 +2,7 @@
 
 pub mod term;
 
+mod arrange;
 mod cache;
 mod decoration;
 mod engine;

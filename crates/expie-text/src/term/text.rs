@@ -1,13 +1,10 @@
 //! Text [`Term`].
 
-use std::{cell::OnceCell, panic::Location, rc::Rc, task::Poll};
+use std::{panic::Location, rc::Rc};
 
-use expie_elab::{EffectDialect, Host, Marker, NodeId, PassCx, Term};
+use expie_elab::{EffectDialect, Host, Marker, PassCx, Term};
 use expie_layout::{
-    AabbSlot, JobCx, LayoutJob, LayoutPass, LayoutStore, LayoutVar, ProtocolSlot, Rule, Sizing,
-    TermInfo,
-    error::JobError,
-    helpers,
+    LayoutPass, LayoutStore, LayoutVar, Rule, Sizing, TermInfo, helpers,
     primitive::{Axes, Axis, Length, aa_size},
 };
 use expie_paint::{
@@ -20,7 +17,8 @@ use parley::{Alignment, PositionedLayoutItem};
 
 use crate::{
     TextStore,
-    cache::{Lines, ShapedText, TextKey},
+    arrange::{ArrangeJob, ArrangedText, MaxWidth},
+    cache::TextKey,
     decoration::{Decorations, visible_extent},
     item::{TextContent, TextCx, TextItem},
     style::{PaintStyle, ResolvedStyle, Styled, TextStyle, to_pixels},
@@ -61,7 +59,8 @@ pub enum Wrap {
 /// A layout and paint [`Term`] that takes the size of its text.
 ///
 /// `items` can be a string, or a tuple of strings and [`span`]s with their own
-/// style. Set the style of the whole text using methods of [`Styled`].
+/// style. Set the style of the whole text using methods
+/// of [`Styled`].
 ///
 /// Lines are split at line breaks. Use [`Text::wrap`] or [`Text::max_width`] to
 /// split long lines as well.
@@ -160,11 +159,18 @@ where
             let metrics = cx.scene_metrics();
             let base = ResolvedStyle::new(metrics).nested(style, metrics);
             let font = base.font.clone();
+            // Terms within the text are drawn on top of it, so the text has to
+            // be added first.
+            let arranged = Rc::<ArrangedText>::default();
+            let glyphs = TextGlyphs(Rc::clone(&arranged));
+            let paint = GlyphPaint { glyphs, location };
+            cx.push_glyphs(Some(node), paint);
             let TextContent {
                 text,
                 spans,
                 styles,
             } = TextCx::collect(cx, base, items);
+            let _ = arranged.styles.set(styles);
             let key = TextKey {
                 content: text,
                 font,
@@ -172,75 +178,50 @@ where
                 boxes: Vec::new(),
                 alignment,
             };
+            let max_width = match wrap {
+                Wrap::Never => MaxWidth::None,
+                Wrap::Parent => MaxWidth::Node,
+                Wrap::Width(width) => {
+                    to_pixels(Some(width), metrics).map_or(MaxWidth::None, MaxWidth::Fixed)
+                }
+            };
             let store: &TextStore = cx.store().as_ref();
-            let text = store.shape(key);
-            let lines = Rc::new(OnceCell::new());
-            if wrap == Wrap::Parent {
-                let (store, hierarchy, ..) = cx.split_borrow();
-                let store = store.as_mut();
-                helpers::fill_parent_give_along(store, hierarchy, node, Axis::Horizontal);
-                store.with_rule(node, Rule::Custom("wraps its lines"), |store| {
-                    let lines = Rc::clone(&lines);
-                    store.push_job(WrapJob { node, text, lines });
-                });
-            } else {
-                let max_width = match wrap {
-                    Wrap::Width(width) => to_pixels(Some(width), metrics),
-                    Wrap::Never | Wrap::Parent => None,
-                };
-                let lines = lines.get_or_init(|| {
-                    max_width.map_or_else(
-                        || Rc::clone(text.unwrapped()),
-                        |max_width| text.wrapped_tight(max_width),
-                    )
-                });
-                let size = aa_size(lines.width(), lines.height()).map(f32::ceil);
-                cx.with_rule(node, Rule::Size, |cx| {
-                    let size = LayoutVar::size_take(node).merge(size, Seed::authorative);
-                    cx.extend_constraints(size);
-                });
+            // PERF: Most texts don't depend on anything else, which avoids a
+            // job.
+            if max_width != MaxWidth::Node {
+                let text = store.shape(key);
+                if let Some(lines) = max_width.arrange(&text, None) {
+                    let size = aa_size(lines.width(), lines.height()).map(f32::ceil);
+                    let _ = arranged.lines.set(lines);
+                    cx.with_rule(node, Rule::Size, |cx| {
+                        let size = LayoutVar::size_take(node).merge(size, Seed::authorative);
+                        cx.extend_constraints(size);
+                    });
+                }
+                return;
             }
-            let glyphs = TextGlyphs { lines, styles };
-            let paint = GlyphPaint { glyphs, location };
-            cx.push_glyphs(Some(node), paint);
+            let engine = store.engine().clone();
+            let (store, hierarchy, ..) = cx.split_borrow();
+            let store = store.as_mut();
+            if wrap == Wrap::Parent {
+                helpers::fill_parent_give_along(store, hierarchy, node, Axis::Horizontal);
+            }
+            store.with_rule(node, Rule::Custom("arranges its lines"), |store| {
+                store.push_job(ArrangeJob {
+                    node,
+                    engine,
+                    key: Some(key),
+                    max_width,
+                    arranged,
+                });
+            });
         });
-    }
-}
-
-/// Deferred wrapping of a [`Text`] to the width of its node.
-///
-/// Determines the height of the node.
-#[derive(Debug)]
-struct WrapJob<'id> {
-    /// Node of the text.
-    node: NodeId<'id>,
-    /// The text to wrap.
-    text: Rc<ShapedText>,
-    /// Receives the wrapped lines.
-    lines: Rc<OnceCell<Rc<Lines>>>,
-}
-
-impl<'id> LayoutJob<'id> for WrapJob<'id> {
-    fn poll(&mut self, cx: &mut JobCx<'id, '_>) -> Result<Poll<()>, JobError> {
-        let size = LayoutVar::size_take(self.node);
-        let Some(width) = cx.get(size.width) else {
-            cx.watch_slot(self.node, ProtocolSlot::Take(AabbSlot::Width));
-            return Ok(Poll::Pending);
-        };
-        let lines = self.lines.get_or_init(|| self.text.wrapped(width));
-        cx.push_seed(Seed::authorative(size.height, lines.height().ceil()))?;
-        Ok(Poll::Ready(()))
     }
 }
 
 /// Glyphs of a [`Text`].
 #[derive(Debug)]
-struct TextGlyphs {
-    /// Lines to draw, known once the layout is solved.
-    lines: Rc<OnceCell<Rc<Lines>>>,
-    /// Style outside of spans, followed by the style of each span.
-    styles: Vec<PaintStyle>,
-}
+struct TextGlyphs(Rc<ArrangedText>);
 
 impl<'id> Glyphs<'id> for TextGlyphs {
     fn runs(
@@ -248,11 +229,12 @@ impl<'id> Glyphs<'id> for TextGlyphs {
         _cx: &ShapeCx<'id, '_>,
         draw: &mut dyn FnMut(GlyphRun<'_>),
     ) -> Result<(), PaintErrorKind> {
-        let Some(lines) = self.lines.get() else {
+        let ArrangedText { lines, styles } = &*self.0;
+        let (Some(lines), Some(styles)) = (lines.get(), styles.get()) else {
             return Ok(());
         };
         let is_decorated = |style: &PaintStyle| style.underline || style.strikethrough;
-        let is_decorated = self.styles.iter().any(is_decorated);
+        let is_decorated = styles.iter().any(is_decorated);
         let mut decorations = Decorations::default();
         // PERF: The buffers are reused by all runs of the text.
         let mut rects = Vec::new();
@@ -266,7 +248,7 @@ impl<'id> Glyphs<'id> for TextGlyphs {
                 };
                 let run = positioned.run();
                 let style = positioned.style().brush.map_or(0, |span| span + 1);
-                let Some(style) = self.styles.get(style) else {
+                let Some(style) = styles.get(style) else {
                     continue;
                 };
                 rects.clear();
