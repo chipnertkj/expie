@@ -1,6 +1,10 @@
 //! Verify [`flex`] lowering and solve behavior.
 
-use expie_elab::{NoEffects, markers, trait_prelude::*};
+use std::cell::RefCell;
+
+use expie_elab::{
+    EffectDialect, Host, NoEffects, PassCx, StableId, Term, markers, trait_prelude::*,
+};
 use expie_layout::{LayoutHost, assert_matches_aabb, term_prelude::*};
 
 /// Test horizontal packing and take-AABB width of fit tracks.
@@ -307,4 +311,40 @@ fn flex_stretch_fills_nested_flex_cross_length() {
         assert_matches_aabb!(row => [0., 0., 240., 120.]);
         assert_matches_aabb!(child => [40., 0., 200., 120.]);
     });
+}
+
+/// Term that records its identity.
+struct Probe<'a>(&'a RefCell<Vec<StableId>>);
+
+impl<'id, H: Host, D: EffectDialect, E> Term<'id, H, D, E> for Probe<'_> {
+    fn lower(self, cx: &mut PassCx<'id, '_, '_, H, D, E>) {
+        self.0.borrow_mut().push(cx.stable_id());
+    }
+}
+
+/// Test that tracks are identified by the code that adds them.
+#[test]
+fn flex_tracks_keep_identity_when_others_are_hidden() {
+    let [shown, hidden] = [true, false].map(|shown| {
+        let ids = RefCell::default();
+        LayoutHost::default().scope(|mut pass, mut effects: NoEffects| {
+            pass.cx(&mut effects, |mut cx| {
+                let row = Flex::horizontal().items(|items| {
+                    if shown {
+                        items.fit(Probe(&ids));
+                    }
+                    items.grow(Probe(&ids));
+                    for _ in 0..3 {
+                        items.fit((Probe(&ids), Probe(&ids)));
+                    }
+                });
+                frame(240, 120).child(row).lower(&mut cx);
+            });
+            pass.finalize(effects).expect("layout");
+        });
+        ids.into_inner()
+    });
+    assert_eq!(shown.len(), 8);
+    assert_eq!(shown[1..], hidden);
+    assert!((1..shown.len()).all(|n| !shown[n..].contains(&shown[n - 1])));
 }

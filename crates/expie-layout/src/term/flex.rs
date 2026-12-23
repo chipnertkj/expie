@@ -2,7 +2,7 @@
 
 use std::panic::Location;
 
-use expie_elab::{EffectDialect, Hierarchy, Host, Marker, NodeId, PassCx, Term};
+use expie_elab::{EffectDialect, Hierarchy, Host, Marker, NodeId, PassCx, Place, StableId, Term};
 use expie_solver::{LinearEq, LinearEqTerm, Max, Seed, SeedProvenance};
 
 use crate::{
@@ -34,6 +34,10 @@ pub struct Flex<'id> {
 ///
 /// Flex packs the track's take-AABBs. The term passed to each of the above
 /// calls is lowered under its corresponding track and can use its give-AABB.
+///
+/// The line of code that adds a track is a part of its [`Place`], so tracks
+/// keep their identity when others are added or removed. Tracks added by the
+/// same line, for example in a loop, are told apart by their order.
 ///
 /// Fit-type tracks take the largest take-AABB length of their children along
 /// the packing axis (fit track hugs children on packing axis).
@@ -174,6 +178,7 @@ where
                 cx,
                 axis,
                 balance: FlexBalance::default(),
+                calls: Vec::new(),
             };
             // Apply the children callback to the flex context.
             (self.children)(&mut items);
@@ -205,6 +210,9 @@ pub struct FlexCx<'cx, 'id, 'host, 'pass, H: Host, D: EffectDialect, E> {
     axis: Axis,
     /// Main-axis sizes and weights collected as tracks are lowered.
     balance: FlexBalance<'id>,
+    /// Number of tracks added by each line of code, using the identity of the
+    /// line within the container.
+    calls: Vec<(StableId, usize)>,
 }
 
 impl<'id, H, D, E> FlexCx<'_, 'id, '_, '_, H, D, E>
@@ -216,7 +224,9 @@ where
 {
     /// Forward to [`FlexBalance::constrain`] with current pass context.
     fn constrain(self, node: NodeId<'id>) {
-        let Self { cx, axis, balance } = self;
+        let Self {
+            cx, axis, balance, ..
+        } = self;
         cx.with_rule(node, Rule::Balance, |cx| balance.constrain(cx, node, axis));
     }
 
@@ -248,6 +258,23 @@ where
         self.add_track(child, weight);
     }
 
+    /// Get the place of the next track added by the code at `location`.
+    ///
+    /// Tracks added by the same code are told apart by their order.
+    fn next_place(&mut self, location: &Location<'_>) -> Place {
+        let place = self.cx.place().keyed(location);
+        // PERF: Searching backwards finds the line right away when a loop adds
+        // many tracks.
+        let mut calls = self.calls.iter_mut().rev();
+        let index = if let Some((_, count)) = calls.find(|(line, _)| *line == place.id()) {
+            std::mem::replace(count, *count + 1)
+        } else {
+            self.calls.push((place.id(), 1));
+            0
+        };
+        place.item(index, 0)
+    }
+
     /// Register the track before lowering its child term so the child can
     /// bind to the track's give-AABB.
     #[track_caller]
@@ -262,6 +289,8 @@ where
             "fit track"
         };
         let info = TermInfo::new(name, Location::caller(), sizing);
+        let place = self.next_place(Location::caller());
+        let previous = self.cx.replace_place(place);
         self.cx.register(None, |cx, track| {
             cx.register_layout(track, info);
             child.lower(cx);
@@ -279,6 +308,7 @@ where
                 }),
             }
         });
+        self.cx.replace_place(previous);
     }
 }
 
