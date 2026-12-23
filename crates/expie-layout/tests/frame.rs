@@ -3,7 +3,11 @@
 use std::assert_matches;
 
 use expie_elab::{NoEffects, markers, trait_prelude::*};
-use expie_layout::{LayoutHost, assert_matches_aabb, term_prelude::*};
+use expie_layout::{
+    LayoutHost, assert_matches_aabb,
+    primitive::unit::{Ppi, SceneMetrics, SceneScale},
+    term_prelude::*,
+};
 
 /// Test absolute-sized frame.
 #[test]
@@ -85,5 +89,34 @@ fn frame_child_relative_size() {
         let [parent, child] = nodes.map(|id| layout.get(id));
         assert_matches_aabb!(parent => [0., 0., 240., 120.]);
         assert_matches_aabb!(child => [0., 0., 120., 60.]);
+    });
+}
+
+/// Test that metrics of the host scale scene and physical lengths, but not
+/// pixels.
+#[test]
+fn frame_uses_host_scene_metrics() {
+    let host = LayoutHost {
+        scene_metrics: SceneMetrics {
+            scene_scale: SceneScale(2.),
+            ppi: Ppi(100.),
+        },
+        ..LayoutHost::default()
+    };
+    host.scope(|mut pass, mut effects: NoEffects| {
+        markers!(pass;
+            scaled => scaled_ref,
+            pixels => pixels_ref,
+        );
+        pass.cx(&mut effects, |mut cx| {
+            let scaled = frame(40.su(), 3.in_()).mark(scaled);
+            let pixels = frame(40.px(), 20.px()).mark(pixels);
+            (scaled, pixels).lower(&mut cx);
+        });
+        let nodes = [scaled_ref, pixels_ref].map(|m| pass.marked_node(m).expect("node"));
+        let layout = pass.finalize(effects).expect("layout");
+        let [scaled, pixels] = nodes.map(|id| layout.get(id));
+        assert_matches_aabb!(scaled => [0., 0., 80., 300.]);
+        assert_matches_aabb!(pixels => [0., 0., 40., 20.]);
     });
 }

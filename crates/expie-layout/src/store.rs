@@ -66,6 +66,15 @@ pub struct LayoutStore<'id> {
 }
 
 impl<'id> LayoutStore<'id> {
+    /// Create an empty store which converts lengths using `scene_metrics`.
+    #[must_use = "constructor"]
+    pub fn new(scene_metrics: SceneMetrics) -> Self {
+        Self {
+            scene_metrics,
+            ..Self::default()
+        }
+    }
+
     /// Get an immutable reference to the encoded [`System`].
     ///
     /// [`System`]: expie_solver::System
