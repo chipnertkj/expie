@@ -11,6 +11,9 @@ pub mod state;
 mod listener;
 mod mouse;
 mod platform;
+mod press;
+mod settings;
+mod shown;
 
 pub use self::{
     area::{MouseArea, MouseDragThreshold},
@@ -21,7 +24,8 @@ pub use self::{
     },
     input::{MouseInput, MouseInputKind, MouseResponse},
     listener::MouseListener,
-    mouse::{Mouse, MouseSettings},
+    mouse::Mouse,
+    settings::MouseSettings,
     state::MouseState,
 };
 

@@ -280,27 +280,6 @@ pub(crate) trait ButtonEvent: Sized {
     fn button_handler<E>(binding: &MouseBinding<E>) -> Option<(MouseButton, &Handler<Self, E>)>;
 }
 
-/// Find the handler attached to `area` for events caused by `button`.
-///
-/// The last one is returned if there are several.
-pub(crate) fn find_handler<'a, Ev, E, B>(
-    bindings: &'a [B],
-    area: StableId,
-    button: MouseButton,
-) -> Option<&'a Handler<Ev, E>>
-where
-    Ev: ButtonEvent + 'static,
-    E: 'static,
-    &'a MouseBinding<E>: TryFrom<&'a B>,
-{
-    let mut bindings = bindings.iter().rev();
-    bindings.find_map(|binding| {
-        let binding: &MouseBinding<E> = binding.try_into().ok()?;
-        let (pressed, handler) = Ev::button_handler(binding)?;
-        (pressed == button && handler.area() == area).then_some(handler)
-    })
-}
-
 /// Implement events that are caused by one of the buttons.
 macro_rules! impl_button_event {
     ($event:ty, $binding:ident) => {

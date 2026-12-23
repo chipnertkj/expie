@@ -88,7 +88,7 @@ fn buttons_ignored_during_a_drag_are_still_released() {
     mouse.press(MouseButton::Secondary, &areas, &bindings);
     mouse.press(MouseButton::Main, &areas, &bindings);
     mouse.move_to(&areas, Some((20., 10.).into()));
-    assert_eq!(mouse.drag(&bindings), Some(Msg::Move(10.)));
+    assert_eq!(mouse.drag(&areas, &bindings), Some(Msg::Move(10.)));
     let released = mouse.release(MouseButton::Secondary, &areas, &bindings);
     assert_eq!(released, [Msg::Unmark(20.)]);
     assert_eq!(mouse.press(MouseButton::Secondary, &areas, &bindings), None);

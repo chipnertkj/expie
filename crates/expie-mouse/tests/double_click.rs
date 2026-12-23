@@ -109,7 +109,10 @@ fn other_presses_come_between_clicks() {
     clicker
         .mouse
         .move_to(&clicker.areas, Some((90., 10.).into()));
-    assert_eq!(clicker.mouse.drag(&clicker.bindings), Some(Msg::Move));
+    assert_eq!(
+        clicker.mouse.drag(&clicker.areas, &clicker.bindings),
+        Some(Msg::Move)
+    );
     clicker
         .mouse
         .move_to(&clicker.areas, Some((60., 10.).into()));

@@ -310,7 +310,9 @@ impl ApplicationHandler for App {
             WindowEvent::RedrawRequested => {
                 // All movement since the last frame is a single message.
                 let shown = window.shown.as_ref();
-                if let Some(msg) = shown.and_then(|shown| state.mouse.drag(&shown.bindings)) {
+                if let Some(msg) =
+                    shown.and_then(|shown| state.mouse.drag(&shown.areas, &shown.bindings))
+                {
                     state.update(msg);
                 }
                 let mut next = state.build(window.surface.window());

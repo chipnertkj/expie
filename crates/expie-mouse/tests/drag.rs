@@ -69,7 +69,7 @@ fn drag_with<const N: usize>(
     let (areas, bindings) = build(&host, false);
     let moves = to.map(|x| {
         host.mouse.move_to(&areas, Some((x, 10.).into()));
-        host.mouse.drag(&bindings)
+        host.mouse.drag(&areas, &bindings)
     });
     let mut last = host.mouse.release(MouseButton::Main, &areas, &bindings);
     (moves, last.pop())
@@ -143,11 +143,11 @@ fn drags_end_outside_of_the_window() {
     mouse.move_to(&areas, Some((110., 10.).into()));
     mouse.press(MouseButton::Main, &areas, &bindings);
     mouse.move_to(&areas, Some((120., 10.).into()));
-    let first = mouse.drag(&bindings);
+    let first = mouse.drag(&areas, &bindings);
     assert_eq!(first, Some(Msg::Knob(10., true, false)));
     mouse.move_to(&areas, Some((500., 10.).into()));
     mouse.move_to(&areas, None);
-    let outside = mouse.drag(&bindings);
+    let outside = mouse.drag(&areas, &bindings);
     assert_eq!(outside, Some(Msg::Knob(380., false, false)));
     let last = mouse.release(MouseButton::Main, &areas, &bindings);
     assert_eq!(last, [Msg::Knob(0., false, true)]);
@@ -177,7 +177,7 @@ fn events_include_modifier_keys() {
     assert_eq!(clicked, [shift]);
     mouse.press(MouseButton::Main, &areas, &bindings);
     mouse.move_to(&areas, Some((20., 10.).into()));
-    let dragged = mouse.drag(&bindings);
+    let dragged = mouse.drag(&areas, &bindings);
     assert_eq!(dragged, Some(shift));
     mouse.modifiers = Modifiers::default();
     let last = mouse.release(MouseButton::Main, &areas, &bindings);
@@ -195,7 +195,10 @@ fn cancelling_ends_a_drag_without_a_click() {
     assert_eq!(mouse.release(MouseButton::Main, &areas, &bindings), []);
     mouse.press(MouseButton::Main, &areas, &bindings);
     mouse.move_to(&areas, Some((115., 10.).into()));
-    assert_eq!(mouse.drag(&bindings), Some(Msg::Knob(5., true, false)));
+    assert_eq!(
+        mouse.drag(&areas, &bindings),
+        Some(Msg::Knob(5., true, false))
+    );
     mouse.move_to(&areas, Some((117., 10.).into()));
     assert_eq!(
         mouse.cancel(&areas, &bindings),

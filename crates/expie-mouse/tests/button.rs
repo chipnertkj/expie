@@ -81,10 +81,10 @@ fn other_buttons_do_nothing_during_a_drag() {
     mouse.press(MouseButton::Secondary, &areas, &bindings);
     mouse.press(MouseButton::Middle, &areas, &bindings);
     mouse.move_to(&areas, Some((20., 10.).into()));
-    assert_eq!(mouse.drag(&bindings), Some(Msg::Pan(10.)));
+    assert_eq!(mouse.drag(&areas, &bindings), Some(Msg::Pan(10.)));
     mouse.press(MouseButton::Main, &areas, &bindings);
     mouse.move_to(&areas, Some((25., 10.).into()));
-    assert_eq!(mouse.drag(&bindings), Some(Msg::Pan(5.)));
+    assert_eq!(mouse.drag(&areas, &bindings), Some(Msg::Pan(5.)));
     for button in [MouseButton::Secondary, MouseButton::Main] {
         assert_eq!(mouse.release(button, &areas, &bindings), []);
     }
