@@ -14,4 +14,4 @@ pub(crate) mod prelude {
     };
 }
 
-pub use self::{prelude::*, text::Font};
+pub use self::prelude::*;

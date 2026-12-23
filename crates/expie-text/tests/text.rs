@@ -13,64 +13,44 @@ use expie_layout::{
     term_prelude::*,
 };
 use expie_paint::{peniko::color::palette::css, term_prelude::*};
-use expie_text::{Alignment, GenericFamily, term::Text, term_prelude::*};
+use expie_text::{Alignment, GenericFamily, term_prelude::*};
 
-/// Get the width and height of a text.
-fn measure(text: Text<'_>) -> [f64; 2] {
-    measure_with(SceneMetrics::default(), text)
-}
-
-/// Get the width and height of a text using the given metrics.
-fn measure_with(scene_metrics: SceneMetrics, text: Text<'_>) -> [f64; 2] {
-    let Text {
-        content,
-        spans,
-        font,
-        brush,
-        location,
-        wrap,
-        alignment,
-        marker: _,
-    } = text;
-    let host = TestHost {
-        scene_metrics,
-        ..TestHost::default()
+/// Get the width and height of a text, optionally using the given metrics.
+macro_rules! measure {
+    ($text:expr) => {
+        measure!(SceneMetrics::default(), $text)
     };
-    let output = render!(host, |_pass| Text {
-        content,
-        spans,
-        font,
-        brush,
-        location,
-        wrap,
-        alignment,
-        marker: None,
-    });
-    let root = output.expect("layout").areas[0];
-    [root.width(), root.height()]
+    ($scene_metrics:expr, $text:expr) => {{
+        let host = TestHost {
+            scene_metrics: $scene_metrics,
+            ..TestHost::default()
+        };
+        let root = render!(host, |_pass| $text).expect("layout").areas[0];
+        [root.width(), root.height()]
+    }};
 }
 
 #[test]
 fn takes_size_of_text() {
-    let [width, height] = measure(text("hello"));
+    let [width, height] = measure!(text("hello"));
     assert!(width > 0. && height >= 16.);
-    let [longer, same_height] = measure(text("hello hello"));
+    let [longer, same_height] = measure!(text("hello hello"));
     assert!(longer > width);
     assert_eq!(same_height, height);
-    let [narrow, two_lines] = measure(text("hello\nhello"));
+    let [narrow, two_lines] = measure!(text("hello\nhello"));
     assert_eq!(narrow, width);
     assert_eq!(two_lines, height * 2.);
 }
 
 #[test]
 fn style_affects_size() {
-    let [width, height] = measure(text("hello"));
-    let [large_width, large_height] = measure(text("hello").size(32));
+    let [width, height] = measure!(text("hello"));
+    let [large_width, large_height] = measure!(text("hello").size(32));
     assert!(large_width > width && large_height > height);
-    let [bold, _] = measure(text("hello").bold());
+    let [bold, _] = measure!(text("hello").bold());
     assert!(bold > width);
     let monospace = |content: &'static str| {
-        let [width, _] = measure(text(content).family(GenericFamily::Monospace));
+        let [width, _] = measure!(text(content).family(GenericFamily::Monospace));
         width
     };
     assert_eq!(monospace("iiii"), monospace("wwww"));
@@ -79,13 +59,13 @@ fn style_affects_size() {
 /// Spans take their style from the text, unless they set their own.
 #[test]
 fn spans_inherit_style() {
-    assert_eq!(measure(text("hel").append("lo")), measure(text("hello")));
+    assert_eq!(measure!(text("hel").append("lo")), measure!(text("hello")));
     assert_eq!(
-        measure(text("").append("hello").append("").size(32).bold()),
-        measure(text("hello").size(32).bold())
+        measure!(text("").append("hello").append("").size(32).bold()),
+        measure!(text("hello").size(32).bold())
     );
-    let mixed = measure(text("hello ").append(span("hello").size(32).bold()));
-    let [large_width, large_height] = measure(text("hello").size(32).bold());
+    let mixed = measure!(text("hello ").append(span("hello").size(32).bold()));
+    let [large_width, large_height] = measure!(text("hello").size(32).bold());
     assert!(mixed[0] > large_width);
     assert_eq!(mixed[1], large_height);
 }
@@ -114,12 +94,12 @@ fn size_is_scaled() {
         ..SceneMetrics::default()
     };
     assert_eq!(
-        measure_with(double, text("hello")),
-        measure(text("hello").size(32))
+        measure!(double, text("hello")),
+        measure!(text("hello").size(32))
     );
     assert_eq!(
-        measure_with(double, text("hello").size(16.px())),
-        measure(text("hello"))
+        measure!(double, text("hello").size(16.px())),
+        measure!(text("hello"))
     );
 }
 
@@ -159,7 +139,7 @@ const WORDS: &str = "several words that need more than one line";
 /// Wrapped text fills the width of its parent and grows downwards.
 #[test]
 fn wraps_to_width_of_parent() {
-    let [_, line_height] = measure(text(WORDS));
+    let [_, line_height] = measure!(text(WORDS));
     let output = render!(TestHost::default(), |_pass| {
         frame(100, 500).child(text(WORDS).wrap())
     });
@@ -219,7 +199,7 @@ fn wrapped_height_moves_siblings() {
         starts.dedup();
         starts
     };
-    let [_, line_height] = measure(text(WORDS));
+    let [_, line_height] = measure!(text(WORDS));
     let wide = paragraph_starts(1000);
     assert_eq!(wide.len(), 2);
     assert_eq!(f64::from(wide[1] - wide[0]), line_height);

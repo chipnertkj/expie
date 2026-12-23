@@ -8,20 +8,20 @@ use expie_layout::{
     TermInfo,
     error::JobError,
     helpers,
-    primitive::{Axes, Axis, Length, aa_size, unit::SceneMetrics},
+    primitive::{Axes, Axis, aa_size},
 };
 use expie_paint::{
     PaintPass, ShapeCx,
     error::PaintErrorKind,
     glyphs::{Glyph, GlyphPaint, GlyphRun, Glyphs},
-    peniko::{Brush, color::palette::css},
 };
 use expie_solver::Seed;
-use parley::{Alignment, FontFamily, FontStyle, FontWeight, GenericFamily, PositionedLayoutItem};
+use parley::{Alignment, PositionedLayoutItem};
 
 use crate::{
     TextStore,
-    cache::{FontKey, Lines, ShapedText, SpanKey, TextKey},
+    cache::{Lines, ShapedText, SpanKey, TextKey},
+    style::{PaintStyle, ResolvedStyle, Styled, TextStyle},
     term::Span,
 };
 
@@ -32,10 +32,8 @@ pub struct Text<'id> {
     pub content: Cow<'static, str>,
     /// Parts of the text with their own style.
     pub spans: Vec<Span>,
-    /// Font of the text.
-    pub font: Font,
-    /// Brush for the glyphs, relative to the area of the text.
-    pub brush: Brush,
+    /// Style of the text.
+    pub style: TextStyle,
     /// Whether to wrap lines to the width of the parent.
     pub wrap: bool,
     /// Horizontal position of the lines.
@@ -46,30 +44,6 @@ pub struct Text<'id> {
     pub location: &'static Location<'static>,
 }
 
-/// Font properties of a [`Text`].
-#[derive(Debug, Clone, PartialEq)]
-pub struct Font {
-    /// Font to use, with fallbacks.
-    pub family: FontFamily<'static>,
-    /// Size of the font. [`Length::Infer`] selects the default size.
-    pub size: Length<'static>,
-    /// Weight of the font.
-    pub weight: FontWeight,
-    /// Slant of the font.
-    pub style: FontStyle,
-}
-
-impl Default for Font {
-    fn default() -> Self {
-        Self {
-            family: GenericFamily::SystemUi.into(),
-            size: Length::Infer,
-            weight: FontWeight::NORMAL,
-            style: FontStyle::Normal,
-        }
-    }
-}
-
 /// Build a [`Text`].
 ///
 /// # Text
@@ -78,7 +52,8 @@ impl Default for Font {
 /// Lines are split at line breaks in `content`. Use [`Text::wrap`] to fit them
 /// into the parent term as well.
 ///
-/// Use [`Text::append`] to mix several styles.
+/// Set the style using methods of [`Styled`], and use [`Text::append`] to mix
+/// several of them.
 ///
 /// The default style is black, 16 scene units tall, and uses the font of the
 /// system's user interface.
@@ -88,8 +63,7 @@ pub fn text<'id>(content: impl Into<Cow<'static, str>>) -> Text<'id> {
     Text {
         content: content.into(),
         spans: Vec::new(),
-        font: Font::default(),
-        brush: css::BLACK.into(),
+        style: TextStyle::default(),
         wrap: false,
         alignment: Alignment::Start,
         marker: None,
@@ -106,52 +80,6 @@ impl<'id> Text<'id> {
     #[must_use = "builder"]
     pub fn append(mut self, span: impl Into<Span>) -> Self {
         self.spans.push(span.into());
-        self
-    }
-
-    /// Set the size of the font.
-    #[must_use = "builder"]
-    pub fn size(mut self, size: impl Into<Length<'static>>) -> Self {
-        self.font.size = size.into();
-        self
-    }
-
-    /// Set the font.
-    ///
-    /// Accepts a [`GenericFamily`] or a list of names in the format of the CSS
-    /// `font-family` property, e.g. `"Inter, sans-serif"`.
-    #[must_use = "builder"]
-    pub fn family(mut self, family: impl Into<FontFamily<'static>>) -> Self {
-        self.font.family = family.into();
-        self
-    }
-
-    /// Set the weight of the font.
-    #[must_use = "builder"]
-    pub const fn weight(mut self, weight: FontWeight) -> Self {
-        self.font.weight = weight;
-        self
-    }
-
-    /// Set the weight of the font to [`FontWeight::BOLD`].
-    #[must_use = "builder"]
-    pub const fn bold(self) -> Self {
-        self.weight(FontWeight::BOLD)
-    }
-
-    /// Set the slant of the font to [`FontStyle::Italic`].
-    #[must_use = "builder"]
-    pub const fn italic(mut self) -> Self {
-        self.font.style = FontStyle::Italic;
-        self
-    }
-
-    /// Set the brush for the glyphs.
-    ///
-    /// Gradients and images are positioned relative to the area of the text.
-    #[must_use = "builder"]
-    pub fn fill(mut self, brush: impl Into<Brush>) -> Self {
-        self.brush = brush.into();
         self
     }
 
@@ -184,6 +112,12 @@ impl<'id> Text<'id> {
     }
 }
 
+impl Styled for Text<'_> {
+    fn style_mut(&mut self) -> &mut TextStyle {
+        &mut self.style
+    }
+}
+
 impl<'id, H, D, E> Term<'id, H, D, E> for Text<'id>
 where
     H: Host,
@@ -197,8 +131,7 @@ where
         let Self {
             mut content,
             spans,
-            font,
-            brush,
+            style,
             wrap,
             alignment,
             marker,
@@ -211,31 +144,20 @@ where
             };
             cx.register_layout(node, TermInfo::new("text", location, sizing));
             let metrics = cx.scene_metrics();
-            let font = FontKey {
-                size: font_size(font.size, metrics),
-                family: font.family,
-                weight: font.weight,
-                style: font.style,
-            };
-            let mut span_brushes = Vec::with_capacity(spans.len());
+            let base = ResolvedStyle::new(metrics).nested(style, metrics);
+            let mut paint = vec![base.paint.clone()];
             let spans = spans.into_iter().map(|span| {
                 let start = content.len();
                 content.to_mut().push_str(&span.content);
-                span_brushes.push(span.brush);
-                SpanKey {
-                    range: start..content.len(),
-                    font: FontKey {
-                        size: span.size.map_or(font.size, |size| font_size(size, metrics)),
-                        family: span.family.unwrap_or_else(|| font.family.clone()),
-                        weight: span.weight.unwrap_or(font.weight),
-                        style: span.style.unwrap_or(font.style),
-                    },
-                }
+                let ResolvedStyle { font, paint: span } = base.nested(span.style, metrics);
+                paint.push(span);
+                let range = start..content.len();
+                SpanKey { range, font }
             });
             let spans = spans.collect();
             let key = TextKey {
                 content,
-                font,
+                font: base.font,
                 spans,
                 alignment,
             };
@@ -260,23 +182,12 @@ where
             }
             let glyphs = TextGlyphs {
                 lines,
-                brush,
-                span_brushes,
+                styles: paint,
             };
             let paint = GlyphPaint { glyphs, location };
             cx.push_glyphs(Some(node), paint);
         });
     }
-}
-
-/// Convert the size of a font to pixels.
-fn font_size(size: Length<'static>, metrics: SceneMetrics) -> f32 {
-    /// Default size in scene units.
-    const DEFAULT: i32 = 16;
-    let size = size
-        .to_layout(metrics)
-        .or_else(|_| Length::from(DEFAULT).to_layout(metrics));
-    size.map_or(0., |size| size.raw().max(0.))
 }
 
 /// Deferred wrapping of a [`Text`] to the width of its node.
@@ -310,10 +221,8 @@ impl<'id> LayoutJob<'id> for WrapJob<'id> {
 struct TextGlyphs {
     /// Lines to draw, known once the layout is solved.
     lines: Rc<OnceCell<Rc<Lines>>>,
-    /// Brush for glyphs outside of spans, and spans without a brush.
-    brush: Brush,
-    /// Brush of each span.
-    span_brushes: Vec<Option<Brush>>,
+    /// Style outside of spans, followed by the style of each span.
+    styles: Vec<PaintStyle>,
 }
 
 impl<'id> Glyphs<'id> for TextGlyphs {
@@ -331,8 +240,10 @@ impl<'id> Glyphs<'id> for TextGlyphs {
                 continue;
             };
             let run = positioned.run();
-            let span = positioned.style().brush;
-            let span_brush = span.and_then(|index| self.span_brushes.get(index)?.as_ref());
+            let style = positioned.style().brush.map_or(0, |span| span + 1);
+            let Some(style) = self.styles.get(style) else {
+                continue;
+            };
             glyphs.clear();
             glyphs.extend(positioned.positioned_glyphs().map(|glyph| Glyph {
                 id: glyph.id,
@@ -347,7 +258,7 @@ impl<'id> Glyphs<'id> for TextGlyphs {
                 normalized_coords: &coords,
                 skew: run.synthesis().skew(),
                 embolden: run.synthesis().embolden(),
-                brush: span_brush.unwrap_or(&self.brush),
+                brush: &style.brush,
                 glyphs: &glyphs,
             });
         }

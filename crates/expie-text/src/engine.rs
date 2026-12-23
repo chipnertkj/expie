@@ -100,7 +100,7 @@ fn font_properties(font: &FontKey) -> [StyleProperty<'static, Option<usize>>; 4]
         StyleProperty::FontFamily(font.family.clone()),
         StyleProperty::FontSize(font.size),
         StyleProperty::FontWeight(font.weight),
-        StyleProperty::FontStyle(font.style),
+        StyleProperty::FontStyle(font.slant),
     ]
 }
 

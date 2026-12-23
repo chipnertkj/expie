@@ -48,7 +48,7 @@ pub(crate) struct FontKey {
     /// Weight of the font.
     pub(crate) weight: FontWeight,
     /// Slant of the font.
-    pub(crate) style: FontStyle,
+    pub(crate) slant: FontStyle,
 }
 
 /// Part of a text with its own font.
@@ -241,7 +241,7 @@ mod tests {
             family: FontFamily::from(GenericFamily::SystemUi),
             size,
             weight: FontWeight::NORMAL,
-            style: FontStyle::Normal,
+            slant: FontStyle::Normal,
         }
     }
 
