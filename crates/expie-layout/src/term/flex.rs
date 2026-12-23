@@ -93,9 +93,9 @@ impl<'id> Flex<'id> {
     /// # LayoutHost::default().scope(|mut pass, mut effects: NoEffects| {
     /// #     pass.cx(&mut effects, |mut cx| {
     /// let row = Flex::horizontal().items(|items| {
-    ///     items.fit(frame(40, 20))
-    ///          .grow(align())
-    ///          .grow_by(2., align());
+    ///     items.fit(frame(40, 20));
+    ///     items.grow(align());
+    ///     items.grow_by(2., align());
     /// });
     /// frame(240, 120).child(row).lower(&mut cx);
     /// #     });
