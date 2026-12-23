@@ -16,4 +16,7 @@ pub(crate) mod prelude {
     };
 }
 
-pub use self::{prelude::*, text::Wrap};
+pub use self::{
+    prelude::*,
+    text::{TextCx, TextItem, Wrap},
+};

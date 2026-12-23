@@ -16,12 +16,15 @@ use expie_paint::{
 use expie_solver::Seed;
 use parley::{Alignment, PositionedLayoutItem};
 
+mod item;
+
+use self::item::TextContent;
+pub use self::item::{TextCx, TextItem};
 use crate::{
     TextStore,
     arrange::{ArrangeJob, ArrangedText, MaxWidth},
     cache::{Lines, TextKey},
     decoration::{Decorations, visible_extent},
-    item::{TextContent, TextCx, TextItem},
     style::{PaintStyle, ResolvedStyle, Styled, TextStyle, to_pixels},
 };
 
