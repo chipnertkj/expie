@@ -8,13 +8,13 @@ use crate::platform;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MouseSettings {
     /// Distance that the mouse has to move from where a button was pressed
-    /// for the press to become a [`MouseDrag`](crate::MouseDrag).
+    /// for the press to become a [`MouseDrag`](crate::event::MouseDrag).
     ///
     /// Keeps a slightly unsteady press a [`MouseClick`]. Uses scene units.
     ///
-    /// [`MouseClick`]: crate::MouseClick
+    /// [`MouseClick`]: crate::event::MouseClick
     pub drag_threshold: f64,
-    /// The longest time between two presses of a [`MouseDoubleClick`](crate::MouseDoubleClick).
+    /// The longest time between two presses of a [`MouseDoubleClick`](crate::event::MouseDoubleClick).
     pub double_click_time: Duration,
 }
 

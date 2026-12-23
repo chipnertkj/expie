@@ -3,7 +3,7 @@
 use expie_elab::{EffectDialect, StableId};
 use expie_input::event::{Event, Handler};
 
-use crate::{
+use crate::event::{
     MouseButton, MouseClick, MouseDoubleClick, MouseDrag, MousePress, MouseRelease, MouseWheel,
 };
 
@@ -53,7 +53,7 @@ pub enum MouseBinding<E> {
     Wheel(Handler<MouseWheel, E>),
     /// Drag threshold of a single area, set by [`MouseDragThreshold`].
     ///
-    /// [`MouseDragThreshold`]: crate::MouseDragThreshold
+    /// [`MouseDragThreshold`]: crate::term::MouseDragThreshold
     DragThreshold {
         /// The area that handles the drag.
         area: StableId,

@@ -7,7 +7,8 @@ use expie_elab::{Effects, trait_prelude::*};
 use expie_input::{Areas, term_prelude::*};
 use expie_layout::term_prelude::*;
 use expie_mouse::{
-    MouseBinding, MouseButton, MouseDialect, MouseInputKind, MouseResponse, term_prelude::*,
+    MouseBinding, MouseDialect, MouseResponse, event::MouseButton, input::MouseInputKind,
+    term_prelude::*,
 };
 
 /// Areas used in the test.

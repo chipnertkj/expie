@@ -7,6 +7,10 @@
 use expie_input::Modifiers;
 use expie_paint::kurbo::{Point, Rect, Vec2};
 
+mod button;
+
+pub use self::button::MouseButton;
+
 /// A button was pressed.
 ///
 /// Sent to the innermost of the areas under the mouse that handles it. Clicks
@@ -64,7 +68,7 @@ pub struct MouseRelease {
 /// other buttons, use [`MouseArea::on_mouse_click_with`].
 ///
 /// [`Area::on`]: expie_input::term::Area::on
-/// [`MouseArea::on_mouse_click_with`]: crate::MouseArea::on_mouse_click_with
+/// [`MouseArea::on_mouse_click_with`]: crate::term::MouseArea::on_mouse_click_with
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MouseClick {
     /// The smallest box around the area that handles this event.
@@ -104,7 +108,7 @@ pub struct MouseDoubleClick {
 /// other buttons, use [`MouseArea::on_mouse_drag_with`].
 ///
 /// [`Area::on`]: expie_input::term::Area::on
-/// [`MouseArea::on_mouse_drag_with`]: crate::MouseArea::on_mouse_drag_with
+/// [`MouseArea::on_mouse_drag_with`]: crate::term::MouseArea::on_mouse_drag_with
 ///
 /// # Examples
 ///
@@ -112,7 +116,7 @@ pub struct MouseDoubleClick {
 /// slower while Shift is held:
 ///
 /// ```
-/// use expie_mouse::MouseDrag;
+/// use expie_mouse::event::MouseDrag;
 ///
 /// /// Move a fader with values from 0 to 1.
 /// fn move_fader(value: f64, drag: &MouseDrag) -> f64 {

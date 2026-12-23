@@ -21,7 +21,10 @@ use windows_sys::Win32::{
 
 use self::sys::{Message, Subclass, Window};
 use crate::{
-    MouseButton, MouseInput, MouseInputKind, WheelDelta, error::ListenError, listener::Queue,
+    error::ListenError,
+    event::{MouseButton, WheelDelta},
+    input::{MouseInput, MouseInputKind},
+    listener::Queue,
 };
 
 mod sys;

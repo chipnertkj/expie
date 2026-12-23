@@ -20,7 +20,8 @@ use expie_layout::{
     term_prelude::*,
 };
 use expie_mouse::{
-    Mouse, MouseBinding, MouseDialect, MouseListener, MouseSettings, WheelDelta, term_prelude::*,
+    Mouse, MouseBinding, MouseDialect, MouseListener, MouseSettings, event::WheelDelta,
+    term_prelude::*,
 };
 use expie_paint::{PaintStore, Scene, kurbo::Rect, peniko::color::palette::css, term_prelude::*};
 use expie_solver::Tolerance;

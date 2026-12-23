@@ -9,7 +9,9 @@ use expie_elab::{EffectDialect, Effects, Hierarchy, Host};
 use expie_input::{Areas, InputStore, Modifiers};
 use expie_layout::{LayoutStore, primitive::unit::SceneMetrics};
 use expie_mouse::{
-    Mouse, MouseBinding, MouseButton, MouseInput, MouseInputKind, MouseResponse, MouseSettings,
+    Mouse, MouseBinding, MouseResponse, MouseSettings,
+    event::MouseButton,
+    input::{MouseInput, MouseInputKind},
 };
 use expie_paint::{PaintStore, kurbo::Point};
 use expie_solver::Tolerance;

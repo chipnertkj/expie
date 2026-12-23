@@ -6,7 +6,7 @@ use expie_input::{
     event::{Event, Handler},
 };
 
-use crate::{MouseBinding, MouseButton, binding::ButtonEvent};
+use crate::{MouseBinding, binding::ButtonEvent, event::MouseButton};
 
 /// Effects of a pass, some of which are a [`MouseBinding`].
 pub(crate) trait Bindings<'a, E: 'static>: Copy {

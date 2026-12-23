@@ -7,8 +7,9 @@ use expie_input::{Areas, Modifiers, event::Handler};
 use expie_paint::kurbo::Point;
 
 use crate::{
-    MouseBinding, MouseButton, MouseInput, MouseInputKind, MouseResponse, MouseSettings,
-    MouseWheel, WheelDelta,
+    MouseBinding, MouseSettings,
+    event::{MouseButton, MouseWheel, WheelDelta},
+    input::{MouseInput, MouseInputKind},
     press::{LastPress, Press},
     shown::{Bindings, Shown},
 };
@@ -23,7 +24,7 @@ use crate::{
 /// [`Self::update`] before showing the pass, and repeat the pass once if the
 /// state has changed.
 ///
-/// [`MouseState`]: crate::MouseState
+/// [`MouseState`]: crate::term::MouseState
 #[derive(Debug, Clone, Default)]
 pub struct Mouse {
     /// Can be changed at any time, for example when the window moves to a
@@ -146,9 +147,9 @@ impl Mouse {
     /// [`MouseSettings::drag_threshold`]. Any other buttons that are held can
     /// no longer cause a [`MouseClick`].
     ///
-    /// [`MouseClick`]: crate::MouseClick
-    /// [`MouseDrag`]: crate::MouseDrag
-    /// [`MouseDragThreshold`]: crate::MouseDragThreshold
+    /// [`MouseClick`]: crate::event::MouseClick
+    /// [`MouseDrag`]: crate::event::MouseDrag
+    /// [`MouseDragThreshold`]: crate::term::MouseDragThreshold
     pub fn drag<'a, E, B>(&mut self, areas: &'a Areas, bindings: &'a [B]) -> Option<E>
     where
         E: 'static,
@@ -271,4 +272,15 @@ impl Mouse {
             modifiers: self.modifiers,
         }))
     }
+}
+
+/// What an app should do after [`Mouse::handle`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[must_use]
+pub struct MouseResponse<E> {
+    /// Effects to apply to the state of the app, in this order.
+    pub effects: Vec<E>,
+    /// Whether a new pass is needed, either to show a different state of areas
+    /// or to continue a drag.
+    pub redraw: bool,
 }

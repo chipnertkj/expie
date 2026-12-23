@@ -7,8 +7,10 @@ use expie_input::{
 };
 
 use crate::{
-    MouseBinding, MouseButton, MouseClick, MouseDoubleClick, MouseDrag, MousePress, MouseRelease,
-    MouseWheel,
+    MouseBinding,
+    event::{
+        MouseButton, MouseClick, MouseDoubleClick, MouseDrag, MousePress, MouseRelease, MouseWheel,
+    },
 };
 
 /// Adds mouse events to [`Area`].

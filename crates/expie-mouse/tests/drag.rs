@@ -9,7 +9,7 @@ use expie_layout::{
     primitive::unit::{SceneMetrics, SceneScale},
     term_prelude::*,
 };
-use expie_mouse::{MouseBinding, MouseButton, MouseDialect, MouseSettings, term_prelude::*};
+use expie_mouse::{MouseBinding, MouseDialect, MouseSettings, event::MouseButton, term_prelude::*};
 use expie_paint::kurbo::Rect;
 
 /// Message of the test tree.

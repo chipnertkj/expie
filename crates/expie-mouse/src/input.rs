@@ -5,7 +5,7 @@ use std::time::Duration;
 use expie_input::Modifiers;
 use expie_paint::kurbo::Point;
 
-use crate::{MouseButton, WheelDelta};
+use crate::event::{MouseButton, WheelDelta};
 
 /// Something that the mouse did in a window.
 ///
@@ -64,17 +64,4 @@ impl MouseInputKind {
             Self::Cancel => Self::Cancel,
         }
     }
-}
-
-/// What an app should do after [`Mouse::handle`].
-///
-/// [`Mouse::handle`]: crate::Mouse::handle
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[must_use]
-pub struct MouseResponse<E> {
-    /// Effects to apply to the state of the app, in this order.
-    pub effects: Vec<E>,
-    /// Whether a new pass is needed, either to show a different state of areas
-    /// or to continue a drag.
-    pub redraw: bool,
 }

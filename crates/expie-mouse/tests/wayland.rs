@@ -13,7 +13,11 @@ use std::{
 };
 
 use expie_input::Modifiers;
-use expie_mouse::{MouseButton, MouseInput, MouseInputKind, MouseListener, WheelDelta};
+use expie_mouse::{
+    MouseListener,
+    event::{MouseButton, WheelDelta},
+    input::{MouseInput, MouseInputKind},
+};
 use raw_window_handle::{
     DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, RawDisplayHandle,
     RawWindowHandle, WaylandDisplayHandle, WaylandWindowHandle, WindowHandle,

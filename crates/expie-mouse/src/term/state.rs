@@ -32,7 +32,7 @@ pub struct MouseState {
     pub pressed: bool,
     /// Whether the area is handling a [`MouseDrag`] that has not ended yet.
     ///
-    /// [`MouseDrag`]: crate::MouseDrag
+    /// [`MouseDrag`]: crate::event::MouseDrag
     pub dragged: bool,
 }
 

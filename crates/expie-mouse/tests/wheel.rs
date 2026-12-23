@@ -6,7 +6,9 @@ use common::TestHost;
 use expie_elab::{Effects, trait_prelude::*};
 use expie_input::term_prelude::*;
 use expie_layout::term_prelude::*;
-use expie_mouse::{MouseDialect, MouseInputKind, MouseResponse, WheelDelta, term_prelude::*};
+use expie_mouse::{
+    MouseDialect, MouseResponse, event::WheelDelta, input::MouseInputKind, term_prelude::*,
+};
 
 /// Message of the test tree.
 #[derive(Debug, Clone, Copy, PartialEq)]

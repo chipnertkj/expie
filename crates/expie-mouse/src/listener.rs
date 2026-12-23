@@ -4,7 +4,7 @@ use std::{cell::RefCell, collections::VecDeque, rc::Rc};
 
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 
-use crate::{MouseInput, error::ListenError, platform::Backend};
+use crate::{error::ListenError, input::MouseInput, platform::Backend};
 
 /// Input that was received, but not handled by the app yet.
 #[derive(Debug, Clone, Default)]

@@ -3,7 +3,12 @@
 
 use std::{num::NonZeroIsize, ptr::null_mut};
 
-use expie_mouse::{MouseButton, MouseInputKind, MouseListener, WheelDelta, error::ListenError};
+use expie_mouse::{
+    MouseListener,
+    error::ListenError,
+    event::{MouseButton, WheelDelta},
+    input::MouseInputKind,
+};
 use raw_window_handle::{DisplayHandle, RawWindowHandle, Win32WindowHandle, WindowHandle};
 use windows_sys::{
     Win32::{
