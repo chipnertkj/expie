@@ -6,10 +6,10 @@ use expie_elab::{Hierarchy, NodeId};
 use expie_solver::{Seed, SeedProvenance, Tolerance};
 
 use crate::{
-    LayoutSlot, LayoutStore, LayoutVar, ProtocolSlot,
+    LayoutStore, LayoutVar,
     error::{ConflictError, CycleError, LayoutError},
     primitive::{Aabb, Float},
-    store::{KnownKey, LayoutSession, RuleSource},
+    store::{LayoutSession, RuleSource},
 };
 
 /// Errors that can occur when running fixpoint on the [`JobQueue`].
@@ -38,15 +38,9 @@ impl From<LayoutError> for JobError {
     }
 }
 
-/// Stable identity for an enqueued [`LayoutJob`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub(in crate::store) struct JobId(pub(in crate::store) usize);
-
 /// A job that has been enqueued onto a [`JobQueue`].
 #[derive(Debug)]
 pub(in crate::store) struct QueuedJob<'id> {
-    /// The stable identity of the job.
-    id: JobId,
     /// The job to poll.
     job: Box<dyn LayoutJob<'id>>,
     /// The rule that the job originates from.
@@ -56,15 +50,9 @@ pub(in crate::store) struct QueuedJob<'id> {
 impl<'id> QueuedJob<'id> {
     /// Create a new queued job.
     #[must_use = "constructor"]
-    fn new<J: LayoutJob<'id> + 'id>(job: J, id: JobId, source: Option<RuleSource<'id>>) -> Self {
+    fn new<J: LayoutJob<'id> + 'id>(job: J, source: Option<RuleSource<'id>>) -> Self {
         let job = Box::new(job);
-        Self { id, job, source }
-    }
-
-    /// Get the stable identity of the job.
-    #[must_use = "getter"]
-    pub(in crate::store) const fn id(&self) -> JobId {
-        self.id
+        Self { job, source }
     }
 
     /// Get the rule that the job originates from.
@@ -84,10 +72,6 @@ impl<'id> QueuedJob<'id> {
 /// Terms enqueue jobs onto a [`JobQueue`]. The store polls each job with a
 /// [`JobCx`] until the job returns [`Poll::Ready`] or the queue stalls on
 /// [`Poll::Pending`].
-///
-/// A pending job should [`JobCx::watch_slot`] any missing coordinates it needs,
-/// so later known-propagation can wake the job once those coordinates are
-/// known.
 pub trait LayoutJob<'id>: Debug + 'id {
     /// Attempt to finish using the knowns currently available through `cx`.
     ///
@@ -95,8 +79,7 @@ pub trait LayoutJob<'id>: Debug + 'id {
     /// - [`Poll::Ready`] once the job has contributed its work and should not
     ///   be polled again.
     /// - [`Poll::Pending`] when a required coordinate is still missing (not
-    ///   known). The job should call [`JobCx::watch_slot`] for that coordinate
-    ///   before returning.
+    ///   known). The job is polled again once more coordinates are known.
     ///
     /// # Errors
     /// - [`JobError::Conflict`] when a seeded value conflicts with the session.
@@ -112,27 +95,16 @@ pub trait LayoutJob<'id>: Debug + 'id {
 pub(in crate::store) struct JobQueue<'id> {
     /// Contiguous job queue.
     jobs: Vec<QueuedJob<'id>>,
-    /// Next job ID to assign.
-    next_id: JobId,
 }
 
 impl<'id> JobQueue<'id> {
-    /// Allocate a unique job ID.
-    #[must_use = "allocates an id and increments internal counter as side effect"]
-    const fn alloc_id(next_id: &mut JobId) -> JobId {
-        let JobId(raw_id) = *next_id;
-        *next_id = JobId(raw_id + 1);
-        JobId(raw_id)
-    }
-
     /// Push a job onto the queue.
     pub(in crate::store) fn push<J: LayoutJob<'id>>(
         &mut self,
         job: J,
         source: Option<RuleSource<'id>>,
     ) {
-        let job = QueuedJob::new(job, Self::alloc_id(&mut self.next_id), source);
-        self.jobs.push(job);
+        self.jobs.push(QueuedJob::new(job, source));
     }
 
     /// Extend the queue with a collection of jobs.
@@ -141,9 +113,7 @@ impl<'id> JobQueue<'id> {
         jobs: impl IntoIterator<Item = J>,
         source: Option<RuleSource<'id>>,
     ) {
-        let iter = jobs
-            .into_iter()
-            .map(|job| QueuedJob::new(job, Self::alloc_id(&mut self.next_id), source));
+        let iter = jobs.into_iter().map(|job| QueuedJob::new(job, source));
         self.jobs.extend(iter);
     }
 
@@ -172,8 +142,6 @@ impl<'id> JobQueue<'id> {
 /// running.
 #[derive(derive_more::Debug)]
 pub struct JobCx<'id, 'pass> {
-    /// The ID of the current job being polled.
-    current: JobId,
     /// Mutable layout state access.
     store: &'pass mut LayoutStore<'id>,
     /// Progressive solve session jobs may seed.
@@ -225,28 +193,6 @@ impl<'id> JobCx<'id, '_> {
         ))
     }
 
-    /// Wake current job when the known value for `node` and `slot` becomes set.
-    ///
-    /// Jobs should call this if they return [`Poll::Pending`] for a missing
-    /// coordinate.
-    pub fn watch_slot(&mut self, node: NodeId<'id>, slot: ProtocolSlot) {
-        let key = KnownKey { node, slot };
-        self.store.deps.watch(key, self.current);
-    }
-
-    /// Watch protocol coordinates of `aabb` that are still unbound.
-    ///
-    /// Ignores local layout variables.
-    pub fn watch_aabb(&mut self, aabb: Aabb<LayoutVar<'id>>) {
-        for var in aabb {
-            if self.get(var).is_none()
-                && let LayoutSlot::Protocol(slot) = var.slot
-            {
-                self.watch_slot(var.node, slot);
-            }
-        }
-    }
-
     /// Seed a variable into the progressive solver session.
     ///
     /// # Errors
@@ -280,17 +226,15 @@ impl<'id> JobCx<'id, '_> {
 }
 
 impl<'id> LayoutStore<'id> {
-    /// Create a new [`JobCx`] for a given job.
+    /// Create a new [`JobCx`].
     #[must_use = "constructor"]
     pub(in crate::store) const fn job_cx<'pass>(
         &'pass mut self,
-        current: JobId,
         tolerance: Tolerance<Float>,
         hierarchy: &'pass Hierarchy<'id>,
         session: &'pass mut LayoutSession<'id>,
     ) -> JobCx<'id, 'pass> {
         JobCx {
-            current,
             store: self,
             session,
             hierarchy,

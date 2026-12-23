@@ -4,7 +4,7 @@ use std::{cell::OnceCell, rc::Rc, task::Poll};
 
 use expie_elab::NodeId;
 use expie_layout::{
-    AabbSlot, JobCx, LayoutJob, LayoutVar, ProtocolSlot,
+    JobCx, LayoutJob, LayoutVar,
     error::JobError,
     primitive::{AaOffset, AaSize, aa_offset},
 };
@@ -97,7 +97,6 @@ impl<'id> LayoutJob<'id> for ArrangeJob<'id> {
         let size = LayoutVar::size_take(*node);
         let width = cx.get(size.width);
         if *max_width == MaxWidth::Node && width.is_none() {
-            cx.watch_slot(*node, ProtocolSlot::Take(AabbSlot::Width));
             return Ok(Poll::Pending);
         }
         let mut boxes = Vec::with_capacity(inline.len());
@@ -136,15 +135,11 @@ impl<'id> LayoutJob<'id> for ArrangeJob<'id> {
     }
 }
 
-/// Get the size of a node, or wait until it is known.
-fn known_size<'id>(cx: &mut JobCx<'id, '_>, node: NodeId<'id>) -> Option<AaSize<f32>> {
-    let size = LayoutVar::size_take(node)
+/// Get the size of a node, if known.
+fn known_size<'id>(cx: &JobCx<'id, '_>, node: NodeId<'id>) -> Option<AaSize<f32>> {
+    LayoutVar::size_take(node)
         .map(|var| cx.get(var))
-        .transpose();
-    if size.is_none() {
-        cx.watch_aabb(LayoutVar::aabb_take(node));
-    }
-    size
+        .transpose()
 }
 
 /// Get the number and position of each box, on whole pixels to keep it sharp.

@@ -136,13 +136,6 @@ impl<'id> LayoutSession<'id> {
             .into_iter()
             .try_for_each(|step| step.apply(&mut self.solver, tolerance))
     }
-
-    /// Drain variables bound since the last drain.
-    ///
-    /// Yields one variable for each group of equal variables.
-    pub(in crate::store) fn drain_newly_bound(&mut self) -> impl Iterator<Item = &LayoutVar<'id>> {
-        self.solver.drain_newly_bound()
-    }
 }
 
 /// Read access to the session that is currently used.

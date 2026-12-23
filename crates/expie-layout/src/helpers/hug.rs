@@ -46,7 +46,7 @@ impl<'id> LayoutJob<'id> for HugChildrenJob<'id> {
 /// Attempt to compute an AABB that hugs every layout child's take-AABB.
 ///
 /// Returns [`Poll::Pending`] if any child's take-AABBs aren't known yet.
-fn hug_takes<'id>(cx: &mut JobCx<'id, '_>, node: NodeId<'id>) -> Poll<Aabb<Float>> {
+fn hug_takes<'id>(cx: &JobCx<'id, '_>, node: NodeId<'id>) -> Poll<Aabb<Float>> {
     let mut hugged = None;
     // Walk immediate children in allocation order.
     for n in 0..cx.children_len(node) {
@@ -70,17 +70,10 @@ fn hug_takes<'id>(cx: &mut JobCx<'id, '_>, node: NodeId<'id>) -> Poll<Aabb<Float
 
 /// Query a child's take-AABB.
 ///
-/// If not found, watch for the AABB variables to be known and return
-/// [`Poll::Pending`].
-fn take_aabb<'id>(cx: &mut JobCx<'id, '_>, child: NodeId<'id>) -> Poll<Aabb<Float>> {
-    let take = LayoutVar::aabb_take(child);
-    cx.get_aabb(take).map_or_else(
-        || {
-            cx.watch_aabb(take);
-            Poll::Pending
-        },
-        Poll::Ready,
-    )
+/// Returns [`Poll::Pending`] if it isn't known yet.
+fn take_aabb<'id>(cx: &JobCx<'id, '_>, child: NodeId<'id>) -> Poll<Aabb<Float>> {
+    cx.get_aabb(LayoutVar::aabb_take(child))
+        .map_or(Poll::Pending, Poll::Ready)
 }
 
 /// Grow `acc` AABB's area so it also covers the `next` AABB.

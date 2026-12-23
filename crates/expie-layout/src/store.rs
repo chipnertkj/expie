@@ -8,25 +8,18 @@ use expie_elab::{EffectDialect, Hierarchy, Host, NodeId, PassCx};
 use expie_solver::{Constraint, Seed, SeedProvenance, Tolerance};
 
 use crate::{
-    LayoutSlot, LayoutVar, LocalSlot,
+    LayoutVar, LocalSlot,
     error::{LayoutError, LengthErrorKind},
     primitive::{Aabb, Float, Layout, LayoutNode, LengthPending, unit::SceneMetrics},
 };
 
-mod deps;
 mod info;
 mod job;
 mod report;
 mod rule;
 mod session;
 
-use self::{
-    deps::{KnownDeps, KnownKey},
-    info::TermTable,
-    job::JobQueue,
-    rule::RuleSpans,
-    session::LayoutSession,
-};
+use self::{info::TermTable, job::JobQueue, rule::RuleSpans, session::LayoutSession};
 pub use self::{
     info::{Sizing, TermInfo},
     job::{JobCx, JobError, LayoutJob},
@@ -49,8 +42,6 @@ pub struct LayoutStore<'id> {
     ///
     /// [`System`]: expie_solver::System
     system: Vec<Constraint<LayoutVar<'id>, Float>>,
-    /// Dependency registry for known propagation.
-    deps: KnownDeps<'id>,
     /// Deferred layout jobs to poll.
     jobs: JobQueue<'id>,
     /// The currently used [`SceneMetrics`].
@@ -147,7 +138,6 @@ impl<'id> LayoutStore<'id> {
     /// Run a fixpoint loop that grows `session` from pending [`LengthBind`]s.
     ///
     /// Each round:
-    /// - drains newly bound variables of `session` for dependency listeners;
     /// - resolves length binds whose pending slots are already known, seeding
     ///   their sinks into `session`;
     /// - propagates `session`.
@@ -168,24 +158,7 @@ impl<'id> LayoutStore<'id> {
         session: &mut LayoutSession<'id>,
     ) -> Result<bool, LayoutError> {
         let mut progressed = false;
-        loop {
-            for var in session.drain_newly_bound() {
-                let LayoutSlot::Protocol(slot) = var.slot else {
-                    continue;
-                };
-                let key = KnownKey {
-                    node: var.node,
-                    slot,
-                };
-                for _listener in self.deps.listeners(key) {
-                    // TODO: wake JobIds in deps.listeners(key) once the job
-                    // queue tracks ready vs sleeping.
-                    // Until then run_deferred polls all jobs.
-                }
-            }
-            if !self.resolve_length_binds(hierarchy, tolerance, session)? {
-                break;
-            }
+        while self.resolve_length_binds(hierarchy, tolerance, session)? {
             self.propagate(hierarchy, tolerance, session)?;
             progressed = true;
         }
@@ -229,7 +202,7 @@ impl<'id> LayoutStore<'id> {
             let mut pending = vec![];
             for mut job in queue {
                 self.rules.begin(session.next_eq_index(), job.source());
-                let mut cx = self.job_cx(job.id(), tolerance, hierarchy, &mut session);
+                let mut cx = self.job_cx(tolerance, hierarchy, &mut session);
                 let poll = job.poll(&mut cx);
                 match poll.map_err(|error| self.explain_job(error, job.source()))? {
                     Poll::Ready(()) => job_progress = true,
