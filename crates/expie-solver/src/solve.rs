@@ -6,7 +6,7 @@ use std::hash::Hash;
 
 use num_traits::real::Real;
 
-use self::var_map::{TrackedVarMap, VarMap};
+use self::var_map::VarMap;
 use crate::{Constraint, DenseKey, System, Tolerance};
 
 mod bind_log;
@@ -67,7 +67,7 @@ impl<K, V> Solution<K, V> {
 
 impl<K, V> IntoIterator for Solution<K, V> {
     type Item = (K, V);
-    type IntoIter = std::collections::hash_map::IntoIter<K, V>;
+    type IntoIter = std::vec::IntoIter<(K, V)>;
     fn into_iter(self) -> Self::IntoIter {
         self.var_map.into_iter()
     }

@@ -15,7 +15,7 @@
 //! set to [`SeedProvenance::Computed`], in which case a [`Tolerance`] check is
 //! performed, to determine whether to emit the error or ignore it.
 
-use std::hash::Hash;
+use std::{collections::HashMap, hash::Hash};
 
 use num_traits::real::Real;
 
@@ -73,7 +73,7 @@ type SeedResult<T, K, V> = Result<T, SeedError<K, V>>;
 /// Initially (after [`seed`]) it contains only the known constants plus
 /// metadata used in further processing.
 ///
-/// [`seed`]: crate::solve::SeededSystem::seed
+/// [`seed`]: Self::seed
 ///
 /// [`propagate`] later fills in the blanks by propagating the recorded
 /// constraints.
@@ -81,9 +81,9 @@ type SeedResult<T, K, V> = Result<T, SeedError<K, V>>;
 /// [`propagate`]: crate::solve::propagate
 #[derive(derive_more::Debug)]
 pub(in crate::solve) struct SeededSystem<K, V> {
-    /// Working set of variable to value mappings.
+    /// Working set of variables and their values.
     ///
-    /// This is initialized during seeding with known constants via
+    /// Values are initialized during seeding with known constants via
     /// [`Constraint::Seed`].
     pub(in crate::solve) var_map: VarMap<K, V>,
     /// A map between all variables and the equations that reference them.
@@ -106,7 +106,7 @@ pub(in crate::solve) struct SeededSystem<K, V> {
     /// seeded. [`Self::push_seed`] takes the current value as
     /// [`SeedError::AlreadyBound::eq_index`] and increments afterward.
     next_eq_index: usize,
-    /// Keys bound by seeding and propagation since the last drain.
+    /// Variables bound by seeding and propagation.
     pub(in crate::solve) bind_log: BindLog<K>,
 }
 
@@ -119,7 +119,7 @@ pub(in crate::solve) struct SeededSystem<K, V> {
 ///
 /// [`System`]: crate::System
 /// [seeded]: self
-#[derive(derive_more::Debug)]
+#[derive(Debug)]
 pub(in crate::solve) struct SeededLinearEq<K, V> {
     /// The index of the [`LinearEq`] in the source [`System`].
     ///
@@ -136,7 +136,7 @@ pub(in crate::solve) struct SeededLinearEq<K, V> {
 ///
 /// [`System`]: crate::System
 /// [seeded]: self
-#[derive(derive_more::Debug)]
+#[derive(Debug)]
 pub(in crate::solve) struct SeededForwardEq<K, V> {
     /// The [`ForwardEq`] that has been seeded.
     pub(in crate::solve) inner: ForwardEq<K, V>,
@@ -153,9 +153,9 @@ impl<K, V> SeededSystem<K, V> {
         Self {
             var_map: VarMap::new(),
             recorded: WatchMap::new(),
+            watching: WatchMap::new(),
             linear_eqs: Vec::new(),
             forward_eqs: Vec::new(),
-            watching: WatchMap::new(),
             next_eq_index: 0,
             bind_log: BindLog::default(),
         }
@@ -168,79 +168,6 @@ impl<K, V> SeededSystem<K, V> {
         Solution { var_map }
     }
 
-    /// Registers a [`Constraint`], identified by an [`EqWatchIndex`], as
-    /// dependent on a variable.
-    fn watch(&mut self, var: K, index: EqWatchIndex)
-    where
-        K: Eq + Hash + Clone,
-    {
-        self.watching.mention(var, index);
-    }
-
-    /// Registers a [`Constraint`], identified by an [`EqWatchIndex`], as
-    /// dependent on a list of variables.
-    fn watch_all<I>(&mut self, vars: I, index: EqWatchIndex) -> &mut Self
-    where
-        I: IntoIterator<Item = K>,
-        K: Eq + Hash + Clone,
-    {
-        vars.into_iter().for_each(|var| self.watch(var, index));
-        self
-    }
-
-    /// Registers a [`Constraint`], identified by an [`EqWatchIndex`], as
-    /// mentioning a variable.
-    fn record(&mut self, var: K, index: EqWatchIndex)
-    where
-        K: Eq + Hash + Clone,
-    {
-        self.recorded.mention(var, index);
-    }
-
-    /// Registers a [`Constraint`], identified by an [`EqWatchIndex`], as
-    /// mentioning a list of variables.
-    fn record_all<I>(&mut self, vars: I, index: EqWatchIndex) -> &mut Self
-    where
-        I: IntoIterator<Item = K>,
-        K: Eq + Hash + Clone,
-    {
-        vars.into_iter().for_each(|var| self.record(var, index));
-        self
-    }
-
-    /// Binds a value to a variable.
-    ///
-    /// See [`VarMap::bind`] for more information.
-    fn bind(&mut self, var: K, value: V) -> Result<&mut Self, BindError<K, V>>
-    where
-        K: Eq + Hash + Clone,
-        V: Clone,
-    {
-        self.var_map.bind(var, value).map(|()| self)
-    }
-
-    /// Pushes a [`LinearEq`] to the [`SeededSystem`].
-    /// The equation is identified by an index (relative to the source
-    /// [`System`]).
-    ///
-    /// [`System`]: crate::System
-    fn push_linear_eq(
-        &mut self,
-        linear_eq: LinearEq<K, V>,
-        eq_index: usize,
-        tolerance: Tolerance<V>,
-    ) -> &mut Self
-    where
-        K: Eq + Hash + Clone,
-        V: Real,
-    {
-        let seeded = SeededLinearEq::from_linear(linear_eq, eq_index, &self.var_map, tolerance);
-        self.linear_eqs.push(seeded);
-        self
-    }
-}
-
-impl<K, V> SeededSystem<K, V> {
     /// Seeds the [`SeededSystem`] with a list of [`Constraint`]s.
     ///
     /// See [`seed`](self) for general information about the seeding phase.
@@ -255,22 +182,23 @@ impl<K, V> SeededSystem<K, V> {
         V: Real,
     {
         let mut seeded = Self::new();
-        constraints.into_iter().enumerate().try_for_each(|(i, c)| {
-            seeded.next_eq_index = i.saturating_add(1);
-            seeded.seed_constraint(c, i, tolerance)
-        })?;
+        for constraint in constraints {
+            seeded.seed_constraint(constraint, tolerance)?;
+        }
         Ok(seeded)
     }
 
+    /// Allocates the index of the next constraint.
+    const fn alloc_eq_index(&mut self) -> usize {
+        let eq_index = self.next_eq_index;
+        self.next_eq_index += 1;
+        eq_index
+    }
+
     /// Seeds a [`Constraint`] into the [`SeededSystem`].
-    /// The constraint is identified by an index (relative to the source
-    /// [`System`]).
-    ///
-    /// [`System`]: crate::System
     fn seed_constraint(
         &mut self,
         constraint: Constraint<K, V>,
-        eq_index: usize,
         tolerance: Tolerance<V>,
     ) -> SeedResult<(), K, V>
     where
@@ -278,67 +206,24 @@ impl<K, V> SeededSystem<K, V> {
         V: Real,
     {
         match constraint {
-            Constraint::Seed(seed) => return self.seed_value(seed, eq_index, tolerance),
-            Constraint::LinearEq(eq) => self.seed_linear_eq(eq, eq_index, tolerance),
-            Constraint::AbsDiff(eq) => self.seed_forward_eq(eq.into(), eq_index),
-            Constraint::Min(eq) => self.seed_forward_eq(eq.into(), eq_index),
-            Constraint::Max(eq) => self.seed_forward_eq(eq.into(), eq_index),
+            Constraint::Seed(seed) => return self.push_seed(seed, tolerance),
+            Constraint::LinearEq(eq) => self.seed_linear_eq(eq, tolerance),
+            Constraint::AbsDiff(eq) => self.seed_forward_eq(eq.into()),
+            Constraint::Min(eq) => self.seed_forward_eq(eq.into()),
+            Constraint::Max(eq) => self.seed_forward_eq(eq.into()),
         }
         Ok(())
     }
 
     /// Seeds a known value via [`Seed`] into the [`SeededSystem`].
-    /// The constraint is identified by an index (relative to the source
-    /// [`System`]).
     ///
-    /// [`System`]: crate::System
+    /// May be called during the initial [`seed`](Self::seed) pass as well as
+    /// after it. The constraint is assigned the next index, continuing from the
+    /// initial system.
     ///
     /// This function applies [`SeedProvenance`] rules to determine whether to
     /// allow the value to be bound to the variable, depending on tolerance and
     /// provenance kind.
-    pub(in crate::solve) fn seed_value(
-        &mut self,
-        seed: Seed<K, V>,
-        eq_index: usize,
-        tolerance: Tolerance<V>,
-    ) -> SeedResult<(), K, V>
-    where
-        K: Eq + Hash + Clone,
-        V: Real,
-    {
-        let Seed {
-            target,
-            value,
-            provenance,
-        } = seed;
-        match self.bind(target.clone(), value) {
-            // First bind.
-            Ok(_) => {
-                self.bind_log.record(target);
-                Ok(())
-            }
-            // Bind conflict!
-            Err(
-                source @ BindError {
-                    has,
-                    tried: _,
-                    target: _,
-                },
-            ) => match provenance {
-                // Authorative values must match exactly.
-                SeedProvenance::Authorative if value == has => Ok(()),
-                // Computed values are allowed to differ by residual error.
-                SeedProvenance::Computed if tolerance.eq_residual(value, has) => Ok(()),
-                // Otherwise, the variable is already bound to a different
-                // value.
-                _ => Err(SeedError::AlreadyBound { source, eq_index }),
-            },
-        }
-    }
-
-    /// Push an additional [`Seed`] after the initial [`seed`](Self::seed) pass.
-    ///
-    /// Assigns a fresh constraint index continuing from the initial system.
     pub(in crate::solve) fn push_seed(
         &mut self,
         seed: Seed<K, V>,
@@ -348,58 +233,87 @@ impl<K, V> SeededSystem<K, V> {
         K: Eq + Hash + Clone,
         V: Real,
     {
-        let eq_index = self.next_eq_index;
-        self.next_eq_index = eq_index.saturating_add(1);
-        self.seed_value(seed, eq_index, tolerance)
+        let eq_index = self.alloc_eq_index();
+        let Seed {
+            target,
+            value,
+            provenance,
+        } = seed;
+        match self.var_map.bind(target.clone(), value, eq_index) {
+            // First bind.
+            Ok(()) => {
+                self.bind_log.record(target);
+                Ok(())
+            }
+            // Bind conflict!
+            Err(source) => match provenance {
+                // Authorative values must match exactly.
+                SeedProvenance::Authorative if value == source.has => Ok(()),
+                // Computed values are allowed to differ by residual error.
+                SeedProvenance::Computed if tolerance.eq_residual(value, source.has) => Ok(()),
+                // Otherwise, the variable is already bound to a different
+                // value.
+                _ => Err(SeedError::AlreadyBound { source, eq_index }),
+            },
+        }
     }
 
     /// Seeds a [`LinearEq`] into the [`SeededSystem`].
-    /// The equation is identified by an index (relative to the source
-    /// [`System`]).
-    ///
-    /// [`System`]: crate::System
     ///
     /// This constraint becomes registered as dependent on the
     /// [`LinearEqTerm`]s' target variables.
-    ///
-    /// [`LinearEqTerm`]: crate::LinearEqTerm
-    fn seed_linear_eq(
-        &mut self,
-        linear_eq: LinearEq<K, V>,
-        eq_index: usize,
-        tolerance: Tolerance<V>,
-    ) where
+    fn seed_linear_eq(&mut self, linear_eq: LinearEq<K, V>, tolerance: Tolerance<V>)
+    where
         K: Eq + Hash + Clone,
         V: Real,
     {
-        let ix = EqWatchIndex::Linear(self.linear_eqs.len());
-        self.watch_all(linear_eq.wake_on().cloned(), ix)
-            .record_all(linear_eq.vars().cloned(), ix)
-            .push_linear_eq(linear_eq, eq_index, tolerance);
+        let eq_index = self.alloc_eq_index();
+        let eq = EqWatchIndex::Linear(self.linear_eqs.len());
+        let LinearEq {
+            terms,
+            const_term: residual,
+        } = linear_eq;
+        // Gather terms by target, combining like terms.
+        // PERF: Layout eqs almost never have like terms, but combining once at
+        // seed is cheap compared to doing it on every wake.
+        let mut coefficients = HashMap::new();
+        for LinearEqTerm { target, coeff } in terms {
+            self.watching.mention(target.clone(), eq);
+            self.recorded.mention(target.clone(), eq);
+            coefficients
+                .entry(target)
+                .and_modify(|sum| *sum = *sum + coeff)
+                .or_insert(coeff);
+        }
+        let unknowns = coefficients
+            .into_iter()
+            .filter(|&(_, coeff)| tolerance.relevant_coeff(coeff))
+            .map(|(target, coeff)| LinearEqTerm { target, coeff })
+            .collect();
+        self.linear_eqs.push(SeededLinearEq {
+            eq_index,
+            residual,
+            unknowns,
+        });
     }
 
     /// Seeds a [`ForwardEq`] into the [`SeededSystem`].
-    /// The equation is identified by an index (relative to the source
-    /// [`System`]).
     ///
     /// This constraint becomes registered as dependent on its input variables.
-    ///
-    /// [`System`]: crate::System
-    fn seed_forward_eq(&mut self, inner: ForwardEq<K, V>, eq_index: usize)
+    fn seed_forward_eq(&mut self, inner: ForwardEq<K, V>)
     where
         K: Eq + Hash + Clone,
     {
-        let ix = EqWatchIndex::Forward(self.forward_eqs.len());
+        let eq_index = self.alloc_eq_index();
+        let eq = EqWatchIndex::Forward(self.forward_eqs.len());
         let vars @ [_, lhs, rhs] = inner.vars();
-        self.watch_all([lhs, rhs].map(Clone::clone), ix)
-            .record_all(vars.map(Clone::clone), ix);
+        for var in [lhs, rhs] {
+            self.watching.mention(var.clone(), eq);
+        }
+        for var in vars {
+            self.recorded.mention(var.clone(), eq);
+        }
         self.forward_eqs.push(SeededForwardEq { inner, eq_index });
-    }
-}
-
-impl<K, V> Default for SeededSystem<K, V> {
-    fn default() -> Self {
-        Self::new()
     }
 }
 

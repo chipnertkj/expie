@@ -52,7 +52,7 @@ impl<K, V> SeededSystem<K, V> {
             .recorded
             .watches(key)
             .iter()
-            .map(|w| self.watch_to_eq_ix(w))
+            .map(|&w| self.watch_to_eq_ix(w))
             .collect();
         eqs.sort_unstable();
         eqs.dedup();
