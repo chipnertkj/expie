@@ -46,6 +46,19 @@ pub(crate) enum ForwardEq<K, V> {
     Max(Max<K>),
 }
 
+impl<K, V> ForwardEq<K, V> {
+    /// Variables in the order of target, left-hand side, right-hand side.
+    pub(crate) const fn vars(&self) -> [&K; 3] {
+        match self {
+            Self::AbsDiff(AbsDiff {
+                target, lhs, rhs, ..
+            })
+            | Self::Min(Min { target, lhs, rhs })
+            | Self::Max(Max { target, lhs, rhs }) => [target, lhs, rhs],
+        }
+    }
+}
+
 /// Seed provenance refers to the source of information when seeding information
 /// into the system.
 ///

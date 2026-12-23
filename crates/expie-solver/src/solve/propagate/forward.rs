@@ -2,11 +2,10 @@
 
 use std::hash::Hash;
 
-use delegate_match::delegate_match;
 use num_traits::real::Real;
 
 use crate::{
-    AbsDiff, ForwardEq, Max, Min,
+    ForwardEq,
     solve::{BindError, propagate::Propagation, seed::SeededForwardEq},
 };
 
@@ -111,68 +110,22 @@ impl<'s, K, V> Propagation<'s, K, V> {
         )
     }
 
-    /// Delegate forward equation evaluation to the appropriate method.
+    /// Evaluate a forward equation, returning its target variable and value.
     ///
     /// Returns [`None`] if there are unknown inputs remaining.
-    fn eval_forward(&self, forward_eq: &'s ForwardEq<K, V>) -> Option<(K, V)>
+    fn eval_forward(&self, forward_eq: &ForwardEq<K, V>) -> Option<(K, V)>
     where
         K: Eq + Hash + Clone,
         V: Real,
     {
-        delegate_match!(match forward_eq {
-            ForwardEq::{
-                AbsDiff: eval_abs_diff,
-                Min: eval_min,
-                Max: eval_max
-            }(c) => self.$assoc_ts(c.clone()),
-        })
-    }
-
-    /// Evaluate an absolute difference equation.
-    ///
-    /// Returns [`None`] if there are unknown inputs remaining.
-    fn eval_abs_diff(&self, abs_diff: AbsDiff<K, V>) -> Option<(K, V)>
-    where
-        K: Eq + Hash,
-        V: Real,
-    {
-        let AbsDiff {
-            target,
-            lhs,
-            rhs,
-            coeff,
-        } = abs_diff;
-        let left = *self.tracked_map.get(&lhs)?;
-        let right = *self.tracked_map.get(&rhs)?;
-        let v = ((left - right) * coeff).abs();
-        Some((target, v))
-    }
-
-    /// Evaluate a minimum equation.
-    ///
-    /// Returns [`None`] if there are unknown inputs remaining.
-    fn eval_min(&self, min: Min<K>) -> Option<(K, V)>
-    where
-        K: Eq + Hash,
-        V: Real,
-    {
-        let left = *self.tracked_map.get(&min.lhs)?;
-        let right = *self.tracked_map.get(&min.rhs)?;
-        let v = left.min(right);
-        Some((min.target, v))
-    }
-
-    /// Evaluate a maximum equation.
-    ///
-    /// Returns [`None`] if there are unknown inputs remaining.
-    fn eval_max(&self, max: Max<K>) -> Option<(K, V)>
-    where
-        K: Eq + Hash,
-        V: Real,
-    {
-        let left = *self.tracked_map.get(&max.lhs)?;
-        let right = *self.tracked_map.get(&max.rhs)?;
-        let v = left.max(right);
-        Some((max.target, v))
+        let [target, lhs, rhs] = forward_eq.vars();
+        let left = *self.tracked_map.get(lhs)?;
+        let right = *self.tracked_map.get(rhs)?;
+        let value = match forward_eq {
+            ForwardEq::AbsDiff(abs_diff) => ((left - right) * abs_diff.coeff).abs(),
+            ForwardEq::Min(_) => left.min(right),
+            ForwardEq::Max(_) => left.max(right),
+        };
+        Some((target.clone(), value))
     }
 }

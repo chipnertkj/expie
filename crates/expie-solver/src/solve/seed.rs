@@ -17,11 +17,10 @@
 
 use std::hash::Hash;
 
-use delegate_match::delegate_match;
 use num_traits::real::Real;
 
 use crate::{
-    AbsDiff, Constraint, ForwardEq, LinearEq, LinearEqTerm, Max, Min, Seed, Tolerance,
+    Constraint, ForwardEq, LinearEq, LinearEqTerm, Seed, Tolerance,
     constraint::SeedProvenance,
     solve::{
         BindError, Solution, VarMap,
@@ -147,12 +146,6 @@ pub(in crate::solve) struct SeededForwardEq<K, V> {
     pub(in crate::solve) eq_index: usize,
 }
 
-impl<K, V> AsRef<ForwardEq<K, V>> for SeededForwardEq<K, V> {
-    fn as_ref(&self) -> &ForwardEq<K, V> {
-        &self.inner
-    }
-}
-
 impl<K, V> SeededSystem<K, V> {
     /// Creates a new, empty [`SeededSystem`] structure.
     #[must_use = "constructor"]
@@ -245,22 +238,6 @@ impl<K, V> SeededSystem<K, V> {
         self.linear_eqs.push(seeded);
         self
     }
-
-    /// Pushes a [`ForwardEq`] to the [`SeededSystem`].
-    /// The equation is identified by an index (relative to the source
-    /// [`System`]).
-    ///
-    /// [`System`]: crate::System
-    fn push_forward_eq<I>(&mut self, forward_eq: I, eq_index: usize) -> &mut Self
-    where
-        I: Into<ForwardEq<K, V>> + Clone,
-        K: Clone,
-    {
-        let inner = forward_eq.into();
-        let seeded = SeededForwardEq { inner, eq_index };
-        self.forward_eqs.push(seeded);
-        self
-    }
 }
 
 impl<K, V> SeededSystem<K, V> {
@@ -300,18 +277,14 @@ impl<K, V> SeededSystem<K, V> {
         K: Eq + Hash + Clone,
         V: Real,
     {
-        delegate_match!(match constraint {
-            Constraint::Seed(seed) => self.seed_value(seed, eq_index, tolerance),
-            Constraint::LinearEq(linear_eq) => {
-                self.seed_linear_eq(linear_eq, eq_index, tolerance);
-                Ok(())
-            },
-            Constraint::{
-                AbsDiff: seed_abs_diff,
-                Min: seed_min,
-                Max: seed_max,
-            }(c) => Ok(self.$assoc_ts(c, eq_index))
-        })
+        match constraint {
+            Constraint::Seed(seed) => return self.seed_value(seed, eq_index, tolerance),
+            Constraint::LinearEq(eq) => self.seed_linear_eq(eq, eq_index, tolerance),
+            Constraint::AbsDiff(eq) => self.seed_forward_eq(eq.into(), eq_index),
+            Constraint::Min(eq) => self.seed_forward_eq(eq.into(), eq_index),
+            Constraint::Max(eq) => self.seed_forward_eq(eq.into(), eq_index),
+        }
+        Ok(())
     }
 
     /// Seeds a known value via [`Seed`] into the [`SeededSystem`].
@@ -405,59 +378,22 @@ impl<K, V> SeededSystem<K, V> {
             .push_linear_eq(linear_eq, eq_index, tolerance);
     }
 
-    /// Seeds an [`AbsDiff`] into the [`SeededSystem`].
+    /// Seeds a [`ForwardEq`] into the [`SeededSystem`].
     /// The equation is identified by an index (relative to the source
     /// [`System`]).
     ///
-    /// This constraint becomes registered as dependent on [`AbsDiff::lhs`] and
-    /// [`AbsDiff::rhs`].
+    /// This constraint becomes registered as dependent on its input variables.
     ///
     /// [`System`]: crate::System
-    fn seed_abs_diff(&mut self, abs_diff: AbsDiff<K, V>, eq_index: usize)
-    where
-        K: Eq + Hash + Clone,
-        V: Clone,
-    {
-        let ix = EqWatchIndex::Forward(self.forward_eqs.len());
-        self.watch_all(abs_diff.wake_on().cloned(), ix)
-            .record_all(abs_diff.vars().cloned(), ix)
-            .push_forward_eq(abs_diff, eq_index);
-    }
-
-    /// Seeds a [`Min`] into the [`SeededSystem`].
-    /// The equation is identified by an index (relative to the source
-    /// [`System`]).
-    ///
-    /// This constraint becomes registered as dependent on [`Min::lhs`] and
-    /// [`Min::rhs`].
-    ///
-    /// [`System`]: crate::System
-    fn seed_min(&mut self, min: Min<K>, eq_index: usize)
+    fn seed_forward_eq(&mut self, inner: ForwardEq<K, V>, eq_index: usize)
     where
         K: Eq + Hash + Clone,
     {
         let ix = EqWatchIndex::Forward(self.forward_eqs.len());
-        self.watch_all(min.wake_on().cloned(), ix)
-            .record_all(min.vars().cloned(), ix)
-            .push_forward_eq(min, eq_index);
-    }
-
-    /// Seeds a [`Max`] into the [`SeededSystem`].
-    /// The equation is identified by an index (relative to the source
-    /// [`System`]).
-    ///
-    /// This constraint becomes registered as dependent on [`Max::lhs`] and
-    /// [`Max::rhs`].
-    ///
-    /// [`System`]: crate::System
-    fn seed_max(&mut self, max: Max<K>, eq_index: usize)
-    where
-        K: Eq + Hash + Clone,
-    {
-        let ix = EqWatchIndex::Forward(self.forward_eqs.len());
-        self.watch_all(max.wake_on().cloned(), ix)
-            .record_all(max.vars().cloned(), ix)
-            .push_forward_eq(max, eq_index);
+        let vars @ [_, lhs, rhs] = inner.vars();
+        self.watch_all([lhs, rhs].map(Clone::clone), ix)
+            .record_all(vars.map(Clone::clone), ix);
+        self.forward_eqs.push(SeededForwardEq { inner, eq_index });
     }
 }
 
