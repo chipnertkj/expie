@@ -70,7 +70,7 @@ fn session_drain_newly_bound_includes_propagated() {
     let mut session = SolveSession::new([seed_a, eq], Tolerance::default()).expect("seed");
     session.propagate(Tolerance::default()).expect("propagate");
 
-    let bound: HashSet<_> = session.drain_newly_bound().collect();
+    let bound: HashSet<_> = session.drain_newly_bound().copied().collect();
     assert!(bound.contains(&a));
     assert!(bound.contains(&b));
     assert!(session.drain_newly_bound().next().is_none());

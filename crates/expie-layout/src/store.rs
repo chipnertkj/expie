@@ -143,7 +143,7 @@ impl<'id> LayoutStore<'id> {
         session: &mut SolveSession<LayoutVar<'id>, Float>,
         tolerance: Tolerance<Float>,
     ) -> Result<bool, KnownError> {
-        let newly_bound: Vec<_> = session.drain_newly_bound().collect();
+        let newly_bound: Vec<_> = session.drain_newly_bound().copied().collect();
         let mut progressed = false;
         for var in newly_bound {
             let LayoutSlot::Protocol(slot) = var.slot else {

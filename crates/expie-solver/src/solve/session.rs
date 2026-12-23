@@ -71,8 +71,8 @@ impl<K, V> SolveSession<K, V> {
     }
 
     /// Drain variable keys bound since the last drain.
-    pub fn drain_newly_bound(&mut self) -> impl Iterator<Item = K> + '_ {
-        self.seeded.bind_log.drain()
+    pub fn drain_newly_bound(&mut self) -> impl Iterator<Item = &K> {
+        self.seeded.bind_log.drain().iter()
     }
 
     /// Get the value of a variable in the session.

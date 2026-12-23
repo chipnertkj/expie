@@ -9,6 +9,10 @@ pub(in crate::solve) struct BindLog<K> {
     ///
     /// Stays in `0..=keys.len()`.
     wake_cursor: usize,
+    /// Start index of keys not yet yielded by [`Self::drain`].
+    ///
+    /// Stays in `0..=keys.len()`.
+    drain_cursor: usize,
 }
 
 impl<K> Default for BindLog<K> {
@@ -16,6 +20,7 @@ impl<K> Default for BindLog<K> {
         Self {
             keys: Vec::new(),
             wake_cursor: 0,
+            drain_cursor: 0,
         }
     }
 }
@@ -37,9 +42,11 @@ impl<K> BindLog<K> {
         self.wake_cursor = self.keys.len();
     }
 
-    /// Remove and yield all keys, resetting [`Self::wake_cursor`] to zero.
-    pub(in crate::solve) fn drain(&mut self) -> std::vec::Drain<'_, K> {
-        self.wake_cursor = 0;
-        self.keys.drain(..)
+    /// Yield all keys bound since the last call.
+    ///
+    /// This does not affect [`Self::pending_wake`].
+    pub(in crate::solve) fn drain(&mut self) -> &[K] {
+        let start = std::mem::replace(&mut self.drain_cursor, self.keys.len());
+        &self.keys[start..]
     }
 }
