@@ -21,9 +21,9 @@ macro_rules! assert_stalled {
 
 #[test]
 fn undetermined_linear() {
-    let a = "a";
-    let b = "b";
-    let c = "c";
+    let a = 0;
+    let b = 1;
+    let c = 2;
     // c = 1 => self-sufficient
     let seed_c = Seed::authorative(c, 1.);
     // a + b = 5 => both unknown
@@ -38,9 +38,9 @@ fn undetermined_linear() {
 
 #[test]
 fn undetermined_forward() {
-    let a = "a";
-    let b = "b";
-    let out = "out";
+    let a = 0;
+    let b = 1;
+    let out = 2;
     // out = |(a - b) * 1| => none known
     let abs_diff = AbsDiff::new(out, a, b);
     // verify

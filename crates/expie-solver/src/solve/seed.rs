@@ -523,9 +523,9 @@ mod tests {
     // Regression test.
     #[test]
     fn never_creates_dangling_watch() {
-        let a = "a";
-        let b = "b";
-        let out = "out";
+        let a = 0;
+        let b = 1;
+        let out = 2;
         let linear_eq = LinearEq::zero_with([LinearEqTerm::new(a)]);
         let abs_diff = AbsDiff::new(out, a, b);
 

@@ -1,6 +1,7 @@
 //! Layout variable protocol.
 
 use expie_elab::{ErasedNodeId, NodeId};
+use expie_solver::DenseKey;
 
 use crate::primitive::{AaOffset, AaSize, Aabb};
 
@@ -102,6 +103,26 @@ impl<'id> LayoutVar<'id> {
     }
 }
 
+/// Protocol variables use even indices and local variables use odd ones, since
+/// the amount of either is not known until lowering is done.
+impl DenseKey for ErasedLayoutVar {
+    fn index(&self) -> usize {
+        match self.slot {
+            LayoutSlot::Protocol(slot) => {
+                let node = self.node.raw_value() * ProtocolSlot::COUNT;
+                2 * (node + slot.index())
+            }
+            LayoutSlot::Local(slot) => 2 * slot.identity() + 1,
+        }
+    }
+}
+
+impl DenseKey for LayoutVar<'_> {
+    fn index(&self) -> usize {
+        self.erased().index()
+    }
+}
+
 /// A [`System`] variable kind representable in the layout engine.
 ///
 /// [`System`]: expie_solver::System
@@ -124,4 +145,36 @@ pub enum LayoutSlot {
     /// Implementation-defined scoped variable.
     #[display("local")]
     Local(LocalSlot),
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    use expie_elab::{NoEffects, trait_prelude::*};
+    use expie_solver::DenseKey as _;
+
+    use crate::{LayoutHost, LayoutPass as _, LayoutVar};
+
+    /// [`DenseKey`] requires that distinct variables never share an index.
+    ///
+    /// [`DenseKey`]: expie_solver::DenseKey
+    #[test]
+    fn layout_var_indices_are_unique() {
+        LayoutHost::default().scope(|mut pass, mut effects: NoEffects| {
+            pass.cx(&mut effects, |mut cx| {
+                let mut vars = vec![];
+                for _ in 0..3 {
+                    cx.register(None, |cx, node| {
+                        vars.extend(LayoutVar::aabb_take(node));
+                        vars.extend(LayoutVar::aabb_give(node));
+                        vars.push(cx.alloc_local(node, "a"));
+                        vars.push(cx.alloc_local(node, "b"));
+                    });
+                }
+                let indices: HashSet<_> = vars.iter().map(LayoutVar::index).collect();
+                assert_eq!(indices.len(), vars.len());
+            });
+        });
+    }
 }

@@ -9,8 +9,8 @@ use expie_solver::{
 
 #[test]
 fn smoke_linear_eq() {
-    let x = "x";
-    let y = "y";
+    let x = 0;
+    let y = 1;
     // x = 1
     let seed_x = Seed::authorative(x, 1.);
     // 3 = x + y => y = 2
@@ -22,7 +22,7 @@ fn smoke_linear_eq() {
 
 #[test]
 fn unsatisfied_linear_basic() {
-    let x = "x";
+    let x = 0;
     // x = 1
     let seed_x = Seed::authorative(x, 1.);
     // 0 = x != x
@@ -42,7 +42,7 @@ fn unsatisfied_linear_basic() {
 
 #[test]
 fn like_terms_double_var_binds() {
-    let a = "a";
+    let a = 0;
     // 5 = a + a => a = 2.5
     let linear_eq = LinearEq::new(5., [LinearEqTerm::new(a), LinearEqTerm::new(a)]);
     // verify
@@ -52,8 +52,8 @@ fn like_terms_double_var_binds() {
 
 #[test]
 fn reverse_scale_binds_rhs() {
-    let a = "a";
-    let b = "b";
+    let a = 0;
+    let b = 1;
     // a = 100
     let seed_a = Seed::authorative(a, 100.);
     // 0 = a - 2b => 50 = b
