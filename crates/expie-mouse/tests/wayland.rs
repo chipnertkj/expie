@@ -367,7 +367,7 @@ fn wheel_uses_steps_if_there_are_any() {
     let expected = [
         MouseInputKind::Move(at),
         MouseInputKind::Wheel(WheelDelta::Steps((0., -0.25).into()), at),
-        MouseInputKind::Wheel(WheelDelta::Pixels((8., 6.).into()), at),
+        MouseInputKind::Wheel(WheelDelta::Distance((8., 6.).into()), at),
     ];
     assert_eq!(kinds(&listener, 2.), expected);
 }

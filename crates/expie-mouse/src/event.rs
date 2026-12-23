@@ -1,4 +1,8 @@
 //! Events of the mouse.
+//!
+//! All positions and distances are in scene units, the unit of lengths without
+//! a suffix, such as in `frame(56, 28)`. Positions start at the top left corner
+//! of the contents of the window.
 
 use expie_input::Modifiers;
 use expie_paint::kurbo::{Point, Vec2};
@@ -102,7 +106,7 @@ pub struct MouseDoubleClick {
 /// ```
 /// use expie_mouse::MouseDrag;
 ///
-/// /// Move a fader that is `height` pixels tall, with values from 0 to 1.
+/// /// Move a fader that is `height` units tall, with values from 0 to 1.
 /// fn move_fader(value: f64, height: f64, drag: &MouseDrag) -> f64 {
 ///     let speed = if drag.modifiers.shift { 0.1 } else { 1. };
 ///     (value - speed * drag.delta.y / height).clamp(0., 1.)
@@ -158,6 +162,6 @@ pub enum WheelDelta {
     /// Precise mouse wheels report fractions of a step. Windows also reports
     /// fractions for touchpads.
     Steps(Vec2),
-    /// Distance in physical pixels, reported by touchpads.
-    Pixels(Vec2),
+    /// Exact distance, reported by touchpads.
+    Distance(Vec2),
 }

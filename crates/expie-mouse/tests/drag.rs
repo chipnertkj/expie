@@ -5,7 +5,10 @@ mod common;
 use common::{TestHost, TestMouse};
 use expie_elab::{Effects, trait_prelude::*};
 use expie_input::{Areas, Modifiers, term_prelude::*};
-use expie_layout::term_prelude::*;
+use expie_layout::{
+    primitive::unit::{SceneMetrics, SceneScale},
+    term_prelude::*,
+};
 use expie_mouse::{MouseBinding, MouseButton, MouseDialect, MouseSettings, term_prelude::*};
 
 /// Message of the test tree.
@@ -61,7 +64,10 @@ fn drag_with<const N: usize>(
     to: [f64; N],
 ) -> ([Option<Msg>; N], Option<Msg>) {
     let mouse = TestMouse::new(settings);
-    let mut host = TestHost { mouse };
+    let mut host = TestHost {
+        mouse,
+        ..TestHost::default()
+    };
     let (areas, bindings) = build(&host, true);
     host.mouse.move_to(&areas, Some((from, 10.).into()));
     host.mouse.press(MouseButton::Main, &areas, &bindings);
@@ -113,6 +119,26 @@ fn areas_can_have_their_own_threshold() {
     assert_eq!(moves, [Some(Msg::Knob(1., true, false))]);
     assert_eq!(drag(110., [110.]), ([None], Some(Msg::KnobReset)));
     assert_eq!(drag(10., [11.]), ([None], Some(Msg::Reset)));
+}
+
+#[test]
+fn events_use_scene_units() {
+    let mut host = TestHost {
+        scene_metrics: SceneMetrics {
+            scene_scale: SceneScale(2.),
+            ..SceneMetrics::default()
+        },
+        ..TestHost::default()
+    };
+    let (areas, bindings) = build(&host, false);
+    let mouse = &mut host.mouse;
+    // The fader takes the first 100 pixels, and the drag threshold is 8 pixels.
+    mouse.move_to(&areas, Some((90., 10.).into()));
+    mouse.press(MouseButton::Main, &areas, &bindings);
+    mouse.move_to(&areas, Some((96., 10.).into()));
+    assert_eq!(mouse.drag(&areas, &bindings), None);
+    mouse.move_to(&areas, Some((110., 10.).into()));
+    assert_eq!(mouse.drag(&areas, &bindings), Some(Msg::Fader(10.)));
 }
 
 #[test]

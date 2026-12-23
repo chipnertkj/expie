@@ -52,7 +52,7 @@ struct Clicker {
 impl Clicker {
     /// Build the tree.
     fn new() -> Self {
-        let TestHost { mouse } = TestHost::default();
+        let TestHost { mouse, .. } = TestHost::default();
         let (areas, bindings) = build(&TestHost::default());
         Self {
             mouse,

@@ -10,9 +10,9 @@ pub struct MouseSettings {
     /// Distance that the mouse has to move from where a button was pressed
     /// for the press to become a [`MouseDrag`](crate::MouseDrag).
     ///
-    /// Keeps a slightly unsteady press a [`MouseClick`](crate::MouseClick). Uses the same unit as
-    /// positions of the mouse, so it should grow with the scale of the
-    /// window if they do.
+    /// Keeps a slightly unsteady press a [`MouseClick`]. Uses scene units.
+    ///
+    /// [`MouseClick`]: crate::MouseClick
     pub drag_threshold: f64,
     /// The longest time between two presses of a [`MouseDoubleClick`](crate::MouseDoubleClick).
     pub double_click_time: Duration,

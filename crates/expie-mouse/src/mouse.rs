@@ -107,7 +107,8 @@ impl Mouse {
         } = input;
         self.modifiers = modifiers;
         self.time = time;
-        let (effects, redraw) = match kind {
+        // Everything past this point uses scene units.
+        let (effects, redraw) = match kind.scale(1. / areas.scale()) {
             MouseInputKind::Move(position) => {
                 let changed = self.move_to(areas, Some(position));
                 (Vec::new(), changed || !self.presses.is_empty())

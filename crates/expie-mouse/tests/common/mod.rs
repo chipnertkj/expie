@@ -19,6 +19,8 @@ use expie_solver::Tolerance;
 pub struct TestHost {
     /// The mouse read by areas.
     pub mouse: TestMouse,
+    /// Metrics used for layout and paint.
+    pub scene_metrics: SceneMetrics,
 }
 
 /// Store of the [`TestHost`].
@@ -61,7 +63,7 @@ impl Host for TestHost {
 
     fn new_store<'id>(&self) -> Self::Store<'id> {
         TestStore {
-            layout: LayoutStore::new(SceneMetrics::default()),
+            layout: LayoutStore::new(self.scene_metrics),
             paint: PaintStore::default(),
             input: InputStore::default(),
             mouse: Mouse::clone(&self.mouse),
@@ -82,7 +84,7 @@ impl Host for TestHost {
         } = store;
         let layout = layout.solve(&hierarchy, Tolerance::default());
         let layout = layout.expect("layout");
-        let regions = paint.regions(&hierarchy, &layout, SceneMetrics::default());
+        let regions = paint.regions(&hierarchy, &layout, self.scene_metrics);
         (input.finish(regions.expect("regions")), effects)
     }
 }

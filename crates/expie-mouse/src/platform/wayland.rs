@@ -313,7 +313,7 @@ impl State {
                 let Wheel { steps, distance } = std::mem::take(&mut focus.wheel);
                 // The distance of a step differs between compositors, so it is
                 // only used without steps.
-                let pixels = || WheelDelta::Pixels(distance * scale);
+                let pixels = || WheelDelta::Distance(distance * scale);
                 let delta = steps.map_or_else(pixels, WheelDelta::Steps);
                 if steps.unwrap_or(distance) != Vec2::ZERO {
                     self.push(MouseInputKind::Wheel(delta, position));

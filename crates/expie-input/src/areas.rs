@@ -21,10 +21,13 @@ pub struct Areas {
 }
 
 impl Areas {
-    /// Get the top area at `position`, in pixels.
+    /// Get the top area at `position`, in [scene units].
+    ///
+    /// [scene units]: Self::scale
     #[must_use = "getter"]
     pub fn at(&self, position: Point) -> Option<StableId> {
-        let mut regions = self.regions.at(position);
+        let position = position.to_vec2() * self.scale();
+        let mut regions = self.regions.at(position.to_point());
         regions.find(|id| self.parents.iter().any(|(area, _)| area == id))
     }
 

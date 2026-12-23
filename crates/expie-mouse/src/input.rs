@@ -24,8 +24,8 @@ pub struct MouseInput {
 
 /// Kinds of [`MouseInput`].
 ///
-/// Positions are in physical pixels, starting at the top left corner of the
-/// contents of the window.
+/// Positions and distances are in physical pixels, starting at the top left
+/// corner of the contents of the window.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum MouseInputKind {
     /// The mouse moved to a position, which is outside of the window if it was
@@ -43,6 +43,27 @@ pub enum MouseInputKind {
     /// The system took the mouse away while a button was held, for example to
     /// show a dialog. No button is held anymore.
     Cancel,
+}
+
+impl MouseInputKind {
+    /// Multiply all positions and distances by `factor`.
+    pub(crate) fn scale(self, factor: f64) -> Self {
+        let scale = |position: Point| (position.to_vec2() * factor).to_point();
+        match self {
+            Self::Move(position) => Self::Move(scale(position)),
+            Self::Leave => Self::Leave,
+            Self::Press(button, position) => Self::Press(button, scale(position)),
+            Self::Release(button, position) => Self::Release(button, scale(position)),
+            Self::Wheel(delta, position) => {
+                let delta = match delta {
+                    WheelDelta::Steps(steps) => WheelDelta::Steps(steps),
+                    WheelDelta::Distance(distance) => WheelDelta::Distance(distance * factor),
+                };
+                Self::Wheel(delta, scale(position))
+            }
+            Self::Cancel => Self::Cancel,
+        }
+    }
 }
 
 /// What an app should do after [`Mouse::handle`].

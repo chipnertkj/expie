@@ -140,16 +140,16 @@ struct Channel {
     muted: bool,
 }
 
-/// Get the change of a value from a movement down, in physical pixels.
-fn change(distance: f64, scale: f32, modifiers: Modifiers) -> f32 {
+/// Get the change of a value from a movement down.
+fn change(distance: f64, modifiers: Modifiers) -> f32 {
     #[expect(clippy::cast_possible_truncation, reason = "values use f32")]
-    let change = -distance as f32 / (TRAVEL * scale);
+    let change = -distance as f32 / TRAVEL;
     let speed = if modifiers.shift { 0.1 } else { 1. };
     speed * change
 }
 
 /// Fader that shows a channel.
-fn fader<'id>(channel: Channel, scale: f32) -> impl Term<'id, FadersHost, MouseDialect, FaderMsg> {
+fn fader<'id>(channel: Channel) -> impl Term<'id, FadersHost, MouseDialect, FaderMsg> {
     let Channel { value, muted } = channel;
     let contents = move |mouse: MouseState| {
         let track = if muted {
@@ -169,16 +169,16 @@ fn fader<'id>(channel: Channel, scale: f32) -> impl Term<'id, FadersHost, MouseD
         )
     };
     let area = area_with(contents)
-        .with(MouseDragThreshold(f64::from(2. * scale)))
+        .with(MouseDragThreshold(2.))
         .on_mouse_double_click(FaderMsg::Reset)
         .on_mouse_press_with(MouseButton::Secondary, |_| FaderMsg::ToggleMute)
-        .on_mouse_drag(move |drag| FaderMsg::Move(change(drag.delta.y, scale, drag.modifiers)))
+        .on_mouse_drag(move |drag| FaderMsg::Move(change(drag.delta.y, drag.modifiers)))
         .on_mouse_wheel(move |wheel| {
             let distance = match wheel.delta {
-                WheelDelta::Steps(steps) => steps.y * f64::from(STEP * scale),
-                WheelDelta::Pixels(pixels) => pixels.y,
+                WheelDelta::Steps(steps) => steps.y * f64::from(STEP),
+                WheelDelta::Distance(distance) => distance.y,
             };
-            FaderMsg::Move(change(distance, scale, wheel.modifiers))
+            FaderMsg::Move(change(distance, wheel.modifiers))
         });
     frame(56, TRAVEL + 28.).child(area)
 }
@@ -237,7 +237,7 @@ impl State {
         host.scope(|mut pass, mut effects: Effects<MouseDialect, Msg>| {
             let mut index = 0;
             let faders = self.channels.map(|channel| {
-                let fader = fader(channel, scale).map_effect(move |msg| Msg { index, msg });
+                let fader = fader(channel).map_effect(move |msg| Msg { index, msg });
                 index += 1;
                 fader
             });
