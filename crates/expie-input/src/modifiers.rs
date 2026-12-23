@@ -13,6 +13,6 @@ pub struct Modifiers {
     pub control: bool,
     /// Either of the Alt keys, called Option on macOS.
     pub alt: bool,
-    /// Either of the Windows keys, called Command on macOS.
-    pub logo: bool,
+    /// Either of the system keys, also known as Super, Windows or Command.
+    pub system: bool,
 }
