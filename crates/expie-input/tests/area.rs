@@ -1,83 +1,16 @@
 //! Verify which areas are hovered.
 
+mod common;
+
 use std::cell::RefCell;
 
+use common::TestHost;
 use expie_elab::{
-    EffectDialect, Effects, Hierarchy, Host, NoEffects, PassCx, StableId, Term, term_prelude::*,
-    trait_prelude::*,
+    EffectDialect, Host, NoEffects, PassCx, StableId, Term, term_prelude::*, trait_prelude::*,
 };
-use expie_input::{AreaPart, Areas, InputState, InputStore, ReadState, term_prelude::*};
-use expie_layout::{LayoutStore, primitive::unit::SceneMetrics, term_prelude::*};
-use expie_paint::{PaintStore, term_prelude::*};
-use expie_solver::Tolerance;
-
-/// Host that outputs the areas of a pass.
-#[derive(Default)]
-struct TestHost {
-    /// State used to build the areas.
-    input: InputState,
-}
-
-/// Store of the [`TestHost`].
-struct TestStore<'id> {
-    /// Layout part of the store.
-    layout: LayoutStore<'id>,
-    /// Paint part of the store.
-    paint: PaintStore<'id>,
-    /// Input part of the store.
-    input: InputStore,
-}
-
-/// Implement access to a part of the [`TestStore`].
-macro_rules! impl_store {
-    ($field:ident: $part:ty) => {
-        impl<'id> AsRef<$part> for TestStore<'id> {
-            fn as_ref(&self) -> &$part {
-                &self.$field
-            }
-        }
-
-        impl<'id> AsMut<$part> for TestStore<'id> {
-            fn as_mut(&mut self) -> &mut $part {
-                &mut self.$field
-            }
-        }
-    };
-}
-
-impl_store!(layout: LayoutStore<'id>);
-impl_store!(paint: PaintStore<'id>);
-impl_store!(input: InputStore);
-
-impl Host for TestHost {
-    type Store<'id> = TestStore<'id>;
-    type Output<'id, D: EffectDialect + 'id, E: 'id> = Areas;
-
-    fn new_store<'id>(&self) -> Self::Store<'id> {
-        TestStore {
-            layout: LayoutStore::new(SceneMetrics::default()),
-            paint: PaintStore::default(),
-            input: InputStore::new(&self.input),
-        }
-    }
-
-    fn finalize_pass<'id, D: EffectDialect + 'id, E: 'id>(
-        &self,
-        hierarchy: Hierarchy<'id>,
-        store: Self::Store<'id>,
-        _effects: Effects<D, E>,
-    ) -> Self::Output<'id, D, E> {
-        let TestStore {
-            layout,
-            paint,
-            input,
-        } = store;
-        let layout = layout.solve(&hierarchy, Tolerance::default());
-        let layout = layout.expect("layout");
-        let regions = paint.regions(&hierarchy, &layout, SceneMetrics::default());
-        input.finish(regions.expect("regions"))
-    }
-}
+use expie_input::{AreaPart, ReadState, term_prelude::*};
+use expie_layout::term_prelude::*;
+use expie_paint::term_prelude::*;
 
 /// Names of hovered areas, in the order they were built.
 type Hovered = RefCell<Vec<&'static str>>;
@@ -87,7 +20,8 @@ macro_rules! build {
     ($host:expr, $term:expr $(,)?) => {
         $host.scope(|mut pass, mut effects: NoEffects| {
             pass.cx(&mut effects, |mut cx| $term.lower(&mut cx));
-            pass.finalize(effects)
+            let (areas, _) = pass.finalize(effects);
+            areas
         })
     };
 }
