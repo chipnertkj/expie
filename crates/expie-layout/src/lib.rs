@@ -16,7 +16,7 @@ pub use self::{
     store::{
         JobCx, LayoutJob, LayoutPass, LayoutStore, LengthBind, Rule, RuleSource, Sizing, TermInfo,
     },
-    var::{AabbSlot, ErasedLayoutVar, LayoutSlot, LayoutVar, LocalSlot, ProtocolSlot},
+    var::{AabbSlot, LayoutSlot, LayoutVar, LocalSlot, ProtocolSlot},
 };
 
 /// Prelude for building layout term trees.
