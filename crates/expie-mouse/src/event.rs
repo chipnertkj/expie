@@ -49,7 +49,10 @@ pub struct MouseDrag {
     /// Use it to begin an undo step or to start recording automation. The event
     /// can already contain movement.
     pub first: bool,
-    /// Whether the button was released, which ends the drag.
+    /// Whether this is the last event of the drag.
+    ///
+    /// Sent when the button is released, or when the drag is
+    /// [cancelled](crate::Mouse::cancel).
     ///
     /// A quick drag can consist of a single event that is both the first and
     /// the last one.

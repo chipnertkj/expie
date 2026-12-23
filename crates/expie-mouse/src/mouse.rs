@@ -164,6 +164,25 @@ impl Mouse {
         )
     }
 
+    /// End the current press without a [`MouseClick`].
+    ///
+    /// Used when the system takes the mouse away, so the release of the button
+    /// will never be known. Returns the effect of the [last](MouseDrag::last)
+    /// event if the press has become a drag.
+    ///
+    /// This changes the state of pressed areas, so a new pass is needed to show
+    /// it.
+    pub fn cancel<'a, E, B>(&mut self, bindings: &'a [B]) -> Option<E>
+    where
+        E: 'static,
+        &'a MouseBinding<E>: TryFrom<&'a B>,
+    {
+        let dragged = self.press.as_ref()?.dragged.is_some();
+        let effect = dragged.then(|| self.send_drag(bindings, true));
+        self.press = None;
+        effect.flatten()
+    }
+
     /// Start or continue a drag, and end it if this is the `last` event.
     fn send_drag<'a, E, B>(&mut self, bindings: &'a [B], last: bool) -> Option<E>
     where

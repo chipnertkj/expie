@@ -178,3 +178,20 @@ fn events_include_modifier_keys() {
     let last = mouse.release(&areas, &bindings);
     assert_eq!(last, Some(Modifiers::default()));
 }
+
+#[test]
+fn cancelling_ends_a_drag_without_a_click() {
+    let mut host = TestHost::default();
+    let (areas, bindings) = build(&host, false);
+    let mouse = &mut host.mouse;
+    mouse.move_to(&areas, Some((110., 10.).into()));
+    mouse.press();
+    assert_eq!(mouse.cancel(&bindings), None);
+    assert_eq!(mouse.release(&areas, &bindings), None);
+    mouse.press();
+    mouse.move_to(&areas, Some((115., 10.).into()));
+    assert_eq!(mouse.drag(&bindings), Some(Msg::Knob(5., true, false)));
+    mouse.move_to(&areas, Some((117., 10.).into()));
+    assert_eq!(mouse.cancel(&bindings), Some(Msg::Knob(2., false, true)));
+    assert_eq!(mouse.release(&areas, &bindings), None);
+}
