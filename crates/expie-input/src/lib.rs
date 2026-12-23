@@ -13,7 +13,7 @@ pub use self::{
     areas::Areas,
     event::Event,
     part::AreaPart,
-    pointer::{Click, Drag, InputBinding, InputDialect},
+    pointer::{Click, Drag, DragThreshold, InputBinding, InputDialect},
     state::{AreaState, InputSettings, InputState, ReadState},
     store::InputStore,
 };
@@ -21,7 +21,7 @@ pub use self::{
 /// Prelude for building input term trees.
 pub mod term_prelude {
     pub use crate::{
-        pointer::{Click, Drag},
+        pointer::{Click, Drag, DragThreshold},
         state::AreaState,
         term::prelude::*,
     };

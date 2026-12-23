@@ -1,10 +1,10 @@
 //! Events of the pointer.
 
-use expie_elab::EffectDialect;
+use expie_elab::{EffectDialect, Host, PassCx, StableId};
 use expie_paint::kurbo::{Point, Vec2};
 
 use crate::{
-    Event,
+    AreaPart, Event, InputStore,
     event::{Handler, On},
     term::Area,
 };
@@ -44,6 +44,37 @@ pub struct Drag {
     /// Movement since the previous event of the same drag, or since
     /// [`Self::start`] for the first one.
     pub delta: Vec2,
+}
+
+/// Changes [`InputSettings::drag_threshold`] for a single area.
+///
+/// Applies to drags that are handled by the area.
+///
+/// # Examples
+///
+/// A fader can follow the pointer from the first pixel:
+///
+/// ```
+/// use expie_input::{Drag, DragThreshold, term_prelude::*};
+///
+/// let fader = area(|_| ())
+///     .with(DragThreshold(0.))
+///     .on_drag(|drag: &Drag| drag.delta.y);
+/// ```
+///
+/// [`InputSettings::drag_threshold`]: crate::InputSettings::drag_threshold
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DragThreshold(pub f64);
+
+impl<'id, H, D, E> AreaPart<'id, H, D, E> for DragThreshold
+where
+    H: Host<Store<'id>: AsMut<InputStore>>,
+    D: EffectDialect,
+{
+    fn attach(self, area: StableId, cx: &mut PassCx<'id, '_, '_, H, D, E>) {
+        let Self(threshold) = self;
+        cx.store_mut().as_mut().push_drag_threshold(area, threshold);
+    }
 }
 
 /// Handler of any event defined by this crate.

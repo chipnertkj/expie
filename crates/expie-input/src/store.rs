@@ -17,6 +17,8 @@ pub struct InputStore {
     state: InputState,
     /// Every area, followed by the area around it.
     parents: Vec<(StableId, Option<StableId>)>,
+    /// Areas with their own drag threshold.
+    drag_thresholds: Vec<(StableId, f64)>,
     /// The innermost area being lowered.
     current: Option<StableId>,
 }
@@ -43,8 +45,21 @@ impl InputStore {
     /// [`PaintStore`]: expie_paint::PaintStore
     #[must_use = "conversion"]
     pub fn finish(self, regions: Regions) -> Areas {
-        let Self { parents, .. } = self;
-        Areas { regions, parents }
+        let Self {
+            parents,
+            drag_thresholds,
+            ..
+        } = self;
+        Areas {
+            regions,
+            parents,
+            drag_thresholds,
+        }
+    }
+
+    /// Change the drag threshold of an area.
+    pub(crate) fn push_drag_threshold(&mut self, area: StableId, threshold: f64) {
+        self.drag_thresholds.push((area, threshold));
     }
 
     /// Begin an area within the current one, and return the current one.

@@ -107,15 +107,18 @@ impl InputState {
 
     /// Continue a drag, if the main button is held and the pointer has moved.
     ///
-    /// Returns the effect of the [`Drag`], given the effects of the pass that
-    /// is currently shown. It includes all movement since the previous call, so
-    /// calling this once per frame is enough. Also call it right before
-    /// [`Self::release_pointer`], which would otherwise miss the last movement.
+    /// Returns the effect of the [`Drag`], given the areas and effects of the
+    /// pass that is currently shown. It includes all movement since the
+    /// previous call, so calling this once per frame is enough. Also call it
+    /// right before [`Self::release_pointer`], which would otherwise miss the
+    /// last movement.
     ///
-    /// A press becomes a drag once it moves by
-    /// [`InputSettings::drag_threshold`] and one of the pressed areas handles
-    /// it, starting with the innermost.
-    pub fn drag_pointer<'a, E, B>(&mut self, bindings: &'a [B]) -> Option<E>
+    /// The drag is handled by the innermost of the pressed areas that has a
+    /// handler for it. It starts once the pointer has moved by the
+    /// [`DragThreshold`] of that area, or [`InputSettings::drag_threshold`].
+    ///
+    /// [`DragThreshold`]: crate::DragThreshold
+    pub fn drag_pointer<'a, E, B>(&mut self, areas: &Areas, bindings: &'a [B]) -> Option<E>
     where
         E: 'static,
         &'a InputBinding<E>: TryFrom<&'a B>,
@@ -127,11 +130,14 @@ impl InputState {
         }
         let handler: &Handler<Drag, E> = if let Some(area) = press.dragged {
             Handler::find(bindings, area)?
-        } else if start.distance(position) >= self.settings.drag_threshold {
-            let mut areas = press.areas.iter();
-            areas.find_map(|area| Handler::find(bindings, *area))?
         } else {
-            return None;
+            let mut pressed = press.areas.iter();
+            let handler = pressed.find_map(|area| Handler::find(bindings, *area))?;
+            let threshold = areas.drag_threshold(handler.area());
+            if start.distance(position) < threshold.unwrap_or(self.settings.drag_threshold) {
+                return None;
+            }
+            handler
         };
         press.dragged = Some(handler.area());
         press.last = position;
