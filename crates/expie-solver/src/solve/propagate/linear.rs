@@ -1,14 +1,12 @@
 //! Constraint propagation for linear equations.
 
-use std::hash::Hash;
-
 use num_traits::real::Real;
 
 use crate::{
     LinearEqTerm, Tolerance,
     solve::{
-        VarMap,
         seed::{SeededLinearEq, SeededSystem},
+        var_table::VarTable,
     },
 };
 
@@ -29,15 +27,11 @@ pub enum LinearPropagateError<V> {
     },
 }
 
-impl<K, V> SeededLinearEq<K, V> {
+impl<V: Real> SeededLinearEq<V> {
     /// Fold any unknowns that have become bound since the last wake into the
     /// residual, dropping them from [`Self::unknowns`].
-    pub(in crate::solve::propagate) fn absorb_bound(&mut self, var_map: &VarMap<K, V>)
-    where
-        K: Eq + Hash,
-        V: Real,
-    {
-        self.unknowns.retain(|t| match var_map.get(&t.target) {
+    pub(in crate::solve::propagate) fn absorb_bound<K>(&mut self, vars: &VarTable<K, V>) {
+        self.unknowns.retain(|t| match vars.value(t.target) {
             Some(&value) => {
                 self.residual = self.residual - t.coeff * value;
                 false
@@ -59,11 +53,11 @@ impl<K, V> SeededSystem<K, V> {
         tolerance: Tolerance<V>,
     ) -> Result<(), LinearPropagateError<V>>
     where
-        K: Eq + Hash + Clone,
+        K: Clone,
         V: Real,
     {
         let eq = &mut self.linear_eqs[index];
-        eq.absorb_bound(&self.var_map);
+        eq.absorb_bound(&self.vars);
         let eq_index = eq.eq_index;
         let residual = eq.residual;
         match eq.unknowns.as_slice() {
@@ -75,14 +69,12 @@ impl<K, V> SeededSystem<K, V> {
             // In this case, after absorption, exactly one unknown remains.
             // The equation uniquely determines its value, so we can bind it
             // directly.
-            [LinearEqTerm { target, coeff }] => {
-                let target = target.clone();
-                let value = residual / *coeff;
+            &[LinearEqTerm { target, coeff }] => {
                 // The bound unknown is no longer open. Drop it and zero the
                 // residual contribution so a later wake is a no-op.
                 eq.unknowns.clear();
                 eq.residual = V::zero();
-                self.bind_derived(target, value, eq_index);
+                self.bind_derived(target, residual / coeff, eq_index);
                 Ok(())
             }
             // With multiple unknowns, the equation does not uniquely determine

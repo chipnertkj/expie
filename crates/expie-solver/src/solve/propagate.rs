@@ -1,12 +1,12 @@
 //! Solver constraint propagation.
 
-use std::{collections::HashSet, hash::Hash};
+use std::collections::HashSet;
 
 use num_traits::real::Real;
 
 use crate::{
     Tolerance,
-    solve::{seed::SeededSystem, watch_map::EqWatchIndex},
+    solve::{seed::SeededSystem, var_table::VarId, watch_map::EqWatchIndex},
 };
 
 mod forward;
@@ -32,13 +32,13 @@ impl<K, V> SeededSystem<K, V> {
         tolerance: Tolerance<V>,
     ) -> Result<(), PropagateError<K, V>>
     where
-        K: Eq + Hash + Clone,
+        K: Clone,
         V: Real,
     {
         // Seeds that arrived after a linear was pushed are not in that eq's
         // residual yet, so we fold them.
         for eq in &mut self.linear_eqs {
-            eq.absorb_bound(&self.var_map);
+            eq.absorb_bound(&self.vars);
         }
         let mut work = self.initial_work();
         while !work.is_empty() {
@@ -71,12 +71,9 @@ impl<K, V> SeededSystem<K, V> {
 
     /// Append new work from binds this batch, skipping the equation that
     /// produced each bind (skip-self).
-    fn prepare_work(&mut self, work: &mut HashSet<EqWatchIndex>)
-    where
-        K: Eq + Hash,
-    {
-        for var in self.bind_log.pending_wake() {
-            let binder = self.var_map.binding(var).map(|binding| binding.origin);
+    fn prepare_work(&mut self, work: &mut HashSet<EqWatchIndex>) {
+        for &var in self.bind_log.pending_wake() {
+            let binder = self.vars.binding(var).map(|binding| binding.origin);
             work.extend(
                 self.watching
                     .watches(var)
@@ -105,13 +102,13 @@ impl<K, V> SeededSystem<K, V> {
     ///
     /// # Panics
     /// If `var` is already bound.
-    fn bind_derived(&mut self, var: K, value: V, eq_index: usize)
+    fn bind_derived(&mut self, var: VarId, value: V, eq_index: usize)
     where
-        K: Eq + Hash + Clone,
+        K: Clone,
         V: Clone,
     {
         assert!(
-            self.var_map.bind(var.clone(), value, eq_index).is_ok(),
+            self.vars.bind(var, value, eq_index).is_ok(),
             "attempted to rebind var while propagating eq `{eq_index}`"
         );
         self.bind_log.record(var);

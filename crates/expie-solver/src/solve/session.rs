@@ -1,11 +1,9 @@
 //! Progressive solving session.
 
-use std::hash::Hash;
-
 use num_traits::real::Real;
 
 use crate::{
-    Constraint, Seed, Solution, System, Tolerance,
+    Constraint, DenseKey, Seed, Solution, System, Tolerance,
     error::{ClassifyError, PropagateError, SeedError},
     solve::seed::SeededSystem,
 };
@@ -34,7 +32,7 @@ impl<K, V> SolveSession<K, V> {
     pub fn new<S>(system: S, tolerance: Tolerance<V>) -> Result<Self, SeedError<K, V>>
     where
         S: System<K, V> + IntoIterator<Item = Constraint<K, V>>,
-        K: Eq + Hash + Clone,
+        K: DenseKey,
         V: Real,
     {
         let seeded = SeededSystem::seed(system, tolerance)?;
@@ -48,7 +46,7 @@ impl<K, V> SolveSession<K, V> {
     ///   conflicts.
     pub fn propagate(&mut self, tolerance: Tolerance<V>) -> Result<(), PropagateError<K, V>>
     where
-        K: Eq + Hash + Clone,
+        K: DenseKey,
         V: Real,
     {
         self.seeded.propagate(tolerance)
@@ -64,7 +62,7 @@ impl<K, V> SolveSession<K, V> {
         tolerance: Tolerance<V>,
     ) -> Result<(), SeedError<K, V>>
     where
-        K: Eq + Hash + Clone,
+        K: DenseKey,
         V: Real,
     {
         self.seeded.push_seed(seed, tolerance)
@@ -72,21 +70,24 @@ impl<K, V> SolveSession<K, V> {
 
     /// Drain variable keys bound since the last drain.
     pub fn drain_newly_bound(&mut self) -> impl Iterator<Item = &K> {
-        self.seeded.bind_log.drain().iter()
+        let SeededSystem { vars, bind_log, .. } = &mut self.seeded;
+        let vars = &*vars;
+        bind_log.drain().iter().map(|&var| vars.key(var))
     }
 
     /// Get the value of a variable in the session.
     #[must_use = "getter"]
     pub fn get(&self, var: &K) -> Option<&V>
     where
-        K: Eq + Hash,
+        K: DenseKey,
     {
-        self.seeded.var_map.get(var)
+        let vars = &self.seeded.vars;
+        vars.value(vars.find(var)?)
     }
 
     /// Iterate over all variable-value tuples in the session.
     pub fn iter(&self) -> impl Iterator<Item = (&K, &V)> {
-        self.seeded.var_map.iter()
+        self.seeded.vars.iter()
     }
 
     /// Report undetermined variables among those referenced by constraints.
@@ -95,7 +96,7 @@ impl<K, V> SolveSession<K, V> {
     /// - [`ClassifyError::Stalled`] when undetermined variables remain.
     pub fn classify(&self) -> Result<(), ClassifyError<K>>
     where
-        K: Hash + Clone + Ord,
+        K: Clone + Ord,
     {
         self.seeded.classify()
     }

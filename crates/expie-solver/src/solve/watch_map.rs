@@ -1,6 +1,6 @@
 //! Solver dependency tracking.
 
-use std::{collections::HashMap, hash::Hash};
+use crate::solve::var_table::VarId;
 
 /// An index into the lists of [`LinearEq`]s or [`ForwardEq`]s in a
 /// [`SeededSystem`].
@@ -30,50 +30,31 @@ pub(in crate::solve) enum EqWatchIndex {
 }
 
 /// A map between variables and the equations that depend on them.
-#[derive(derive_more::Debug)]
-pub(in crate::solve) struct WatchMap<K> {
-    /// A [`HashMap`] is used to record the relationship.
-    inner: HashMap<K, Vec<EqWatchIndex>>,
+#[derive(Debug, Default)]
+pub(in crate::solve) struct WatchMap {
+    /// Associated equations, by index of the variable.
+    inner: Vec<Vec<EqWatchIndex>>,
 }
 
-impl<K> WatchMap<K> {
-    /// Creates a new, empty map for variable dependency tracking.
-    pub(in crate::solve) fn new() -> Self {
-        Self {
-            inner: HashMap::new(),
-        }
-    }
-
+impl WatchMap {
     /// Records that a variable is associated with an equation.
     ///
     /// This does not perform deduplication – multiple calls for the same
     /// variable in the same equation lead to equal number of entries in the
     /// map.
-    pub(in crate::solve) fn mention(&mut self, var: K, index: EqWatchIndex)
-    where
-        K: Eq + Hash + Clone,
-    {
-        // Note we don't perform deduplication.
-        self.inner
-            .entry(var)
-            .and_modify(|indices| indices.push(index))
-            .or_insert_with(|| vec![index]);
+    pub(in crate::solve) fn mention(&mut self, var: VarId, index: EqWatchIndex) {
+        if var.index() >= self.inner.len() {
+            self.inner.resize_with(var.index() + 1, Vec::new);
+        }
+        self.inner[var.index()].push(index);
     }
 
     /// Returns the equations that depend on a variable.
     ///
     /// Returns an empty slice if the variable is not associated with any
     /// equations.
-    pub(in crate::solve) fn watches(&self, var: &K) -> &[EqWatchIndex]
-    where
-        K: Eq + Hash,
-    {
-        self.inner.get(var).map_or_default(Vec::as_slice)
-    }
-
-    /// Returns all variables that are associated with any of the recorded
-    /// equations.
-    pub(in crate::solve) fn keys(&self) -> impl Iterator<Item = &K> {
-        self.inner.keys()
+    #[must_use = "getter"]
+    pub(in crate::solve) fn watches(&self, var: VarId) -> &[EqWatchIndex] {
+        self.inner.get(var.index()).map_or_default(Vec::as_slice)
     }
 }

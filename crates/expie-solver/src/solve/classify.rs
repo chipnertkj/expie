@@ -1,8 +1,6 @@
 //! Undetermined variable classification.
 
-use std::hash::Hash;
-
-use crate::solve::seed::SeededSystem;
+use crate::solve::{seed::SeededSystem, var_table::VarId};
 
 /// An error indicating that a variable's value cannot be determined.
 #[derive(thiserror::Error, Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -44,13 +42,10 @@ pub enum ClassifyError<K> {
 
 impl<K, V> SeededSystem<K, V> {
     /// Returns the indices of the constraints that reference a given variable.
-    fn associated_eqs(&self, key: &K) -> Vec<usize>
-    where
-        K: Eq + Hash,
-    {
+    fn associated_eqs(&self, var: VarId) -> Vec<usize> {
         let mut eqs: Vec<_> = self
             .recorded
-            .watches(key)
+            .watches(var)
             .iter()
             .map(|&w| self.watch_to_eq_ix(w))
             .collect();
@@ -68,15 +63,14 @@ impl<K, V> SeededSystem<K, V> {
     /// The returned variables are sorted using [`slice::sort_unstable`].
     pub(in crate::solve) fn classify(&self) -> Result<(), ClassifyError<K>>
     where
-        K: Hash + Clone + Ord,
+        K: Clone + Ord,
     {
         let mut undetermined: Vec<_> = self
-            .recorded
-            .keys()
-            .filter(|k| self.var_map.get(k).is_none())
-            .map(|k| Undetermined {
-                target: k.clone(),
-                eqs: self.associated_eqs(k),
+            .vars
+            .unbound()
+            .map(|var| Undetermined {
+                target: self.vars.key(var).clone(),
+                eqs: self.associated_eqs(var),
             })
             .collect();
         if undetermined.is_empty() {
