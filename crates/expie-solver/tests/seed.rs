@@ -24,6 +24,7 @@ fn double_seed_conflict() {
                 target: 0,
                 has: -1.,
                 tried: 1.,
+                origin: 0,
             },
         }))
     );

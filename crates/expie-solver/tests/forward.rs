@@ -83,6 +83,7 @@ fn forward_inconsistent_with_seeded_target() {
                     target: 2,
                     has: 0.,
                     tried: 30.,
+                    origin: 2,
                 },
             }
         )))

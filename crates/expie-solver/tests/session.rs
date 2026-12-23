@@ -2,7 +2,9 @@
 
 use std::{assert_matches, collections::HashSet};
 
-use expie_solver::{LinearEq, LinearEqTerm, Seed, SolveSession, Tolerance, error::ClassifyError};
+use expie_solver::{
+    LinearEq, LinearEqTerm, Max, Seed, SolveSession, Tolerance, error::ClassifyError,
+};
 
 /// This just checks API.
 #[test]
@@ -74,4 +76,41 @@ fn session_drain_newly_bound_includes_propagated() {
     assert!(bound.contains(&a));
     assert!(bound.contains(&b));
     assert!(session.drain_newly_bound().next().is_none());
+}
+
+/// Values and equations can be traced back to constraint indices, including
+/// seeds pushed after the initial system.
+#[test]
+fn session_traces_constraints() {
+    let a = 0;
+    let b = 1;
+    let c = 2;
+    let out = 3;
+    let tolerance = Tolerance::default();
+    let system = [
+        // a = 10
+        Seed::authorative(a, 10.).constraint(),
+        // b = a
+        LinearEq::between(b, a).constraint(),
+        // out = max(b, c)
+        Max::new(out, b, c).into(),
+    ];
+    let mut session = SolveSession::new(system, tolerance).expect("seed");
+    session.propagate(tolerance).expect("propagate");
+    assert_eq!(session.origin(&a), Some(0));
+    assert_eq!(session.origin(&b), Some(1));
+    assert_eq!(session.origin(&c), None);
+
+    assert_eq!(session.next_eq_index(), 3);
+    session
+        .push_seed(Seed::authorative(c, 20.), tolerance)
+        .expect("seed");
+    session.propagate(tolerance).expect("propagate");
+    assert_eq!(session.origin(&c), Some(3));
+    assert_eq!(session.origin(&out), Some(2));
+
+    let eq_vars = |index| session.eq_vars(index).copied().collect::<HashSet<_>>();
+    assert_eq!(eq_vars(0), HashSet::new());
+    assert_eq!(eq_vars(1), HashSet::from([a, b]));
+    assert_eq!(eq_vars(2), HashSet::from([b, c, out]));
 }

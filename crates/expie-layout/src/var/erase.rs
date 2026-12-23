@@ -25,6 +25,7 @@ impl EraseLayoutKeys for BindError<LayoutVar<'_>, Float> {
             target: self.target.erased(),
             has: self.has,
             tried: self.tried,
+            origin: self.origin,
         }
     }
 }

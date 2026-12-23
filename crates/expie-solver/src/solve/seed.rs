@@ -217,6 +217,30 @@ impl<K, V> SeededSystem<K, V> {
         Ok(seeded)
     }
 
+    /// Get the index of the next constraint.
+    #[must_use = "getter"]
+    pub(in crate::solve) const fn next_eq_index(&self) -> usize {
+        self.next_eq_index
+    }
+
+    /// Iterate over the variables referenced by the equation at a constraint
+    /// index.
+    pub(in crate::solve) fn eq_vars(&self, eq_index: usize) -> impl Iterator<Item = &K> {
+        // Equations are seeded in order, so both lists are sorted by index.
+        let linear = self
+            .linear_eqs
+            .binary_search_by_key(&eq_index, |eq| eq.eq_index)
+            .into_iter()
+            .flat_map(|index| &self.terms[self.linear_eqs[index].terms.clone()])
+            .map(|term| &term.target);
+        let forward = self
+            .forward_eqs
+            .binary_search_by_key(&eq_index, |eq| eq.eq_index)
+            .into_iter()
+            .flat_map(|index| self.forward_eqs[index].inner.vars());
+        linear.chain(forward).map(|&var| self.vars.key(var))
+    }
+
     /// Allocates the index of the next constraint.
     const fn alloc_eq_index(&mut self) -> usize {
         let eq_index = self.next_eq_index;

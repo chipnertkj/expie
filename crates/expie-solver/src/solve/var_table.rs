@@ -12,6 +12,8 @@ pub struct BindError<K, V> {
     pub has: V,
     /// The value used in the attempted re-bind.
     pub tried: V,
+    /// The index of the constraint which determined the current value.
+    pub origin: usize,
 }
 
 /// Position of a variable in a [`VarTable`].
@@ -143,6 +145,7 @@ impl<K, V> VarTable<K, V> {
                 target: self.keys[var.index()].clone(),
                 has: existing.value.clone(),
                 tried: value,
+                origin: existing.origin,
             })
         } else {
             *slot = Some(Binding { value, origin });

@@ -85,6 +85,33 @@ impl<K, V> SolveSession<K, V> {
         vars.value(vars.find(var)?)
     }
 
+    /// Get the index of the constraint which determined the value of a
+    /// variable.
+    #[must_use = "getter"]
+    pub fn origin(&self, var: &K) -> Option<usize>
+    where
+        K: DenseKey,
+    {
+        let vars = &self.seeded.vars;
+        let binding = vars.binding(vars.find(var)?)?;
+        Some(binding.origin)
+    }
+
+    /// Iterate over the variables referenced by the equation at a constraint
+    /// index.
+    ///
+    /// Yields nothing for [`Seed`]s, as they are not retained by the session.
+    pub fn eq_vars(&self, eq_index: usize) -> impl Iterator<Item = &K> {
+        self.seeded.eq_vars(eq_index)
+    }
+
+    /// Get the index that will be assigned to the next constraint, i.e. the one
+    /// added by the next call to [`Self::push_seed`].
+    #[must_use = "getter"]
+    pub const fn next_eq_index(&self) -> usize {
+        self.seeded.next_eq_index()
+    }
+
     /// Iterate over all variable-value tuples in the session.
     pub fn iter(&self) -> impl Iterator<Item = (&K, &V)> {
         self.seeded.vars.iter()

@@ -4,7 +4,11 @@ use num_traits::real::Real;
 
 use crate::{
     ForwardEq, Tolerance,
-    solve::{BindError, seed::SeededSystem, var_table::VarId},
+    solve::{
+        BindError,
+        seed::SeededSystem,
+        var_table::{Binding, VarId},
+    },
 };
 
 /// Error types that may occur during forward equation propagation.
@@ -45,17 +49,18 @@ impl<K, V> SeededSystem<K, V> {
         let Some((target, expected)) = self.eval_forward(&forward_eq.inner) else {
             return Ok(());
         };
-        match self.vars.value(target) {
+        match self.vars.binding(target) {
             None => {
                 self.bind_derived(target, expected, eq_index);
                 Ok(())
             }
-            Some(&has) if tolerance.eq_residual(has, expected) => Ok(()),
-            Some(&has) => Err(ForwardPropagateError::Inconsistent {
+            Some(&Binding { value: has, .. }) if tolerance.eq_residual(has, expected) => Ok(()),
+            Some(&Binding { value: has, origin }) => Err(ForwardPropagateError::Inconsistent {
                 source: BindError {
                     target: self.vars.key(target).clone(),
                     has,
                     tried: expected,
+                    origin,
                 },
                 eq_index,
             }),
