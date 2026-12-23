@@ -6,7 +6,11 @@ use expie_input::{
     event::{Event, Handler},
 };
 
-use crate::{MouseBinding, binding::ButtonEvent, event::MouseButton};
+use crate::{
+    MouseBinding,
+    binding::{BindingKind, ButtonEvent},
+    event::MouseButton,
+};
 
 /// Effects of a pass, some of which are a [`MouseBinding`].
 pub(crate) trait Bindings<'a, E: 'static>: Copy {
@@ -78,10 +82,8 @@ impl<'a, B> Shown<'a, B> {
         self.bindings
             .mouse()
             .rev()
-            .find_map(|binding| match binding {
-                MouseBinding::DragThreshold { area: id, distance } if *id == area => {
-                    Some(*distance)
-                }
+            .find_map(|binding| match &binding.kind {
+                BindingKind::DragThreshold { area: id, distance } if *id == area => Some(*distance),
                 _ => None,
             })
     }

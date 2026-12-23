@@ -8,6 +8,7 @@ use expie_input::{
 
 use crate::{
     MouseBinding,
+    binding::BindingKind,
     event::{
         MouseButton, MouseClick, MouseDoubleClick, MouseDrag, MousePress, MouseRelease, MouseWheel,
     },
@@ -263,7 +264,8 @@ macro_rules! button_part {
             {
                 let Self { button, call } = self;
                 let handler = Handler::new(area, call);
-                cx.push_effect(MouseBinding::$binding { button, handler }.into());
+                let binding = MouseBinding::from(BindingKind::$binding { button, handler });
+                cx.push_effect(binding.into());
             }
         }
     };
@@ -388,6 +390,7 @@ where
         H: Host,
     {
         let Self(distance) = self;
-        cx.push_effect(MouseBinding::DragThreshold { area, distance }.into());
+        let binding = MouseBinding::from(BindingKind::DragThreshold { area, distance });
+        cx.push_effect(binding.into());
     }
 }

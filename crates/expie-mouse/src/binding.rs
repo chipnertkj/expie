@@ -12,8 +12,30 @@ use crate::event::{
 /// Apps that also use events from other crates should make this a variant of
 /// their own [`EffectDialect::Binding`].
 #[derive(Debug)]
-#[non_exhaustive]
-pub enum MouseBinding<E> {
+pub struct MouseBinding<E> {
+    /// What the binding does.
+    pub(crate) kind: BindingKind<E>,
+}
+
+impl<E: 'static> MouseBinding<E> {
+    /// Change the type of effect using `map`.
+    ///
+    /// Used to implement [`EffectDialect::map_effect`].
+    #[must_use = "conversion"]
+    pub fn map<New: 'static>(self, map: impl Fn(E) -> New + 'static) -> MouseBinding<New> {
+        self.kind.map(map).into()
+    }
+}
+
+impl<E> From<BindingKind<E>> for MouseBinding<E> {
+    fn from(kind: BindingKind<E>) -> Self {
+        Self { kind }
+    }
+}
+
+/// Kinds of [`MouseBinding`].
+#[derive(Debug)]
+pub(crate) enum BindingKind<E> {
     /// Handler of [`MousePress`].
     Press {
         /// The button that has to be pressed.
@@ -64,37 +86,32 @@ pub enum MouseBinding<E> {
     },
 }
 
-impl<E: 'static> MouseBinding<E> {
+impl<E: 'static> BindingKind<E> {
     /// Change the type of effect using `map`.
-    ///
-    /// Used to implement [`EffectDialect::map_effect`].
-    #[must_use = "conversion"]
-    pub fn map<New: 'static>(self, map: impl Fn(E) -> New + 'static) -> MouseBinding<New> {
+    fn map<New: 'static>(self, map: impl Fn(E) -> New + 'static) -> BindingKind<New> {
         match self {
-            Self::Press { button, handler } => MouseBinding::Press {
+            Self::Press { button, handler } => BindingKind::Press {
                 button,
                 handler: handler.map(map),
             },
-            Self::Release { button, handler } => MouseBinding::Release {
+            Self::Release { button, handler } => BindingKind::Release {
                 button,
                 handler: handler.map(map),
             },
-            Self::Click { button, handler } => MouseBinding::Click {
+            Self::Click { button, handler } => BindingKind::Click {
                 button,
                 handler: handler.map(map),
             },
-            Self::DoubleClick { button, handler } => MouseBinding::DoubleClick {
+            Self::DoubleClick { button, handler } => BindingKind::DoubleClick {
                 button,
                 handler: handler.map(map),
             },
-            Self::Drag { button, handler } => MouseBinding::Drag {
+            Self::Drag { button, handler } => BindingKind::Drag {
                 button,
                 handler: handler.map(map),
             },
-            Self::Wheel(handler) => MouseBinding::Wheel(handler.map(map)),
-            Self::DragThreshold { area, distance } => {
-                MouseBinding::DragThreshold { area, distance }
-            }
+            Self::Wheel(handler) => BindingKind::Wheel(handler.map(map)),
+            Self::DragThreshold { area, distance } => BindingKind::DragThreshold { area, distance },
         }
     }
 }
@@ -129,8 +146,8 @@ macro_rules! impl_button_event {
             fn button_handler<E>(
                 binding: &MouseBinding<E>,
             ) -> Option<(MouseButton, &Handler<Self, E>)> {
-                match binding {
-                    MouseBinding::$binding { button, handler } => Some((*button, handler)),
+                match &binding.kind {
+                    BindingKind::$binding { button, handler } => Some((*button, handler)),
                     _ => None,
                 }
             }
@@ -141,7 +158,7 @@ macro_rules! impl_button_event {
 
             fn bind<E: 'static>(handler: Handler<Self, E>) -> Self::Binding<E> {
                 let button = MouseButton::Main;
-                MouseBinding::$binding { button, handler }
+                BindingKind::$binding { button, handler }.into()
             }
 
             fn handler<E: 'static>(binding: &Self::Binding<E>) -> Option<&Handler<Self, E>> {
@@ -162,12 +179,12 @@ impl Event for MouseWheel {
     type Binding<E: 'static> = MouseBinding<E>;
 
     fn bind<E: 'static>(handler: Handler<Self, E>) -> Self::Binding<E> {
-        MouseBinding::Wheel(handler)
+        BindingKind::Wheel(handler).into()
     }
 
     fn handler<E: 'static>(binding: &Self::Binding<E>) -> Option<&Handler<Self, E>> {
-        match binding {
-            MouseBinding::Wheel(handler) => Some(handler),
+        match &binding.kind {
+            BindingKind::Wheel(handler) => Some(handler),
             _ => None,
         }
     }
