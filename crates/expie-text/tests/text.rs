@@ -59,13 +59,24 @@ fn style_affects_size() {
 /// Spans take their style from the text, unless they set their own.
 #[test]
 fn spans_inherit_style() {
-    assert_eq!(measure!(text("hel").append("lo")), measure!(text("hello")));
+    assert_eq!(measure!(text(("hel", "lo"))), measure!(text("hello")));
     assert_eq!(
-        measure!(text("").append("hello").append("").size(32).bold()),
+        measure!(text(("", span("hello"), "")).size(32).bold()),
         measure!(text("hello").size(32).bold())
     );
-    let mixed = measure!(text("hello ").append(span("hello").size(32).bold()));
+    let mixed = measure!(text(("hello ", span("hello").size(32).bold())));
     let [large_width, large_height] = measure!(text("hello").size(32).bold());
+    assert_eq!(
+        mixed,
+        measure!(
+            text([
+                Some(span("hello ").size(16)),
+                None,
+                Some(span("hello").bold())
+            ])
+            .size(32)
+        )
+    );
     assert!(mixed[0] > large_width);
     assert_eq!(mixed[1], large_height);
 }
@@ -74,16 +85,19 @@ fn spans_inherit_style() {
 #[test]
 fn draws_spans_with_their_brush() {
     let output = render!(TestHost::default(), |_pass| {
-        text("a")
-            .append(span("b").fill(css::RED))
-            .append("c")
-            .fill(css::BLUE)
+        text((
+            "a",
+            span(("b", span("c").fill(css::GREEN), "d")).fill(css::RED),
+            "e",
+        ))
+        .fill(css::BLUE)
     });
     let scene = output.expect("layout").scene;
     let encoding = scene.encoding();
-    let [blue, red] = [css::BLUE, css::RED].map(|color| color.premultiply().to_rgba8().to_u32());
+    let [blue, red, green] =
+        [css::BLUE, css::RED, css::GREEN].map(|color| color.premultiply().to_rgba8().to_u32());
     let colors = encoding.draw_data.iter().copied();
-    assert_eq!(colors.collect::<Vec<_>>(), [blue, red, blue]);
+    assert_eq!(colors.collect::<Vec<_>>(), [blue, red, green, red, blue]);
 }
 
 /// Font sizes are lengths, and only pixels ignore the scale of the scene.

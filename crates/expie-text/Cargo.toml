@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+derive_more = { workspace = true, features = ["debug"] }
 expie-elab.workspace = true
 expie-layout.workspace = true
 expie-paint.workspace = true

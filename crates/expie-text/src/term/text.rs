@@ -1,6 +1,6 @@
 //! Text [`Term`].
 
-use std::{borrow::Cow, cell::OnceCell, panic::Location, rc::Rc, task::Poll};
+use std::{cell::OnceCell, panic::Location, rc::Rc, task::Poll};
 
 use expie_elab::{EffectDialect, Host, Marker, NodeId, PassCx, Term};
 use expie_layout::{
@@ -20,18 +20,16 @@ use parley::{Alignment, PositionedLayoutItem};
 
 use crate::{
     TextStore,
-    cache::{Lines, ShapedText, SpanKey, TextKey},
+    cache::{Lines, ShapedText, TextKey},
+    item::{TextContent, TextCx, TextItem},
     style::{PaintStyle, ResolvedStyle, Styled, TextStyle},
-    term::Span,
 };
 
 /// Text [`Term`].
 #[derive(Debug)]
-pub struct Text<'id> {
-    /// Text before the spans.
-    pub content: Cow<'static, str>,
-    /// Parts of the text with their own style.
-    pub spans: Vec<Span>,
+pub struct Text<'id, I> {
+    /// Contents of the text.
+    pub items: I,
     /// Style of the text.
     pub style: TextStyle,
     /// Whether to wrap lines to the width of the parent.
@@ -49,21 +47,22 @@ pub struct Text<'id> {
 /// # Text
 /// A layout and paint [`Term`] that takes the size of its text.
 ///
-/// Lines are split at line breaks in `content`. Use [`Text::wrap`] to fit them
-/// into the parent term as well.
+/// `items` can be a string, or a tuple of strings and [`span`]s with their own
+/// style. Set the style of the whole text using methods of [`Styled`].
 ///
-/// Set the style using methods of [`Styled`], and use [`Text::append`] to mix
-/// several of them.
+/// Lines are split at line breaks. Use [`Text::wrap`] to fit them into the
+/// parent term as well.
 ///
 /// The default style is black, 16 scene units tall, and uses the font of the
 /// system's user interface.
+///
+/// [`span`]: fn@crate::term::span
 #[must_use = "constructor"]
 #[track_caller]
-pub fn text<'id>(content: impl Into<Cow<'static, str>>) -> Text<'id> {
+pub const fn text<'id, I>(items: I) -> Text<'id, I> {
     Text {
-        content: content.into(),
-        spans: Vec::new(),
-        style: TextStyle::default(),
+        items,
+        style: TextStyle::new(),
         wrap: false,
         alignment: Alignment::Start,
         marker: None,
@@ -71,18 +70,7 @@ pub fn text<'id>(content: impl Into<Cow<'static, str>>) -> Text<'id> {
     }
 }
 
-impl<'id> Text<'id> {
-    /// Add text to the end, optionally with its own style.
-    ///
-    /// Accepts strings and [`span`]s.
-    ///
-    /// [`span`]: fn@crate::term::span
-    #[must_use = "builder"]
-    pub fn append(mut self, span: impl Into<Span>) -> Self {
-        self.spans.push(span.into());
-        self
-    }
-
+impl<'id, I> Text<'id, I> {
     /// Fill the width of the parent term, wrapping lines that are too long.
     ///
     /// The parent must have a width of its own, e.g. a [`frame`].
@@ -112,25 +100,25 @@ impl<'id> Text<'id> {
     }
 }
 
-impl Styled for Text<'_> {
+impl<I> Styled for Text<'_, I> {
     fn style_mut(&mut self) -> &mut TextStyle {
         &mut self.style
     }
 }
 
-impl<'id, H, D, E> Term<'id, H, D, E> for Text<'id>
+impl<'id, H, D, E, I> Term<'id, H, D, E> for Text<'id, I>
 where
     H: Host,
     for<'a, 'b> PassCx<'id, 'a, 'b, H, D, E>: LayoutPass<'id> + PaintPass<'id>,
     H::Store<'id>: AsMut<LayoutStore<'id>> + AsRef<TextStore>,
+    I: TextItem<'id, H, D, E>,
 {
     fn lower(self, cx: &mut PassCx<'id, '_, '_, H, D, E>)
     where
         D: EffectDialect,
     {
         let Self {
-            mut content,
-            spans,
+            items,
             style,
             wrap,
             alignment,
@@ -145,19 +133,15 @@ where
             cx.register_layout(node, TermInfo::new("text", location, sizing));
             let metrics = cx.scene_metrics();
             let base = ResolvedStyle::new(metrics).nested(style, metrics);
-            let mut paint = vec![base.paint.clone()];
-            let spans = spans.into_iter().map(|span| {
-                let start = content.len();
-                content.to_mut().push_str(&span.content);
-                let ResolvedStyle { font, paint: span } = base.nested(span.style, metrics);
-                paint.push(span);
-                let range = start..content.len();
-                SpanKey { range, font }
-            });
-            let spans = spans.collect();
+            let font = base.font.clone();
+            let TextContent {
+                text,
+                spans,
+                styles,
+            } = TextCx::collect(cx, base, items);
             let key = TextKey {
-                content,
-                font: base.font,
+                content: text,
+                font,
                 spans,
                 alignment,
             };
@@ -180,10 +164,7 @@ where
                     cx.extend_constraints(size);
                 });
             }
-            let glyphs = TextGlyphs {
-                lines,
-                styles: paint,
-            };
+            let glyphs = TextGlyphs { lines, styles };
             let paint = GlyphPaint { glyphs, location };
             cx.push_glyphs(Some(node), paint);
         });

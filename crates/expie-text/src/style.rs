@@ -26,6 +26,20 @@ pub struct TextStyle {
     pub brush: Option<Brush>,
 }
 
+impl TextStyle {
+    /// Style without any properties.
+    #[must_use = "constructor"]
+    pub const fn new() -> Self {
+        Self {
+            family: None,
+            size: None,
+            weight: None,
+            slant: None,
+            brush: None,
+        }
+    }
+}
+
 /// Methods for setting properties of a [`TextStyle`].
 pub trait Styled: Sized {
     /// Get the style to change.

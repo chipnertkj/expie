@@ -4,6 +4,7 @@ pub mod term;
 
 mod cache;
 mod engine;
+mod item;
 mod style;
 
 pub use parley::{
@@ -12,6 +13,7 @@ pub use parley::{
 
 pub use self::{
     engine::{TextEngine, TextStore},
+    item::{TextCx, TextItem},
     style::{Styled, TextStyle},
 };
 
