@@ -35,11 +35,6 @@ impl<K, V> SeededSystem<K, V> {
         K: Clone,
         V: Real,
     {
-        // Seeds that arrived after a linear was pushed are not in that eq's
-        // residual yet, so we fold them.
-        for eq in &mut self.linear_eqs {
-            eq.absorb_bound(&self.vars);
-        }
         let mut work = self.initial_work();
         while !work.is_empty() {
             for eq in std::mem::take(&mut work) {
@@ -53,18 +48,12 @@ impl<K, V> SeededSystem<K, V> {
         Ok(())
     }
 
-    /// Queue only equations that can make progress from the seeded values.
+    /// Queue all equations.
     ///
-    /// Linears with two or more unknowns wait until a bind wakes them.
-    /// PERF: Forwards stay in the initial set because a cheap no-op is cheaper
-    /// than tracking which inputs are already known.
+    /// PERF: Visiting an equation that can't make progress yet is cheaper than
+    /// tracking which inputs are already known.
     fn initial_work(&self) -> HashSet<EqWatchIndex> {
-        let linear = self
-            .linear_eqs
-            .iter()
-            .enumerate()
-            .filter(|(_, eq)| eq.unknowns.len() <= 1)
-            .map(|(index, _)| EqWatchIndex::Linear(index));
+        let linear = (0..self.linear_eqs.len()).map(EqWatchIndex::Linear);
         let forward = (0..self.forward_eqs.len()).map(EqWatchIndex::Forward);
         linear.chain(forward).collect()
     }
@@ -91,7 +80,7 @@ impl<K, V> SeededSystem<K, V> {
     /// [`System`]: crate::System
     /// [`LinearEq`]: crate::LinearEq
     /// [`ForwardEq`]: crate::ForwardEq
-    pub(in crate::solve) fn watch_to_eq_ix(&self, watch: EqWatchIndex) -> usize {
+    fn watch_to_eq_ix(&self, watch: EqWatchIndex) -> usize {
         match watch {
             EqWatchIndex::Linear(index) => self.linear_eqs[index].eq_index,
             EqWatchIndex::Forward(index) => self.forward_eqs[index].eq_index,

@@ -3,11 +3,8 @@
 use num_traits::real::Real;
 
 use crate::{
-    LinearEqTerm, Tolerance,
-    solve::{
-        seed::{SeededLinearEq, SeededSystem},
-        var_table::VarTable,
-    },
+    Tolerance,
+    solve::seed::{SeededLinearEq, SeededSystem},
 };
 
 /// Error types that may occur during linear equation propagation.
@@ -27,22 +24,8 @@ pub enum LinearPropagateError<V> {
     },
 }
 
-impl<V: Real> SeededLinearEq<V> {
-    /// Fold any unknowns that have become bound since the last wake into the
-    /// residual, dropping them from [`Self::unknowns`].
-    pub(in crate::solve::propagate) fn absorb_bound<K>(&mut self, vars: &VarTable<K, V>) {
-        self.unknowns.retain(|t| match vars.value(t.target) {
-            Some(&value) => {
-                self.residual = self.residual - t.coeff * value;
-                false
-            }
-            None => true,
-        });
-    }
-}
-
 impl<K, V> SeededSystem<K, V> {
-    /// Absorb newly bound unknowns, then unit-propagate or check residual.
+    /// Unit-propagate a linear equation or check its residual.
     ///
     /// # Errors
     /// [`LinearPropagateError::Unsatisfied`] when the equation is fully known
@@ -56,33 +39,39 @@ impl<K, V> SeededSystem<K, V> {
         K: Clone,
         V: Real,
     {
-        let eq = &mut self.linear_eqs[index];
-        eq.absorb_bound(&self.vars);
-        let eq_index = eq.eq_index;
-        let residual = eq.residual;
-        match eq.unknowns.as_slice() {
-            // This equation is fully known, so the residual must be close to 0.
-            // We check here using the residual after absorbing bound unknowns.
-            [] if tolerance.relevant_residual(residual) => {
-                Err(LinearPropagateError::Unsatisfied { eq_index, residual })
+        let SeededLinearEq {
+            eq_index,
+            const_term,
+            ref terms,
+        } = self.linear_eqs[index];
+        // Fold known terms into the residual and look for unknown ones.
+        let mut residual = const_term;
+        let mut unknown = None;
+        for term in &self.terms[terms.clone()] {
+            if term.coeff.is_zero() {
+                continue;
             }
-            // In this case, after absorption, exactly one unknown remains.
-            // The equation uniquely determines its value, so we can bind it
-            // directly.
-            &[LinearEqTerm { target, coeff }] => {
-                // The bound unknown is no longer open. Drop it and zero the
-                // residual contribution so a later wake is a no-op.
-                eq.unknowns.clear();
-                eq.residual = V::zero();
-                self.bind_derived(target, residual / coeff, eq_index);
+            if let Some(&value) = self.vars.value(term.target) {
+                residual = residual - term.coeff * value;
+            } else if unknown.replace(term).is_some() {
+                // With multiple unknowns, the equation does not uniquely
+                // determine any variable. We must wait until further
+                // propagation allows us to reduce it further.
+                return Ok(());
+            }
+        }
+        match unknown {
+            // Exactly one unknown remains. The equation uniquely determines its
+            // value, so we can bind it directly.
+            Some(term) => {
+                self.bind_derived(term.target, residual / term.coeff, eq_index);
                 Ok(())
             }
-            // With multiple unknowns, the equation does not uniquely determine
-            // any variable. We must wait until further propagation allows us to
-            // reduce it further.
-            // This case also fires if the equation is fully known and the
-            // residual is not relevant.
-            _ => Ok(()),
+            // This equation is fully known, so the residual must be close to 0.
+            None if tolerance.relevant_residual(residual) => {
+                Err(LinearPropagateError::Unsatisfied { eq_index, residual })
+            }
+            None => Ok(()),
         }
     }
 }

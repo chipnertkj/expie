@@ -17,7 +17,7 @@ pub struct BindError<K, V> {
 /// Position of a variable in a [`VarTable`].
 ///
 /// Allocated consecutively in the order variables are first mentioned.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::solve) struct VarId(u32);
 
 impl VarId {
@@ -148,6 +148,12 @@ impl<K, V> VarTable<K, V> {
             *slot = Some(Binding { value, origin });
             Ok(())
         }
+    }
+
+    /// Whether every mentioned variable is bound.
+    #[must_use = "getter"]
+    pub(in crate::solve) fn is_bound(&self) -> bool {
+        self.bindings.iter().all(Option::is_some)
     }
 
     /// Iterate over the variables which are not bound yet.
