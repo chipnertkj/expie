@@ -5,11 +5,9 @@ use expie_solver::DenseKey;
 
 use crate::primitive::{AaOffset, AaSize, Aabb};
 
-mod erase;
 mod local;
 mod protocol;
 
-pub(crate) use self::erase::EraseLayoutKeys;
 pub use self::{
     local::LocalSlot,
     protocol::{AabbSlot, ProtocolSlot},

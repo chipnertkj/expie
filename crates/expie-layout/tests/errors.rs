@@ -2,10 +2,10 @@
 
 use std::assert_matches;
 
-use expie_elab::{NoEffects, trait_prelude::*};
+use expie_elab::{NoEffects, markers, trait_prelude::*};
 use expie_layout::{
     LayoutHost, Rule,
-    error::{ConflictError, LayoutError, RuleTrace},
+    error::{ConflictError, LayoutError, RuleTrace, UnresolvedError},
     term_prelude::*,
 };
 
@@ -50,4 +50,38 @@ fn conflict_names_rules_and_values() {
     let frame = frame.expect("frame height").rule;
     assert_eq!(name_and_rule(frame), ("frame", Rule::Size));
     assert!(message.contains(file!()));
+}
+
+/// Filling needs a parent, so a root has nothing to take its size from.
+#[test]
+fn unresolved_names_term_without_parent() {
+    let error = solve_err!(align().child(frame(40, 20)));
+    let message = error.to_string();
+    let LayoutError::Unresolved(UnresolvedError { vars, orphan, .. }) = error else {
+        panic!("expected unresolved, got: {error:?}");
+    };
+    assert_eq!(vars.len(), 8);
+    let info = orphan.expect("orphan").info.expect("term info");
+    assert_eq!(info.name, "align");
+    assert!(message.contains("help: `align` fills its parent"));
+}
+
+/// Lengths that depend on each other are listed with the rule that needs them.
+#[test]
+fn unresolved_names_circular_lengths() {
+    let error = LayoutHost::default().scope(|mut pass, mut effects: NoEffects| {
+        markers!(pass; a => a_ref, b => b_ref);
+        pass.cx(&mut effects, |mut cx| {
+            let a = frame(1.tw(b_ref), 20).mark(a);
+            let b = frame(1.tw(a_ref), 20).mark(b);
+            frame(240, 120).child((a, b)).lower(&mut cx);
+        });
+        pass.finalize(effects).expect_err("layout error")
+    });
+    let LayoutError::Unresolved(UnresolvedError { vars, orphan, .. }) = error else {
+        panic!("expected unresolved, got: {error:?}");
+    };
+    assert_eq!(orphan, None);
+    let rule = vars[0].rules.first().copied();
+    assert_eq!(name_and_rule(rule), ("frame", Rule::Size));
 }

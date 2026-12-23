@@ -52,26 +52,32 @@ impl TermInfo {
 
 /// Descriptions of all nodes that participate in layout.
 #[derive(Debug, Default)]
-pub(in crate::store) struct TermTable {
-    /// Description of each layout node, by node index.
+pub(in crate::store) struct TermTable<'id> {
+    /// Each layout node and its description, by node index.
     // PERF: Participation is checked for every child while lowering, so this is
     // indexed directly instead of hashing nodes.
-    terms: Vec<Option<TermInfo>>,
+    terms: Vec<Option<(NodeId<'id>, TermInfo)>>,
 }
 
-impl TermTable {
+impl<'id> TermTable<'id> {
     /// Declare that `node` participates in layout.
-    pub(in crate::store) fn insert(&mut self, node: NodeId<'_>, info: TermInfo) {
+    pub(in crate::store) fn insert(&mut self, node: NodeId<'id>, info: TermInfo) {
         let index = node.erased().raw_value();
         if index >= self.terms.len() {
             self.terms.resize(index + 1, None);
         }
-        self.terms[index] = Some(info);
+        self.terms[index] = Some((node, info));
     }
 
     /// Get the description of `node`, if it participates in layout.
     #[must_use = "getter"]
-    pub(in crate::store) fn get(&self, node: NodeId<'_>) -> Option<&TermInfo> {
-        self.terms.get(node.erased().raw_value())?.as_ref()
+    pub(in crate::store) fn get(&self, node: NodeId<'id>) -> Option<&TermInfo> {
+        let (_, info) = self.terms.get(node.erased().raw_value())?.as_ref()?;
+        Some(info)
+    }
+
+    /// Iterate over all nodes that participate in layout, in allocation order.
+    pub(in crate::store) fn nodes(&self) -> impl Iterator<Item = NodeId<'id>> {
+        self.terms.iter().flatten().map(|&(node, _)| node)
     }
 }

@@ -2,16 +2,24 @@
 //!
 //! These only run after solving fails, so they don't have to be fast.
 
-use expie_elab::NodeId;
+use std::collections::HashSet;
+
+use expie_elab::{Hierarchy, NodeId};
 use expie_solver::{
-    SolveSession,
-    error::{BindError, ForwardPropagateError, LinearPropagateError, PropagateError, SeedError},
+    SolveSession, Undetermined,
+    error::{
+        BindError, ClassifyError, ForwardPropagateError, LinearPropagateError, PropagateError,
+        SeedError,
+    },
 };
 
 use crate::{
-    LayoutStore, LayoutVar,
-    error::{ConflictError, ConflictInput, RuleTrace, TermTrace, VarTrace},
-    primitive::Float,
+    LayoutStore, LayoutVar, Sizing,
+    error::{
+        ConflictError, ConflictInput, RuleTrace, TermTrace, UnresolvedError, UnresolvedVar,
+        VarTrace,
+    },
+    primitive::{Axes, Float},
     store::RuleSource,
 };
 
@@ -109,6 +117,78 @@ impl<'id> LayoutStore<'id> {
             difference: difference.abs(),
             inputs,
         }
+    }
+
+    /// Explain variables that were left without a value.
+    pub(in crate::store) fn explain_unresolved(
+        &self,
+        hierarchy: &Hierarchy<'id>,
+        session: &SolveSession<LayoutVar<'id>, Float>,
+    ) -> UnresolvedError {
+        let referenced = match session.classify() {
+            Ok(()) => vec![],
+            Err(ClassifyError::Stalled { undetermined }) => undetermined,
+        };
+        // Layout nodes need a take-AABB even if no constraint refers to it.
+        let mentioned: HashSet<_> = referenced.iter().map(|var| var.target).collect();
+        let unmentioned = self
+            .terms
+            .nodes()
+            .flat_map(LayoutVar::aabb_take)
+            .filter(|var| session.get(var).is_none() && !mentioned.contains(var))
+            .map(|var| Undetermined::new(var, []));
+        let mut undetermined: Vec<_> = referenced.into_iter().chain(unmentioned).collect();
+        undetermined.sort_unstable();
+        let orphan = undetermined
+            .iter()
+            .map(|var| var.target.node)
+            .find(|&node| self.is_orphan(hierarchy, node))
+            .map(|node| self.trace_term(node));
+        UnresolvedError {
+            vars: undetermined
+                .into_iter()
+                .map(|var| self.trace_unresolved(var))
+                .collect(),
+            jobs: self
+                .jobs
+                .sources()
+                .map(|source| self.trace_source(source))
+                .collect(),
+            orphan,
+        }
+    }
+
+    /// Describe a variable without a value.
+    fn trace_unresolved(&self, var: Undetermined<LayoutVar<'id>>) -> UnresolvedVar {
+        let Undetermined { target, eqs } = var;
+        // The value may be waiting for the length it is bound to.
+        let binds = self
+            .length_binds
+            .iter()
+            .filter(|queued| queued.bind.sink == target)
+            .filter_map(|queued| queued.source);
+        let mut rules: Vec<_> = binds
+            .chain(eqs.into_iter().filter_map(|index| self.rules.get(index)))
+            .map(|source| self.trace_source(source))
+            .collect();
+        rules.dedup();
+        UnresolvedVar {
+            var: self.trace_var(target),
+            rules,
+        }
+    }
+
+    /// Whether `node` fills its parent, but has no layout parent.
+    fn is_orphan(&self, hierarchy: &Hierarchy<'id>, node: NodeId<'id>) -> bool {
+        let fills = self.terms.get(node).is_some_and(|info| {
+            let Axes {
+                horizontal,
+                vertical,
+            } = info.sizing;
+            [horizontal, vertical].contains(&Sizing::Fill)
+        });
+        let parent = hierarchy.parent_of(node);
+        fills && !parent.is_some_and(|parent| self.is_layout(parent))
     }
 }
 

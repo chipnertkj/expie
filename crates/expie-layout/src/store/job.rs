@@ -136,6 +136,11 @@ impl<'id> JobQueue<'id> {
         self.jobs.extend(jobs);
     }
 
+    /// Iterate over the rules that the enqueued jobs originate from.
+    pub(in crate::store) fn sources(&self) -> impl Iterator<Item = RuleSource<'id>> {
+        self.jobs.iter().filter_map(QueuedJob::source)
+    }
+
     /// Drain the queue, returning an iterator over the enqueued jobs.
     pub(in crate::store) fn drain(&mut self) -> impl Iterator<Item = QueuedJob<'id>> {
         self.jobs.drain(..)

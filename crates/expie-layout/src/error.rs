@@ -9,11 +9,13 @@ use expie_elab::ErasedNodeId;
 
 use crate::{LayoutSlot, ProtocolSlot, Rule, TermInfo, primitive::Float};
 pub use crate::{
-    host::{DecodeError, LayoutError},
+    host::LayoutError,
     store::{JobError, ResolveLengthError},
 };
 
 /// A term that an error refers to.
+///
+/// The alternate form (`{:#}`) includes the source location.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TermTrace {
     /// The node registered by the term.
@@ -27,7 +29,13 @@ pub struct TermTrace {
 impl Display for TermTrace {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match self.info {
-            Some(TermInfo { name, .. }) => write!(f, "`{name}`"),
+            Some(TermInfo { name, location, .. }) => {
+                write!(f, "`{name}`")?;
+                if f.alternate() {
+                    write!(f, " ({location})")?;
+                }
+                Ok(())
+            }
             None => write!(f, "node `{}`", self.node),
         }
     }
@@ -65,10 +73,20 @@ pub struct VarTrace {
 impl Display for VarTrace {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         let Self { term, slot } = self;
+        write!(f, "{} of {term}", SlotName(*slot))
+    }
+}
+
+/// Displays the name of a layout variable slot as seen by the user.
+struct SlotName(/** Slot to name. */ LayoutSlot);
+
+impl Display for SlotName {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        let Self(slot) = self;
         match slot {
-            LayoutSlot::Protocol(ProtocolSlot::Take(slot)) => write!(f, "{slot} of {term}"),
-            LayoutSlot::Protocol(ProtocolSlot::Give(slot)) => write!(f, "inner {slot} of {term}"),
-            LayoutSlot::Local(slot) => write!(f, "{} of {term}", slot.hint()),
+            LayoutSlot::Protocol(ProtocolSlot::Take(slot)) => write!(f, "{slot}"),
+            LayoutSlot::Protocol(ProtocolSlot::Give(slot)) => write!(f, "inner {slot}"),
+            LayoutSlot::Local(slot) => write!(f, "{}", slot.hint()),
         }
     }
 }
@@ -108,6 +126,67 @@ impl Display for ConflictError {
             if let Some(rule) = rule {
                 write!(f, ", since {rule}")?;
             }
+        }
+        Ok(())
+    }
+}
+
+/// A variable that nothing determines the value of.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnresolvedVar {
+    /// The variable without a value.
+    pub var: VarTrace,
+    /// Rules that refer to the variable.
+    pub rules: Vec<RuleTrace>,
+}
+
+/// Error indicating that rules are not enough to determine all layout
+/// variables.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub struct UnresolvedError {
+    /// Variables without a value, sorted by node.
+    pub vars: Vec<UnresolvedVar>,
+    /// Rules of deferred layout jobs that never finished.
+    pub jobs: Vec<RuleTrace>,
+    /// A term that fills its parent, but has no layout parent.
+    pub orphan: Option<TermTrace>,
+}
+
+impl UnresolvedError {
+    /// Maximum number of terms listed when displaying this error.
+    const MAX_LISTED: usize = 8;
+}
+
+impl Display for UnresolvedError {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        let Self { vars, jobs, orphan } = self;
+        write!(
+            f,
+            "unresolved layout, nothing determines {} values",
+            vars.len()
+        )?;
+        let mut terms = vars.chunk_by(|a, b| a.var.term == b.var.term);
+        for vars in terms.by_ref().take(Self::MAX_LISTED) {
+            for (i, UnresolvedVar { var, .. }) in vars.iter().enumerate() {
+                match i {
+                    0 => write!(f, "\n  {:#}: ", var.term)?,
+                    _ => write!(f, ", ")?,
+                }
+                write!(f, "{}", SlotName(var.slot))?;
+            }
+        }
+        if let hidden @ 1.. = terms.count() {
+            write!(f, "\n  ...and {hidden} more terms")?;
+        }
+        for job in jobs {
+            write!(f, "\n  unfinished: {job}")?;
+        }
+        if let Some(term) = orphan {
+            write!(
+                f,
+                "\n  help: {term} fills its parent, but it is not inside of a layout term. Wrap \
+                 it in a term with a known size, such as `frame`"
+            )?;
         }
         Ok(())
     }

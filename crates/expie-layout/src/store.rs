@@ -2,7 +2,7 @@
 //!
 //! [`Pass`]: expie_elab::Pass
 
-use std::task::Poll;
+use std::{collections::HashMap, task::Poll};
 
 use expie_elab::{EffectDialect, Hierarchy, Host, NodeId, PassCx};
 use expie_solver::{Constraint, Seed, SeedProvenance, SolveSession, Tolerance};
@@ -10,7 +10,7 @@ use expie_solver::{Constraint, Seed, SeedProvenance, SolveSession, Tolerance};
 use crate::{
     LayoutSlot, LayoutVar, LocalSlot,
     error::LayoutError,
-    primitive::{Float, LengthPending, unit::SceneMetrics},
+    primitive::{Float, Layout, LengthPending, unit::SceneMetrics},
 };
 
 mod deps;
@@ -75,7 +75,7 @@ pub struct LayoutStore<'id> {
     /// [`LocalSlot`]: crate::LocalSlot
     next_local: usize,
     /// Descriptions of nodes that declared layout participation.
-    terms: TermTable,
+    terms: TermTable<'id>,
 }
 
 impl<'id> LayoutStore<'id> {
@@ -184,7 +184,7 @@ impl<'id> LayoutStore<'id> {
     ///       marked node.
     ///     - [`ResolveLengthError::NotLayout`] when a bind's marker resolves to
     ///       a node that does not participate in layout.
-    /// - [`LayoutError::Stalled`] when pending jobs remain but nothing
+    /// - [`LayoutError::Unresolved`] when pending jobs remain but nothing
     ///   progressed.
     pub(crate) fn run_deferred(
         &mut self,
@@ -223,9 +223,33 @@ impl<'id> LayoutStore<'id> {
             self.jobs.extend_queued(pending);
             // Stall if no delta. Pending jobs remain but nothing moved!
             if !(known_progress || job_progress) {
-                return Err(LayoutError::Stalled);
+                return Err(self.explain_unresolved(hierarchy, &session).into());
             }
         }
+    }
+
+    /// Read the solved take-AABB of every layout node.
+    ///
+    /// # Errors
+    /// - [`LayoutError::Unresolved`] when any variable was left undetermined.
+    pub(crate) fn decode(
+        &self,
+        hierarchy: &Hierarchy<'id>,
+        session: &SolveSession<LayoutVar<'id>, Float>,
+    ) -> Result<Layout<'id, Float>, LayoutError> {
+        let unresolved = || self.explain_unresolved(hierarchy, session);
+        if session.classify().is_err() {
+            return Err(unresolved().into());
+        }
+        self.terms
+            .nodes()
+            .map(|node| {
+                let take = LayoutVar::aabb_take(node).map(|var| session.get(&var).copied());
+                Some((node, take.transpose()?))
+            })
+            .collect::<Option<HashMap<_, _>>>()
+            .map(Into::into)
+            .ok_or_else(|| unresolved().into())
     }
 
     /// Apply [`LengthBind`]s where we already know the pending coordinate.

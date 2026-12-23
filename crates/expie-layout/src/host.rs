@@ -1,24 +1,13 @@
 //! Layout [`Host`] implementation.
 
-use std::collections::HashMap;
-
-use expie_elab::{EffectDialect, Effects, ErasedNodeId, Hierarchy, Host, NodeId};
-use expie_solver::{Solution, Tolerance, error::ClassifyError};
+use expie_elab::{EffectDialect, Effects, Hierarchy, Host};
+use expie_solver::Tolerance;
 
 use crate::{
-    ErasedLayoutVar, LayoutSlot, LayoutStore, LayoutVar, ProtocolSlot,
-    error::{ConflictError, JobError, ResolveLengthError},
-    primitive::{Aabb, Float, Layout},
-    var::EraseLayoutKeys,
+    LayoutStore,
+    error::{ConflictError, JobError, ResolveLengthError, UnresolvedError},
+    primitive::{Float, Layout},
 };
-
-/// Error that may occur when decoding a layout solution.
-#[derive(Debug, Clone, Copy, thiserror::Error)]
-#[error("incomplete take AABB for node `{node}`")]
-pub struct DecodeError {
-    /// The node whose layout could not be decoded.
-    node: ErasedNodeId,
-}
 
 /// Error that may occur when solving a layout via
 /// [`LayoutHost::finalize_pass`].
@@ -33,17 +22,9 @@ pub enum LayoutError {
     /// A deferred layout job failed while polling.
     #[error("deferred layout job failed: {_0}")]
     Job(String),
-    /// Unable to make progress while jobs remain [`Poll::Pending`].
-    ///
-    /// [`Poll::Pending`]: std::task::Poll::Pending
-    #[error("job fixpoint stalled by pending jobs")]
-    Stalled,
-    /// Classification found undetermined layout variables.
-    #[error("layout left undetermined variables")]
-    Classify(#[from] ClassifyError<ErasedLayoutVar>),
-    /// Decoding the solution failed.
-    #[error("during decode phase")]
-    Decode(#[from] DecodeError),
+    /// Nothing determines the value of some variables.
+    #[error(transparent)]
+    Unresolved(#[from] UnresolvedError),
 }
 
 impl From<JobError> for LayoutError {
@@ -95,38 +76,6 @@ where {
             }
         }
         let session = store.run_deferred(&hierarchy, self.tolerance)?;
-        session.classify().map_err(EraseLayoutKeys::erased)?;
-        let solution = session.finish();
-        decode_solution(solution)
-            .into_iter()
-            .map(|(node, aabb)| {
-                aabb.transpose().map(|aabb| (node, aabb)).ok_or_else(|| {
-                    let node = node.erased();
-                    DecodeError { node }.into()
-                })
-            })
-            .collect::<Result<HashMap<_, _>, _>>()
-            .map(Into::into)
+        store.decode(&hierarchy, &session)
     }
-}
-
-/// Convert a [`Solution`] for layout variables into a [`HashMap`] of node IDs
-/// to [`Aabb`]s with optional known values.
-///
-/// [`None`] fields are protocol slots that were never mentioned by the system.
-fn decode_solution(
-    solution: Solution<LayoutVar<'_>, Float>,
-) -> HashMap<NodeId<'_>, Aabb<Option<Float>>> {
-    let mut layout = HashMap::<_, _>::new();
-    for (var, value) in solution {
-        // Initialize and/or retrieve the Aabb for the associated node.
-        let aabb: &mut Aabb<_> = layout.entry(var.node).or_default();
-        // If the slot for this variable is a Take slot, map it to the
-        // appropriate coordinate in the Aabb.
-        if let LayoutSlot::Protocol(ProtocolSlot::Take(aabb_slot)) = var.slot {
-            *aabb_slot.coord_mut(aabb) = Some(value);
-        }
-    }
-    // The remaining coords for mentioned nodes will remain None.
-    layout
 }
