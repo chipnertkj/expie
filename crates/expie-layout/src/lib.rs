@@ -11,7 +11,6 @@ mod store;
 mod var;
 
 pub use self::{
-    helpers::HugChildrenJob,
     host::LayoutHost,
     store::{
         JobCx, LayoutJob, LayoutPass, LayoutStore, LengthBind, Rule, RuleSource, Sizing, TermInfo,
