@@ -10,19 +10,31 @@
 #[debug("{:?}", self.index)]
 pub(in crate::identity) struct ScopedIndex<'id> {
     /// The index of the identifier.
-    index: usize,
+    // PERF: Ids are a part of every layout variable, which are stored in large
+    // numbers. 32 bits make those half the size.
+    index: u32,
     /// A handle storing a unique invariant lifetime.
     gen_id: generativity::Id<'id>,
 }
 
-impl ScopedIndex<'_> {
+impl<'id> ScopedIndex<'id> {
+    /// Create an identifier from the position of its entry.
+    ///
+    /// # Panics
+    /// If the position exceeds [`u32::MAX`].
+    #[must_use = "constructor"]
+    fn new(index: usize, gen_id: generativity::Id<'id>) -> Self {
+        let index = u32::try_from(index).expect("too many identifiers");
+        Self { index, gen_id }
+    }
+
     /// Returns `true` if this [`ScopedIndex`] is considered to be "the first
     /// one" allocated.
     #[must_use = "result of an equality check"]
     pub const fn is_initial(self) -> bool {
         // This will uphold the invariant if the index is unsigned
         // i.e. we only increment.
-        let _: usize = self.index;
+        let _: u32 = self.index;
         self.index == 0
     }
 
@@ -76,7 +88,7 @@ impl<'id, T> ScopedIndexVec<'id, T> {
         self.inner
             .iter()
             .enumerate()
-            .map(move |(index, value)| (ScopedIndex { index, gen_id }, value))
+            .map(move |(index, value)| (ScopedIndex::new(index, gen_id), value))
     }
 
     /// Returns the number of entries in the [`ScopedIndexVec`].
@@ -100,10 +112,9 @@ impl<'id, T> ScopedIndexVec<'id, T> {
     /// [invariant lifetime]: generativity::Guard
     #[must_use = "newly allocated index, you probably want to keep this"]
     pub fn push(&mut self, value: T) -> ScopedIndex<'id> {
-        let gen_id = self.gen_id;
-        let index = self.inner.len();
+        let id = ScopedIndex::new(self.inner.len(), self.gen_id);
         self.inner.push(value);
-        ScopedIndex { index, gen_id }
+        id
     }
 
     /// Returns a reference to the entry at `id`.
@@ -150,7 +161,7 @@ impl<'id, T> ScopedIndexVec<'id, T> {
 #[debug("{:?}", _0)]
 pub(in crate::identity) struct ErasedIndex(
     /// The actual raw index value.
-    usize,
+    u32,
 );
 
 impl ErasedIndex {
@@ -158,6 +169,6 @@ impl ErasedIndex {
     #[must_use = "getter"]
     pub const fn raw_value(self) -> usize {
         let Self(raw_index) = self;
-        raw_index
+        raw_index as usize
     }
 }
