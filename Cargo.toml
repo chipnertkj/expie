@@ -21,7 +21,7 @@ delegate-match = "0.2.0"
 # Traits
 num-traits = "0.2.19"
 # Graphics
-vello = "0.12.1"
+vello = { version = "0.12.1", default-features = false }
 
 [workspace.lints.clippy]
 nursery = { level = "warn", priority = -1 }
