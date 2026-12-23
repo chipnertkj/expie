@@ -6,8 +6,12 @@ license.workspace = true
 
 [dependencies]
 expie-elab = { workspace = true }
+expie-layout = { workspace = true }
 thiserror = { workspace = true }
 vello = { workspace = true }
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+expie-solver = { workspace = true }

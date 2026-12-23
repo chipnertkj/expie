@@ -1,1 +1,20 @@
 #![doc = include_str!("../README.md")]
+
+pub mod error;
+pub mod shape;
+pub mod term;
+
+mod store;
+mod vello;
+
+pub use ::vello::{Scene, kurbo, peniko};
+
+pub use self::{
+    shape::{Shape, ShapeCx},
+    store::{PaintPass, PaintStore},
+};
+
+/// Prelude for building paint term trees.
+pub mod term_prelude {
+    pub use crate::{shape::prelude::*, term::prelude::*};
+}
