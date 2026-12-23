@@ -4,7 +4,9 @@ use expie_elab::StableId;
 use expie_input::{Areas, Modifiers, event::Handler};
 use expie_paint::kurbo::{Point, Vec2};
 
-use crate::{MouseBinding, MouseButton, MouseClick, MouseDrag, event::find_handler};
+use crate::{
+    MouseBinding, MouseButton, MouseClick, MouseDrag, MousePress, MouseRelease, event::find_handler,
+};
 
 /// The mouse of a window, kept by an app between passes.
 ///
@@ -30,8 +32,7 @@ pub struct Mouse {
     position: Option<Point>,
     /// The area under the mouse, followed by all areas around it.
     hovered: Vec<StableId>,
-    /// Buttons that are held, in the order they were pressed. The only one
-    /// during a drag is the button that started it.
+    /// Buttons that are held, in the order they were pressed.
     presses: Vec<Press>,
 }
 
@@ -69,6 +70,9 @@ struct Press {
     position: Point,
     /// The area that handles the drag, once the press has become one.
     dragged: Option<StableId>,
+    /// Whether a drag with another button prevents this press from becoming a
+    /// drag or a click.
+    ignored: bool,
 }
 
 impl Mouse {
@@ -115,16 +119,21 @@ impl Mouse {
     ///
     /// Does nothing during a drag, or while the mouse is outside of the window.
     ///
+    /// Returns the effect of the [`MousePress`], given the effects of the pass
+    /// that is currently shown.
+    ///
     /// This changes the state of areas under the mouse, so a new pass is
     /// needed to show it.
-    pub fn press(&mut self, button: MouseButton) {
-        let Some(start) = self.position else {
-            return;
-        };
-        if self.presses.iter().any(|press| press.dragged.is_some()) {
-            return;
+    pub fn press<'a, E, B>(&mut self, button: MouseButton, bindings: &'a [B]) -> Option<E>
+    where
+        E: 'static,
+        &'a MouseBinding<E>: TryFrom<&'a B>,
+    {
+        let start = self.position?;
+        let mut presses = self.presses.iter();
+        if presses.any(|press| press.dragged.is_some() || press.button == button) {
+            return None;
         }
-        self.presses.retain(|press| press.button != button);
         self.presses.push(Press {
             button,
             areas: self.hovered.clone(),
@@ -132,7 +141,15 @@ impl Mouse {
             last: start,
             position: start,
             dragged: None,
+            ignored: false,
         });
+        let mut hovered = self.hovered.iter();
+        let handler: &Handler<MousePress, E> =
+            hovered.find_map(|area| find_handler(bindings, *area, button))?;
+        Some(handler.call(&MousePress {
+            position: start,
+            modifiers: self.modifiers,
+        }))
     }
 
     /// Continue a drag, if a button is held and the mouse has moved.
@@ -144,8 +161,8 @@ impl Mouse {
     /// The drag is handled by the innermost of the pressed areas that has a
     /// handler for it. It starts once the mouse has moved by the
     /// [`MouseDragThreshold`] of that area, or
-    /// [`MouseSettings::drag_threshold`]. Any other buttons that were held do
-    /// not cause events when released.
+    /// [`MouseSettings::drag_threshold`]. Any other buttons that are held can
+    /// no longer cause a [`MouseClick`].
     ///
     /// [`MouseDragThreshold`]: crate::MouseDragThreshold
     pub fn drag<'a, E, B>(&mut self, bindings: &'a [B]) -> Option<E>
@@ -158,16 +175,18 @@ impl Mouse {
             let effect = press.drag(bindings, self.settings, self.modifiers, false)?;
             Some((index, effect))
         })?;
-        self.presses.swap(0, index);
-        self.presses.truncate(1);
+        for (other, press) in self.presses.iter_mut().enumerate() {
+            press.ignored = other != index;
+        }
         Some(effect)
     }
 
     /// Release a button.
     ///
     /// Returns the effect of the [last](MouseDrag::last) event of a drag, or of
-    /// a [`MouseClick`] if the press did not become a drag. Uses the areas and
-    /// effects of the pass that is currently shown.
+    /// a [`MouseClick`] if the press did not become a drag, followed by the
+    /// effect of the [`MouseRelease`]. Uses the areas and effects of the pass
+    /// that is currently shown.
     ///
     /// This changes the state of pressed areas, so a new pass is needed to show
     /// it.
@@ -186,12 +205,17 @@ impl Mouse {
             return Vec::new();
         };
         let mut press = self.presses.remove(index);
-        let effect = press.drag(bindings, self.settings, self.modifiers, true);
+        let mut effects = Vec::new();
+        effects.extend(press.drag(bindings, self.settings, self.modifiers, true));
         if press.dragged.is_some() {
-            self.presses.clear();
-            return Vec::from_iter(effect);
+            for other in &mut self.presses {
+                other.ignored = true;
+            }
+        } else if !press.ignored {
+            effects.extend(self.click(&press, areas, bindings));
         }
-        Vec::from_iter(self.click(&press, areas, bindings))
+        effects.extend(press.release(bindings, self.modifiers));
+        effects
     }
 
     /// Get the effect of a [`MouseClick`], if the mouse is still over one of
@@ -217,7 +241,7 @@ impl Mouse {
     ///
     /// Used when the system takes the mouse away, so the release of a button
     /// will never be known. Returns the effect of the [last](MouseDrag::last)
-    /// event if a press has become a drag.
+    /// event if a press has become a drag, and of each [`MouseRelease`].
     ///
     /// This changes the state of pressed areas, so a new pass is needed to show
     /// it.
@@ -226,12 +250,14 @@ impl Mouse {
         E: 'static,
         &'a MouseBinding<E>: TryFrom<&'a B>,
     {
-        let dragged = self.presses.drain(..);
-        let mut dragged = dragged.filter(|press| press.dragged.is_some());
-        let last = dragged
-            .next()
-            .and_then(|mut press| press.drag(bindings, self.settings, self.modifiers, true));
-        Vec::from_iter(last)
+        let mut effects = Vec::new();
+        for mut press in self.presses.drain(..) {
+            if press.dragged.is_some() {
+                effects.extend(press.drag(bindings, self.settings, self.modifiers, true));
+            }
+            effects.extend(press.release(bindings, self.modifiers));
+        }
+        effects
     }
 
     /// Check if any button is held after being pressed in the window.
@@ -268,6 +294,9 @@ impl Press {
         E: 'static,
         &'a MouseBinding<E>: TryFrom<&'a B>,
     {
+        if self.ignored {
+            return None;
+        }
         let (start, position) = (self.start, self.position);
         let delta = position - self.last;
         let first = self.dragged.is_none();
@@ -293,6 +322,21 @@ impl Press {
             delta,
             first,
             last,
+            modifiers,
+        }))
+    }
+
+    /// Get the effect of a [`MouseRelease`].
+    fn release<'a, E, B>(&self, bindings: &'a [B], modifiers: Modifiers) -> Option<E>
+    where
+        E: 'static,
+        &'a MouseBinding<E>: TryFrom<&'a B>,
+    {
+        let mut pressed = self.areas.iter();
+        let handler: &Handler<MouseRelease, E> =
+            pressed.find_map(|area| find_handler(bindings, *area, self.button))?;
+        Some(handler.call(&MouseRelease {
+            position: self.position,
             modifiers,
         }))
     }

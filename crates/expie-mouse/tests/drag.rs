@@ -62,9 +62,9 @@ fn drag_with<const N: usize>(
 ) -> ([Option<Msg>; N], Option<Msg>) {
     let mouse = Mouse::new(settings);
     let mut host = TestHost { mouse };
-    let (areas, _) = build(&host, true);
+    let (areas, bindings) = build(&host, true);
     host.mouse.move_to(&areas, Some((from, 10.).into()));
-    host.mouse.press(MouseButton::Main);
+    host.mouse.press(MouseButton::Main, &bindings);
     // The handle that was pressed is gone in later passes.
     let (areas, bindings) = build(&host, false);
     let moves = to.map(|x| {
@@ -127,7 +127,7 @@ fn release_includes_movement_since_the_last_frame() {
     let (areas, bindings) = build(&host, false);
     let mouse = &mut host.mouse;
     mouse.move_to(&areas, Some((110., 10.).into()));
-    mouse.press(MouseButton::Main);
+    mouse.press(MouseButton::Main, &bindings);
     mouse.move_to(&areas, Some((120., 10.).into()));
     let last = mouse.release(MouseButton::Main, &areas, &bindings);
     assert_eq!(last, [Msg::Knob(10., true, true)]);
@@ -140,7 +140,7 @@ fn drags_end_outside_of_the_window() {
     let (areas, bindings) = build(&host, false);
     let mouse = &mut host.mouse;
     mouse.move_to(&areas, Some((110., 10.).into()));
-    mouse.press(MouseButton::Main);
+    mouse.press(MouseButton::Main, &bindings);
     mouse.move_to(&areas, Some((120., 10.).into()));
     let first = mouse.drag(&bindings);
     assert_eq!(first, Some(Msg::Knob(10., true, false)));
@@ -170,11 +170,11 @@ fn events_include_modifier_keys() {
     };
     let mouse = &mut host.mouse;
     mouse.move_to(&areas, Some((10., 10.).into()));
-    mouse.press(MouseButton::Main);
+    mouse.press(MouseButton::Main, &bindings);
     mouse.modifiers = shift;
     let clicked = mouse.release(MouseButton::Main, &areas, &bindings);
     assert_eq!(clicked, [shift]);
-    mouse.press(MouseButton::Main);
+    mouse.press(MouseButton::Main, &bindings);
     mouse.move_to(&areas, Some((20., 10.).into()));
     let dragged = mouse.drag(&bindings);
     assert_eq!(dragged, Some(shift));
@@ -189,10 +189,10 @@ fn cancelling_ends_a_drag_without_a_click() {
     let (areas, bindings) = build(&host, false);
     let mouse = &mut host.mouse;
     mouse.move_to(&areas, Some((110., 10.).into()));
-    mouse.press(MouseButton::Main);
+    mouse.press(MouseButton::Main, &bindings);
     assert_eq!(mouse.cancel(&bindings), []);
     assert_eq!(mouse.release(MouseButton::Main, &areas, &bindings), []);
-    mouse.press(MouseButton::Main);
+    mouse.press(MouseButton::Main, &bindings);
     mouse.move_to(&areas, Some((115., 10.).into()));
     assert_eq!(mouse.drag(&bindings), Some(Msg::Knob(5., true, false)));
     mouse.move_to(&areas, Some((117., 10.).into()));

@@ -59,9 +59,9 @@ fn build(host: &TestHost) -> Output {
 /// Returns the names of areas shown as pressed, and the clicked one.
 fn drag(from: f64, to: f64) -> (Vec<Name>, Option<Name>) {
     let mut host = TestHost::default();
-    let (areas, ..) = build(&host);
+    let (areas, bindings, _) = build(&host);
     host.mouse.move_to(&areas, Some((from, 10.).into()));
-    host.mouse.press(MouseButton::Main);
+    host.mouse.press(MouseButton::Main, &bindings);
     host.mouse.move_to(&areas, Some((to, 10.).into()));
     let (areas, bindings, pressed) = build(&host);
     let mut clicked = host.mouse.release(MouseButton::Main, &areas, &bindings);

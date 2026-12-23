@@ -74,8 +74,7 @@ impl Mouse {
             MouseInputKind::Leave => (Vec::new(), self.move_to(areas, None)),
             MouseInputKind::Press(button, position) => {
                 self.move_to(areas, Some(position));
-                self.press(button);
-                (Vec::new(), true)
+                (Vec::from_iter(self.press(button, bindings)), true)
             }
             MouseInputKind::Release(button, position) => {
                 self.move_to(areas, Some(position));

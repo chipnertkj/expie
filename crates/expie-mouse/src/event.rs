@@ -6,6 +6,51 @@ use expie_paint::kurbo::{Point, Vec2};
 
 use crate::MouseButton;
 
+/// A button was pressed.
+///
+/// Sent to the innermost of the areas under the mouse that handles it. Clicks
+/// and drags start with this event, and end with a [`MouseRelease`].
+///
+/// # Examples
+///
+/// Automation can be recorded for as long as a fader is held, even if it does
+/// not move:
+///
+/// ```
+/// use expie_input::term_prelude::*;
+/// use expie_mouse::term_prelude::*;
+///
+/// #[derive(Clone)]
+/// enum Msg {
+///     Touch,
+///     LetGo,
+/// }
+///
+/// let fader = area(())
+///     .on_mouse_press(Msg::Touch)
+///     .on_mouse_release(Msg::LetGo);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MousePress {
+    /// Position of the mouse in the window.
+    pub position: Point,
+    /// Modifier keys held at the time of the press.
+    pub modifiers: Modifiers,
+}
+
+/// A button is no longer held.
+///
+/// Sent to the innermost of the pressed areas that handles it, wherever the
+/// mouse is. Follows the [`MouseClick`] or the last [`MouseDrag`] of the same
+/// press. Also sent when the press is [cancelled](crate::Mouse::cancel).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MouseRelease {
+    /// The last known position of the mouse.
+    pub position: Point,
+    /// Modifier keys held at the time of the release.
+    pub modifiers: Modifiers,
+}
+
 /// A button was pressed and released within the same area.
 ///
 /// Sent to the innermost area that contained the mouse both times.
@@ -82,6 +127,20 @@ pub struct MouseDrag {
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum MouseBinding<E> {
+    /// Handler of [`MousePress`].
+    Press {
+        /// The button that has to be pressed.
+        button: MouseButton,
+        /// The function to call.
+        handler: Handler<MousePress, E>,
+    },
+    /// Handler of [`MouseRelease`].
+    Release {
+        /// The button that has to be released.
+        button: MouseButton,
+        /// The function to call.
+        handler: Handler<MouseRelease, E>,
+    },
     /// Handler of [`MouseClick`].
     Click {
         /// The button that has to be clicked.
@@ -116,6 +175,14 @@ impl<E: 'static> MouseBinding<E> {
     #[must_use = "conversion"]
     pub fn map<New: 'static>(self, map: impl Fn(E) -> New + 'static) -> MouseBinding<New> {
         match self {
+            Self::Press { button, handler } => MouseBinding::Press {
+                button,
+                handler: handler.map(map),
+            },
+            Self::Release { button, handler } => MouseBinding::Release {
+                button,
+                handler: handler.map(map),
+            },
             Self::Click { button, handler } => MouseBinding::Click {
                 button,
                 handler: handler.map(map),
@@ -205,5 +272,7 @@ macro_rules! impl_button_event {
     };
 }
 
+impl_button_event!(MousePress, Press);
+impl_button_event!(MouseRelease, Release);
 impl_button_event!(MouseClick, Click);
 impl_button_event!(MouseDrag, Drag);
