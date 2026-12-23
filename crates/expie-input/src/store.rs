@@ -16,6 +16,8 @@ pub struct InputStore {
     state: InputState,
     /// Every area, followed by the area around it.
     parents: Vec<(StableId, Option<StableId>)>,
+    /// The innermost area being lowered.
+    current: Option<StableId>,
 }
 
 impl InputStore {
@@ -42,6 +44,18 @@ impl InputStore {
     pub fn finish(self, regions: Regions) -> Areas {
         let Self { parents, .. } = self;
         Areas { regions, parents }
+    }
+
+    /// Begin an area within the current one, and return the current one.
+    pub(crate) fn begin_area(&mut self, id: StableId) -> Option<StableId> {
+        let outer = self.current.replace(id);
+        self.parents.push((id, outer));
+        outer
+    }
+
+    /// End the innermost area, going back to `outer`.
+    pub(crate) const fn end_area(&mut self, outer: Option<StableId>) {
+        self.current = outer;
     }
 }
 
