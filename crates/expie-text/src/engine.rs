@@ -54,6 +54,12 @@ impl TextEngine {
         f(&mut state.fonts)
     }
 
+    /// Number of cached lines available to be overwritten.
+    #[cfg(test)]
+    pub(crate) fn unused_len(&self) -> usize {
+        self.state.borrow().cache.unused_len()
+    }
+
     /// Get a text from the cache, shaping it if it is missing.
     #[must_use = "getter"]
     fn shape(&self, key: TextKey) -> Rc<ShapedText> {
@@ -66,7 +72,7 @@ impl TextEngine {
             scratch,
             cache,
         } = &mut *self.state.borrow_mut();
-        cache.get(key, |key| {
+        cache.get(key, |key, lines| {
             let TextKey {
                 content,
                 family,
@@ -79,7 +85,7 @@ impl TextEngine {
             builder.push_default(StyleProperty::FontSize(*font_size));
             builder.push_default(StyleProperty::FontWeight(*weight));
             builder.push_default(StyleProperty::FontStyle(*style));
-            builder.build(content)
+            builder.build_into(lines, content);
         })
     }
 }

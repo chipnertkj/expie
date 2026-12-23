@@ -140,31 +140,49 @@ impl ShapedText {
 pub(crate) struct TextCache {
     /// Shaped texts.
     texts: HashMap<TextKey, Rc<ShapedText>>,
+    /// Lines of texts removed by the current pass, to be overwritten.
+    // PERF: Reusing their memory saves several allocations per text, which add
+    // up when many short texts change every frame.
+    unused: Vec<Lines>,
 }
 
 impl TextCache {
-    /// Get a text, calling `shape` if it is missing.
+    /// Get a text, calling `shape` to overwrite the given lines if it is
+    /// missing.
     pub(crate) fn get(
         &mut self,
         key: TextKey,
-        shape: impl FnOnce(&TextKey) -> Lines,
+        shape: impl FnOnce(&TextKey, &mut Lines),
     ) -> Rc<ShapedText> {
         if let Some(text) = self.texts.get(&key) {
             text.age.reset();
             return Rc::clone(text);
         }
-        let text = Rc::new(ShapedText::new(shape(&key)));
+        let mut lines = self.unused.pop().unwrap_or_default();
+        shape(&key, &mut lines);
+        let text = Rc::new(ShapedText::new(lines));
         self.texts.insert(key, Rc::clone(&text));
         text
     }
 
     /// Count another pass and remove unused texts.
     pub(crate) fn advance(&mut self) {
-        self.texts.retain(|_, text| {
+        let removed = self.texts.extract_if(|_, text| {
             let mut wrapped = text.wrapped.borrow_mut();
             wrapped.retain(|wrapped| wrapped.age.advance());
-            text.age.advance()
+            !text.age.advance()
         });
+        self.unused.clear();
+        self.unused.extend(removed.filter_map(|(_, text)| {
+            let text = Rc::into_inner(text)?;
+            Rc::into_inner(text.unwrapped)
+        }));
+    }
+
+    /// Number of lines available to be overwritten.
+    #[cfg(test)]
+    pub(crate) const fn unused_len(&self) -> usize {
+        self.unused.len()
     }
 
     /// Remove all texts.
@@ -220,6 +238,25 @@ mod tests {
             store = TextStore::new(&engine);
         }
         assert!(!Rc::ptr_eq(&first, &store.shape(key("hello"))));
+    }
+
+    #[test]
+    fn memory_of_removed_text_is_reused() {
+        let engine = TextEngine::new();
+        let store = TextStore::new(&engine);
+        drop(store.shape(key("two\nlines")));
+        for _ in 0..=MAX_AGE {
+            drop(TextStore::new(&engine));
+        }
+        assert_eq!(engine.unused_len(), 1);
+        let reused = store.shape(key("hello"));
+        assert_eq!(engine.unused_len(), 0);
+        // Nothing is left of the previous text.
+        engine.with_fonts(|_| ());
+        let fresh = store.shape(key("hello"));
+        assert!(!Rc::ptr_eq(&reused, &fresh));
+        let [reused, fresh] = [&reused, &fresh].map(|text| format!("{:#?}", text.unwrapped()));
+        assert_eq!(reused, fresh);
     }
 
     #[test]
