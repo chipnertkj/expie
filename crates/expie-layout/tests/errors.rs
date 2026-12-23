@@ -7,7 +7,7 @@ use expie_layout::{
     JobCx, LayoutHost, LayoutJob, LayoutPass as _, Rule, Sizing, TermInfo,
     error::{
         ConflictError, JobError, JobFailure, LayoutError, LengthError, LengthErrorKind, RuleTrace,
-        UnresolvedError,
+        TermTrace, UnresolvedError,
     },
     term_prelude::*,
 };
@@ -137,4 +137,57 @@ fn job_failure_names_rule() {
     let expected = ("printer", Rule::Custom("prints its children"));
     assert_eq!(name_and_rule(rule), expected);
     assert!(message.starts_with("out of ink, reported where `printer` prints its children"));
+}
+
+/// Assert that `error` is a cycle between the named terms on the given axes.
+#[track_caller]
+fn assert_cycle(error: &LayoutError, child: &str, parent: &str, axes: Axes<bool>) {
+    let LayoutError::Cycle(cycle) = error else {
+        panic!("expected cycle, got: {error:?}");
+    };
+    let name = |term: TermTrace| term.info.expect("term info").name;
+    assert_eq!(name(cycle.child), child);
+    assert_eq!(name(cycle.parent), parent);
+    assert_eq!(cycle.axes, axes);
+}
+
+/// A single child leaves the sizes undetermined.
+#[test]
+fn cycle_fill_in_array() {
+    let error = solve_err!(frame(240, 120).child(Array::vertical().child(align())));
+    assert_cycle(&error, "align", "array", Axes::uniform(true));
+}
+
+/// Siblings force different values onto the child, but the cause is the same.
+#[test]
+fn cycle_fill_in_array_with_sibling() {
+    let error = solve_err!(Array::vertical().child((frame(40, 20), align())));
+    assert_cycle(&error, "align", "array", Axes::uniform(true));
+}
+
+/// Hugging two or more children is done by a job, which never finishes.
+#[test]
+fn cycle_fill_in_margin_job() {
+    let error = solve_err!(Margin::uniform(10).child((frame(40, 20), Inset::uniform(5))));
+    assert_cycle(&error, "inset", "margin", Axes::uniform(true));
+}
+
+/// Fit tracks only hug along the packing axis.
+#[test]
+fn cycle_fill_in_fit_track() {
+    let error =
+        solve_err!(frame(240, 120).child(Flex::horizontal().items(|items| items.fit(align()))));
+    assert_cycle(&error, "align", "fit track", axes(true, false));
+}
+
+/// Filling a term with a known size inside of a hugging term is fine.
+#[test]
+fn no_cycle_through_known_size() {
+    LayoutHost::default().scope(|mut pass, mut effects: NoEffects| {
+        pass.cx(&mut effects, |mut cx| {
+            let sized = frame(40, 20).child(align());
+            Array::vertical().child(sized).lower(&mut cx);
+        });
+        pass.finalize(effects).expect("layout");
+    });
 }

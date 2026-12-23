@@ -93,15 +93,17 @@ impl<'id> LayoutStore<'id> {
     /// Propagate `session`, explaining any conflicts.
     ///
     /// # Errors
-    /// - [`LayoutError::Conflict`] when constraints contradict each other.
+    /// - [`LayoutError::Conflict`] or [`LayoutError::Cycle`] when constraints
+    ///   contradict each other.
     fn propagate(
         &self,
+        hierarchy: &Hierarchy<'id>,
         tolerance: Tolerance<Float>,
         session: &mut SolveSession<LayoutVar<'id>, Float>,
     ) -> Result<(), LayoutError> {
         session
             .propagate(tolerance)
-            .map_err(|error| self.explain_propagate(session, error).into())
+            .map_err(|error| self.explain_propagate(hierarchy, session, error))
     }
 
     /// Run a fixpoint loop that grows `session` from pending [`LengthBind`]s.
@@ -146,7 +148,7 @@ impl<'id> LayoutStore<'id> {
             if !self.resolve_length_binds(hierarchy, tolerance, session)? {
                 break;
             }
-            self.propagate(tolerance, session)?;
+            self.propagate(hierarchy, tolerance, session)?;
             progressed = true;
         }
         Ok(progressed)
@@ -171,8 +173,8 @@ impl<'id> LayoutStore<'id> {
     ///       marked node.
     ///     - [`LengthErrorKind::NotLayout`] when a bind's marker resolves to a
     ///       node that does not participate in layout.
-    /// - [`LayoutError::Unresolved`] when pending jobs remain but nothing
-    ///   progressed.
+    /// - [`LayoutError::Unresolved`] or [`LayoutError::Cycle`] when pending
+    ///   jobs remain but nothing progressed.
     pub(crate) fn run_deferred(
         &mut self,
         hierarchy: &Hierarchy<'id>,
@@ -180,7 +182,7 @@ impl<'id> LayoutStore<'id> {
     ) -> Result<SolveSession<LayoutVar<'id>, Float>, LayoutError> {
         let mut session = SolveSession::new(std::mem::take(&mut self.system), tolerance)
             .map_err(|error| self.explain_seed(error))?;
-        self.propagate(tolerance, &mut session)?;
+        self.propagate(hierarchy, tolerance, &mut session)?;
         loop {
             let known_progress = self.propagate_known(hierarchy, tolerance, &mut session)?;
             let queue: Vec<_> = self.jobs.drain().collect();
@@ -199,7 +201,7 @@ impl<'id> LayoutStore<'id> {
             // Jobs may have pushed seeds.
             // Propagate them before the next length-bind round.
             if job_progress {
-                self.propagate(tolerance, &mut session)?;
+                self.propagate(hierarchy, tolerance, &mut session)?;
             }
             // If no jobs left, propagate further any knowns that may have been
             // resolved by jobs.
@@ -211,7 +213,7 @@ impl<'id> LayoutStore<'id> {
             self.jobs.extend_queued(pending);
             // Stall if no delta. Pending jobs remain but nothing moved!
             if !(known_progress || job_progress) {
-                return Err(self.explain_unresolved(hierarchy, &session).into());
+                return Err(self.explain_unresolved(hierarchy, &session));
             }
         }
     }
@@ -219,7 +221,8 @@ impl<'id> LayoutStore<'id> {
     /// Read the solved take-AABB of every layout node.
     ///
     /// # Errors
-    /// - [`LayoutError::Unresolved`] when any variable was left undetermined.
+    /// - [`LayoutError::Unresolved`] or [`LayoutError::Cycle`] when any
+    ///   variable was left undetermined.
     pub(crate) fn decode(
         &self,
         hierarchy: &Hierarchy<'id>,
@@ -227,7 +230,7 @@ impl<'id> LayoutStore<'id> {
     ) -> Result<Layout<'id, Float>, LayoutError> {
         let unresolved = || self.explain_unresolved(hierarchy, session);
         if session.classify().is_err() {
-            return Err(unresolved().into());
+            return Err(unresolved());
         }
         self.terms
             .nodes()
@@ -237,7 +240,7 @@ impl<'id> LayoutStore<'id> {
             })
             .collect::<Option<HashMap<_, _>>>()
             .map(Into::into)
-            .ok_or_else(|| unresolved().into())
+            .ok_or_else(unresolved)
     }
 
     /// Apply [`LengthBind`]s where we already know the pending coordinate.

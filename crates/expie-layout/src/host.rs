@@ -5,7 +5,7 @@ use expie_solver::Tolerance;
 
 use crate::{
     LayoutStore,
-    error::{ConflictError, JobFailure, LengthError, UnresolvedError},
+    error::{ConflictError, CycleError, JobFailure, LengthError, UnresolvedError},
     primitive::{Float, Layout},
 };
 
@@ -16,6 +16,9 @@ pub enum LayoutError {
     /// Rules of the layout contradict each other.
     #[error(transparent)]
     Conflict(#[from] ConflictError),
+    /// The sizes of a term and its parent depend on each other.
+    #[error(transparent)]
+    Cycle(#[from] CycleError),
     /// A length depends on a node that can't be measured.
     #[error(transparent)]
     Length(#[from] LengthError),

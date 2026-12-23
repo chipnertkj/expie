@@ -16,7 +16,7 @@ use expie_solver::{
 use crate::{
     LayoutStore, LayoutVar, Sizing,
     error::{
-        ConflictError, ConflictInput, JobError, JobFailure, LayoutError, LengthError,
+        ConflictError, ConflictInput, CycleError, JobError, JobFailure, LayoutError, LengthError,
         LengthErrorKind, RuleTrace, TermTrace, UnresolvedError, UnresolvedVar, VarTrace,
     },
     primitive::{Axes, Float},
@@ -96,9 +96,10 @@ impl<'id> LayoutStore<'id> {
     /// Explain an equation that disagrees with the values of its variables.
     pub(in crate::store) fn explain_propagate(
         &self,
+        hierarchy: &Hierarchy<'id>,
         session: &SolveSession<LayoutVar<'id>, Float>,
         error: PropagateError<LayoutVar<'id>, Float>,
-    ) -> ConflictError {
+    ) -> LayoutError {
         let (eq_index, difference) = match error {
             PropagateError::Linear(LinearPropagateError::Unsatisfied { eq_index, residual }) => {
                 (eq_index, residual)
@@ -107,6 +108,12 @@ impl<'id> LayoutStore<'id> {
                 (eq_index, source.has - source.tried)
             }
         };
+        // The parent and child of a cycle may also be forced to different
+        // values by the siblings of the child.
+        let nodes = session.eq_vars(eq_index).map(|var| var.node);
+        if let Some(cycle) = self.find_cycle(hierarchy, nodes) {
+            return cycle.into();
+        }
         let inputs = session
             .eq_vars(eq_index)
             .flat_map(|&var| copied_from(session, var))
@@ -117,6 +124,7 @@ impl<'id> LayoutStore<'id> {
             difference: difference.abs(),
             inputs,
         }
+        .into()
     }
 
     /// Explain a length that can't be resolved.
@@ -149,7 +157,7 @@ impl<'id> LayoutStore<'id> {
         &self,
         hierarchy: &Hierarchy<'id>,
         session: &SolveSession<LayoutVar<'id>, Float>,
-    ) -> UnresolvedError {
+    ) -> LayoutError {
         let referenced = match session.classify() {
             Ok(()) => vec![],
             Err(ClassifyError::Stalled { undetermined }) => undetermined,
@@ -164,6 +172,10 @@ impl<'id> LayoutStore<'id> {
             .map(|var| Undetermined::new(var, []));
         let mut undetermined: Vec<_> = referenced.into_iter().chain(unmentioned).collect();
         undetermined.sort_unstable();
+        let nodes = undetermined.iter().map(|var| var.target.node);
+        if let Some(cycle) = self.find_cycle(hierarchy, nodes) {
+            return cycle.into();
+        }
         let orphan = undetermined
             .iter()
             .map(|var| var.target.node)
@@ -181,6 +193,7 @@ impl<'id> LayoutStore<'id> {
                 .collect(),
             orphan,
         }
+        .into()
     }
 
     /// Describe a variable without a value.
@@ -201,6 +214,33 @@ impl<'id> LayoutStore<'id> {
             var: self.trace_var(target),
             rules,
         }
+    }
+
+    /// Find the first of `nodes` which fills a parent that hugs its children.
+    fn find_cycle(
+        &self,
+        hierarchy: &Hierarchy<'id>,
+        nodes: impl IntoIterator<Item = NodeId<'id>>,
+    ) -> Option<CycleError> {
+        nodes.into_iter().find_map(|child| {
+            let parent = hierarchy.parent_of(child)?;
+            let axes = (self.terms.get(child)?.sizing)
+                .merge(self.terms.get(parent)?.sizing, |child, parent| {
+                    (child, parent) == (Sizing::Fill, Sizing::Hug)
+                });
+            if axes == Axes::uniform(false) {
+                return None;
+            }
+            let ancestors = std::iter::successors(Some(child), |&node| hierarchy.parent_of(node));
+            let mut path: Vec<_> = ancestors.map(|node| self.trace_term(node)).collect();
+            path.reverse();
+            Some(CycleError {
+                child: self.trace_term(child),
+                parent: self.trace_term(parent),
+                axes,
+                path,
+            })
+        })
     }
 
     /// Whether `node` fills its parent, but has no layout parent.

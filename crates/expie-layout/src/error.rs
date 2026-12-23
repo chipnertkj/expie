@@ -7,7 +7,10 @@ use std::fmt::{self, Display, Formatter};
 
 use expie_elab::ErasedNodeId;
 
-use crate::{LayoutSlot, ProtocolSlot, Rule, TermInfo, primitive::Float};
+use crate::{
+    LayoutSlot, ProtocolSlot, Rule, TermInfo,
+    primitive::{Axes, Float},
+};
 pub use crate::{host::LayoutError, store::JobError};
 
 /// A term that an error refers to.
@@ -237,5 +240,54 @@ impl Display for JobFailure {
             write!(f, ", reported where {rule}")?;
         }
         Ok(())
+    }
+}
+
+/// Error indicating that a term takes its size from its parent, while the
+/// parent takes its size from its children.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub struct CycleError {
+    /// The term that fills its parent.
+    pub child: TermTrace,
+    /// The term that hugs its children.
+    pub parent: TermTrace,
+    /// The axes on which both terms size each other.
+    pub axes: Axes<bool>,
+    /// Terms from the root of the hierarchy to [`Self::child`].
+    pub path: Vec<TermTrace>,
+}
+
+impl Display for CycleError {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        let Self {
+            child,
+            parent,
+            axes,
+            path,
+        } = self;
+        let lengths = match axes {
+            Axes {
+                horizontal: true,
+                vertical: true,
+            } => "width and height",
+            Axes {
+                horizontal: true, ..
+            } => "width",
+            Axes { .. } => "height",
+        };
+        write!(f, "{child} and its parent {parent} size each other")?;
+        write!(f, "\n  {child:#} takes its {lengths} from its parent")?;
+        write!(f, "\n  {parent:#} takes its {lengths} from its children")?;
+        write!(f, "\n  path: ")?;
+        for (i, term) in path.iter().enumerate() {
+            if i > 0 {
+                write!(f, " > ")?;
+            }
+            write!(f, "{term}")?;
+        }
+        write!(
+            f,
+            "\n  help: wrap {child} in a term with a known size, such as `frame`"
+        )
     }
 }
