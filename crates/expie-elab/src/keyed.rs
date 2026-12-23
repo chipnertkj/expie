@@ -2,7 +2,7 @@
 
 use std::hash::Hash;
 
-use crate::{EffectDialect, Host, PassCx, Place, Term};
+use crate::{EffectDialect, Host, PassCx, Place, Term, TermIter};
 
 /// [`Term`] that identifies its nodes by a key.
 #[derive(Debug, Clone)]
@@ -89,15 +89,17 @@ pub const fn global_key<K, T>(key: K, term: T) -> GlobalKeyed<K, T> {
 /// # let strip = |track: &Track| ();
 /// let tracks = [Track { id: 4 }, Track { id: 7 }];
 /// let strips = each(&tracks, |track| track.id, |track| strip(track));
-/// assert_eq!(strips[1].key, 7);
+/// let keys: Vec<_> = strips.into_iter().map(|strip| strip.key).collect();
+/// assert_eq!(keys, [4, 7]);
 /// ```
+#[must_use = "constructor"]
 pub fn each<I, K, T>(
     items: impl IntoIterator<Item = I>,
-    key: impl Fn(&I) -> K,
-    term: impl Fn(I) -> T,
-) -> Vec<Keyed<K, T>> {
+    mut key: impl FnMut(&I) -> K,
+    mut term: impl FnMut(I) -> T,
+) -> TermIter<impl Iterator<Item = Keyed<K, T>>> {
     let items = items.into_iter();
-    items.map(|item| keyed(key(&item), term(item))).collect()
+    TermIter(items.map(move |item| keyed(key(&item), term(item))))
 }
 
 impl<'id, H, D, E, K, T> Term<'id, H, D, E> for Keyed<K, T>
