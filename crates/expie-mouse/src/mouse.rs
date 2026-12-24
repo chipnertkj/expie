@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use expie_elab::StableId;
-use expie_input::{Areas, Modifiers, event::Handler};
+use expie_input::{Areas, InputResponse, Modifiers, event::Handler};
 use expie_paint::kurbo::Point;
 
 use crate::{
@@ -95,7 +95,7 @@ impl Mouse {
         input: MouseInput,
         areas: &'a Areas,
         bindings: &'a [B],
-    ) -> MouseResponse<E>
+    ) -> InputResponse<E>
     where
         E: 'static,
         &'a MouseBinding<E>: TryFrom<&'a B>,
@@ -132,7 +132,7 @@ impl Mouse {
             }
             MouseInputKind::Cancel => (self.cancel(shown), true),
         };
-        MouseResponse { effects, redraw }
+        InputResponse { effects, redraw }
     }
 
     /// Continue a drag, if a button is held and the mouse has moved.
@@ -312,15 +312,4 @@ impl Mouse {
             modifiers: self.modifiers,
         }))
     }
-}
-
-/// What an app should do after [`Mouse::handle`].
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[must_use]
-pub struct MouseResponse<E> {
-    /// Effects to apply to the state of the app, in this order.
-    pub effects: Vec<E>,
-    /// Whether a new pass is needed, either to show a different state of areas
-    /// or to continue a drag.
-    pub redraw: bool,
 }

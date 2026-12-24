@@ -17,7 +17,7 @@ mod shown;
 pub use self::{
     binding::{MouseBinding, MouseDialect},
     listener::MouseListener,
-    mouse::{Mouse, MouseResponse},
+    mouse::Mouse,
     settings::MouseSettings,
 };
 

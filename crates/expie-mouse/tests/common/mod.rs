@@ -6,10 +6,10 @@ use std::{
 };
 
 use expie_elab::{EffectDialect, Effects, Hierarchy, Host};
-use expie_input::{Areas, InputStore, Modifiers};
+use expie_input::{Areas, InputResponse, InputStore, Modifiers};
 use expie_layout::{LayoutStore, primitive::unit::SceneMetrics};
 use expie_mouse::{
-    Mouse, MouseBinding, MouseResponse, MouseSettings,
+    Mouse, MouseBinding, MouseSettings,
     event::MouseButton,
     input::{MouseInput, MouseInputKind},
 };
@@ -134,7 +134,7 @@ impl TestMouse {
         kind: MouseInputKind,
         areas: &Areas,
         bindings: &[MouseBinding<E>],
-    ) -> MouseResponse<E> {
+    ) -> InputResponse<E> {
         let input = MouseInput {
             kind,
             modifiers: self.modifiers,

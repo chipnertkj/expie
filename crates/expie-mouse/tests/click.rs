@@ -4,11 +4,10 @@ mod common;
 
 use common::TestHost;
 use expie_elab::{Effects, trait_prelude::*};
-use expie_input::{Areas, term_prelude::*};
+use expie_input::{Areas, InputResponse, term_prelude::*};
 use expie_layout::term_prelude::*;
 use expie_mouse::{
-    MouseBinding, MouseDialect, MouseResponse, event::MouseButton, input::MouseInputKind,
-    term_prelude::*,
+    MouseBinding, MouseDialect, event::MouseButton, input::MouseInputKind, term_prelude::*,
 };
 
 /// Areas used in the test.
@@ -91,7 +90,7 @@ fn input_redraws_only_when_needed() {
     let mut check = |kind, effect: Option<Name>, redraw| {
         let effects = Vec::from_iter(effect);
         let response = host.mouse.input(kind, &areas, &bindings);
-        assert_eq!(response, MouseResponse { effects, redraw }, "{kind:?}");
+        assert_eq!(response, InputResponse { effects, redraw }, "{kind:?}");
     };
     let at = |x| (x, 10.).into();
     let main = MouseButton::Main;
