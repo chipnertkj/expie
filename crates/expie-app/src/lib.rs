@@ -2,7 +2,11 @@
 
 pub mod error;
 
+mod handle;
 mod runtime;
 mod window;
 
-pub use self::window::{AppWindow, window};
+pub use self::{
+    handle::WindowHandle,
+    window::{AppWindow, window},
+};

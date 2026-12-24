@@ -24,6 +24,7 @@ where
     K::Input: From<MouseInput>,
 {
     let event_loop = EventLoop::new()?;
+    window.handle.connect(event_loop.create_proxy());
     let renderer = Renderer::new()?;
     let ui = (window.open)();
     let mut runtime = Runtime {
@@ -112,6 +113,18 @@ where
         }
     }
 
+    /// Make all changes sent by other threads.
+    fn make_changes(&mut self) {
+        let mut changed = false;
+        for change in self.window.changes.try_iter() {
+            change(&mut self.ui);
+            changed = true;
+        }
+        if changed && let Some(Opened { surface, .. }) = &self.opened {
+            surface.window().request_redraw();
+        }
+    }
+
     /// Handle a click on the close button of the window.
     fn request_close(&mut self, event_loop: &ActiveEventLoop) {
         let Some(change) = &mut self.window.on_close_request else {
@@ -169,6 +182,7 @@ where
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         self.handle_input();
+        self.make_changes();
         self.finish(event_loop, Ok(()));
     }
 }

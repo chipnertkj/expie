@@ -20,4 +20,5 @@ workspace = true
 expie-elab.workspace = true
 expie-input.workspace = true
 expie-layout.workspace = true
+expie-text.workspace = true
 miette = { workspace = true, features = ["fancy"] }

@@ -29,3 +29,8 @@ pub enum RunError {
     #[error("view can't be drawn")]
     Build(#[from] BuildError),
 }
+
+/// Error that occurs when changing the state of a window that is closed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error, miette::Diagnostic)]
+#[error("window is closed")]
+pub struct WindowClosedError;
