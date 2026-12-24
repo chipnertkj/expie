@@ -17,6 +17,8 @@ use expie_ui::{Screen, Ui, View, WindowInfo, error::BuildError};
 enum Msg {
     /// The fader was pressed.
     Touch,
+    /// The fader was dragged by a vertical distance.
+    Move(f64),
 }
 
 /// State of the test, which records all messages.
@@ -37,7 +39,9 @@ impl Ui for Strip {
     }
 
     fn view<'id>(&self, _window: &WindowInfo) -> impl View<'id, Msg> {
-        let fader = area().on_mouse_press(Msg::Touch);
+        let fader = area()
+            .on_mouse_press(Msg::Touch)
+            .on_mouse_drag(|drag| Msg::Move(drag.delta.y));
         let fader = self.has_fader.then(|| frame(20, 100).child(fader));
         let broken = Array::horizontal().child(align().child(()));
         (fader, self.is_broken.then_some(broken))
@@ -70,6 +74,23 @@ fn send(strip: &mut Strip, screen: &mut Screen<Strip>, kind: MouseInputKind) -> 
         time: Duration::ZERO,
     };
     screen.input(strip, input)
+}
+
+#[test]
+fn movement_between_frames_is_a_single_message() {
+    let (mut strip, mut screen) = open();
+    let press = MouseInputKind::Press(MouseButton::Main, (10., 10.).into());
+    assert!(send(&mut strip, &mut screen, press));
+    for y in [30., 50., 70.] {
+        send(
+            &mut strip,
+            &mut screen,
+            MouseInputKind::Move((10., y).into()),
+        );
+    }
+    assert_eq!(strip.messages, [Msg::Touch]);
+    screen.build(&mut strip, WINDOW).expect("build");
+    assert_eq!(strip.messages, [Msg::Touch, Msg::Move(30.)]);
 }
 
 #[test]

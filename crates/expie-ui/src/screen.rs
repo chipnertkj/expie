@@ -74,7 +74,9 @@ impl<U: Ui<K>, K: Kit> Screen<U, K> {
 
     /// Pass input to the current view of `ui`.
     ///
-    /// Returns `true` if the view has to be built again.
+    /// Returns `true` if the view has to be built again. Movement during a drag
+    /// is only handled by [`Self::build`], which combines all movement since
+    /// the last frame.
     pub fn input(&mut self, ui: &mut U, input: K::Input) -> bool {
         let Some(shown) = &self.shown else {
             return false;
@@ -95,6 +97,11 @@ impl<U: Ui<K>, K: Kit> Screen<U, K> {
     /// If the view can't be drawn. Input is still handled by the last view that
     /// could be drawn.
     pub fn build(&mut self, ui: &mut U, window: WindowInfo) -> Result<&Scene, BuildError> {
+        if let Some(shown) = &self.shown {
+            for msg in self.host.kit.continue_input(shown) {
+                ui.update(msg);
+            }
+        }
         let next = self.build_once(ui, window)?;
         Ok(&self.shown.insert(next).scene)
     }
