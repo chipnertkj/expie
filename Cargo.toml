@@ -15,9 +15,11 @@ expie-paint = { path = "crates/expie-paint", version = "0.0.0" }
 expie-text = { path = "crates/expie-text", version = "0.0.0" }
 expie-input = { path = "crates/expie-input", version = "0.0.0" }
 expie-mouse = { path = "crates/expie-mouse", version = "0.0.0" }
+expie-ui = { path = "crates/expie-ui", version = "0.0.0" }
 expie-window = { path = "crates/expie-window", version = "0.0.0" }
 # Error handling
 thiserror = "2.0.21"
+miette = { version = "7.6.0", default-features = false }
 # Rust utilities
 generativity = "1.2.1"
 derive_more = "2.1.1"
