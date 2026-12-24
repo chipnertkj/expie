@@ -19,9 +19,7 @@ use expie_window::{
 use crate::{AppWindow, error::RunError};
 
 /// Open a window, and wait until it is closed.
-pub(crate) fn run<U: Ui<K>, K: Kit + Default>(
-    mut window: AppWindow<'_, U, K>,
-) -> Result<(), RunError>
+pub(crate) fn run<U: Ui<K>, K: Kit + Default>(mut window: AppWindow<'_, U>) -> Result<(), RunError>
 where
     K::Input: From<MouseInput>,
 {
@@ -51,7 +49,7 @@ struct Opened {
 /// Runs a window until it is closed.
 struct Runtime<'a, U: Ui<K>, K: Kit> {
     /// Description of the window.
-    window: AppWindow<'a, U, K>,
+    window: AppWindow<'a, U>,
     /// The user interface shown by the window.
     ui: U,
     /// Builds the view and handles input.
@@ -116,11 +114,11 @@ where
 
     /// Handle a click on the close button of the window.
     fn request_close(&mut self, event_loop: &ActiveEventLoop) {
-        let Some(msg) = &self.window.on_close_request else {
+        let Some(change) = &mut self.window.on_close_request else {
             event_loop.exit();
             return;
         };
-        self.ui.update(msg());
+        change(&mut self.ui);
         if let Some(Opened { surface, .. }) = &self.opened {
             surface.window().request_redraw();
         }

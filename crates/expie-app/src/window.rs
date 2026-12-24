@@ -5,16 +5,19 @@ use expie_paint::{
     kurbo::Size,
     peniko::{Color, color::palette::css},
 };
-use expie_ui::{AllInputs, Kit, Ui};
+use expie_ui::{Kit, Ui};
 
 use crate::{error::RunError, runtime};
+
+/// Function that changes the state of a user interface.
+type ChangeFn<'a, U> = Box<dyn FnMut(&mut U) + 'a>;
 
 /// Window that shows a [`Ui`].
 ///
 /// Created by [`window`], and opened by [`Self::run`].
 #[derive(derive_more::Debug)]
 #[must_use = "a window is opened by `run`"]
-pub struct AppWindow<'a, U: Ui<K>, K: Kit = AllInputs> {
+pub struct AppWindow<'a, U> {
     /// Creates the user interface.
     #[debug(skip)]
     pub(crate) open: Box<dyn FnMut() -> U + 'a>,
@@ -28,12 +31,11 @@ pub struct AppWindow<'a, U: Ui<K>, K: Kit = AllInputs> {
     /// Decides when to close the window.
     #[debug(skip)]
     pub(crate) close_when: Box<dyn Fn(&U) -> bool + 'a>,
-    /// Creates a message for [`Ui::update`] each time the close button of the
-    /// window is clicked.
+    /// Changes the state each time the close button of the window is clicked.
     ///
     /// If this is [`None`], the button closes the window.
     #[debug(skip)]
-    pub(crate) on_close_request: Option<Box<dyn Fn() -> U::Msg + 'a>>,
+    pub(crate) on_close_request: Option<ChangeFn<'a, U>>,
 }
 
 /// Create a window that shows the [`Ui`] returned by `open`.
@@ -74,7 +76,7 @@ pub struct AppWindow<'a, U: Ui<K>, K: Kit = AllInputs> {
 ///     Ok(())
 /// }
 /// ```
-pub fn window<'a, U: Ui<K>, K: Kit>(open: impl FnMut() -> U + 'a) -> AppWindow<'a, U, K> {
+pub fn window<'a, U>(open: impl FnMut() -> U + 'a) -> AppWindow<'a, U> {
     AppWindow {
         open: Box::new(open),
         title: String::new(),
@@ -85,7 +87,7 @@ pub fn window<'a, U: Ui<K>, K: Kit>(open: impl FnMut() -> U + 'a) -> AppWindow<'
     }
 }
 
-impl<'a, U: Ui<K>, K: Kit> AppWindow<'a, U, K> {
+impl<'a, U> AppWindow<'a, U> {
     /// Set the text in the title bar.
     pub fn title(mut self, title: impl Into<String>) -> Self {
         self.title = title.into();
@@ -115,12 +117,12 @@ impl<'a, U: Ui<K>, K: Kit> AppWindow<'a, U, K> {
 
     /// Change what the close button of the window does.
     ///
-    /// By default, the button closes the window. After calling this method, it
-    /// passes the message returned by `msg` to [`Ui::update`] instead, for
+    /// By default, the button closes the window. After calling this method, the
+    /// button calls `change` with the state of the user interface instead, for
     /// example to ask about unsaved changes. The window then has to be closed
     /// using [`Self::close_when`].
-    pub fn on_close_request(mut self, msg: impl Fn() -> U::Msg + 'a) -> Self {
-        self.on_close_request = Some(Box::new(msg));
+    pub fn on_close_request(mut self, change: impl FnMut(&mut U) + 'a) -> Self {
+        self.on_close_request = Some(Box::new(change));
         self
     }
 
@@ -131,9 +133,10 @@ impl<'a, U: Ui<K>, K: Kit> AppWindow<'a, U, K> {
     /// # Errors
     /// If the window can't be opened, or if its contents can't be drawn. See
     /// [`RunError`] for all of the reasons.
-    pub fn run(self) -> Result<(), RunError>
+    pub fn run<K>(self) -> Result<(), RunError>
     where
-        K: Default,
+        U: Ui<K>,
+        K: Kit + Default,
         K::Input: From<MouseInput>,
     {
         runtime::run(self)
