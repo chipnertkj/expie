@@ -8,6 +8,7 @@ license.workspace = true
 expie-elab.workspace = true
 expie-input.workspace = true
 expie-layout.workspace = true
+expie-mouse.workspace = true
 expie-paint.workspace = true
 expie-text.workspace = true
 

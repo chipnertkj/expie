@@ -29,10 +29,12 @@ use crate::UiStore;
 ///
 /// While the latter requires some wiring, it is written once per application,
 /// and a missing part is reported at compile time. This is the accepted
-/// trade-off.
+/// trade-off. Applications with no additional requirements may use
+/// [`AllInputs`].
 ///
 /// [`Store`]: Self::Store
 /// [`Binding`]: Self::Binding
+/// [`AllInputs`]: crate::AllInputs
 pub trait Kit: Sized + 'static {
     /// The [`Host::Store`] of a host that uses this kit.
     ///
