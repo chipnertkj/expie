@@ -84,6 +84,13 @@ impl<'id> PaintStore<'id> {
     }
 }
 
+/// Implement [`AsRef<Self>`] for hosts that use this store directly.
+impl AsRef<Self> for PaintStore<'_> {
+    fn as_ref(&self) -> &Self {
+        self
+    }
+}
+
 /// Implement [`AsMut<Self>`] for [`PaintPass`] usage.
 impl AsMut<Self> for PaintStore<'_> {
     fn as_mut(&mut self) -> &mut Self {
