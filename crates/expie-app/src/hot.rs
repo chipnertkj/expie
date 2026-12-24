@@ -11,7 +11,7 @@ use dioxus_devtools::{
     subsecond::{self, JumpTable},
 };
 use expie_mouse::input::MouseInput;
-use expie_ui::{Kit, Ui};
+use expie_ui::{Kit, Ui, error::BuildError};
 use expie_window::winit::event_loop::EventLoopProxy;
 use serde::{Serialize, de::DeserializeOwned};
 
@@ -135,6 +135,24 @@ impl HotReload {
             updated = true;
         }
         Ok(updated)
+    }
+
+    /// Replace `content` after its view could not be drawn.
+    ///
+    /// # Errors
+    /// If the app returns the error instead of showing it. `content` is then
+    /// [`None`].
+    pub(crate) fn show_error(
+        &mut self,
+        content: &mut Option<Box<dyn Content>>,
+        error: BuildError,
+    ) -> Result<(), ReloadError> {
+        let result = content
+            .take()
+            .map_or(Ok(()), |content| self.save(&*content));
+        let error = result.err().unwrap_or(ReloadError::Build(error));
+        *content = Some((self.current)(Err(error), self.proxy.clone())?);
+        Ok(())
     }
 
     /// Save the state of `content`, or keep the state that was saved last if

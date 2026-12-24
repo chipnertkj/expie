@@ -52,6 +52,8 @@ where
         content: Some(content::open(app(), proxy.clone())),
         #[cfg(feature = "hot-reload")]
         hot: HotReload::connect::<F, U, S, K>(app, proxy.clone()),
+        #[cfg(feature = "hot-reload")]
+        shows_error: false,
         proxy,
         renderer,
         opened: None,
@@ -77,6 +79,10 @@ struct Runtime {
     /// Replaces the code.
     #[cfg(feature = "hot-reload")]
     hot: HotReload,
+    /// Whether [`Self::content`] was created to show an error, and was not
+    /// drawn yet.
+    #[cfg(feature = "hot-reload")]
+    shows_error: bool,
     /// Wakes the event loop.
     proxy: EventLoopProxy<()>,
     /// Graphics state.
@@ -143,12 +149,34 @@ impl Runtime {
     #[cfg(feature = "hot-reload")]
     fn reload(&mut self) -> Result<(), RunError> {
         if self.hot.update(&mut self.content)? {
+            self.shows_error = false;
             if let (Some(Opened { surface, .. }), Some(content)) = (&self.opened, &self.content) {
                 surface.window().set_title(content.title());
             }
             self.redraw();
         }
         Ok(())
+    }
+
+    /// Let the app show the error if `drawn` says that the view can't be drawn.
+    ///
+    /// # Errors
+    /// If the app returns the error, if the view that shows the error can't be
+    /// drawn either, or if `drawn` is a different error.
+    #[cfg(feature = "hot-reload")]
+    fn show_error(&mut self, drawn: Result<(), RunError>) -> Result<(), RunError> {
+        match drawn {
+            Err(RunError::Build(error)) if !self.shows_error => {
+                self.hot.show_error(&mut self.content, error)?;
+                self.shows_error = true;
+                self.redraw();
+                Ok(())
+            }
+            drawn => {
+                self.shows_error = false;
+                drawn
+            }
+        }
     }
 
     /// Draw the window again.
@@ -186,7 +214,12 @@ impl ApplicationHandler for Runtime {
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
         let result = match event {
-            WindowEvent::RedrawRequested => self.draw(),
+            WindowEvent::RedrawRequested => {
+                let result = self.draw();
+                #[cfg(feature = "hot-reload")]
+                let result = self.show_error(result);
+                result
+            }
             WindowEvent::CloseRequested => {
                 let content = self.content.as_mut();
                 if content.is_none_or(|content| content.request_close()) {

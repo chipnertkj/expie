@@ -155,7 +155,7 @@ impl<U> AppWindow<U> {
     /// [`window`] each time the code is replaced.
     ///
     /// `restore` receives an error if the state can't be used by the new code,
-    /// or if the new view can't be drawn. It can either return a state that
+    /// or if the view can't be drawn. It can either return a state that
     /// shows the error, or return the error, which closes the window and is
     /// then returned by [`run`]. While `save` returns [`None`], the part that
     /// was saved last is kept, so a state that shows an error should return

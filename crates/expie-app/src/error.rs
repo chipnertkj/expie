@@ -62,7 +62,7 @@ pub enum ReloadError {
     /// The new code can't be loaded, for the given reason.
     #[error("new code can't be loaded\n  {_0}\n  help: restart the app")]
     Load(String),
-    /// The view of the new code can't be drawn.
+    /// The view can't be drawn.
     #[error(transparent)]
     Build(#[from] BuildError),
 }
