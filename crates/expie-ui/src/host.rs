@@ -1,5 +1,7 @@
 //! Host of a user interface.
 
+use std::marker::PhantomData;
+
 use expie_elab::{EffectDialect, Effects, Hierarchy, Host};
 use expie_input::{Areas, InputStore};
 use expie_layout::{LayoutStore, primitive::unit::SceneMetrics};
@@ -9,7 +11,9 @@ use expie_text::{TextEngine, TextStore};
 
 use crate::{AllInputs, Kit, UiStore, error::BuildError};
 
-/// [`Host`] that turns a term into a [`UiFrame`].
+/// [`Host`] that turns a [`View`] into a [`UiFrame`].
+///
+/// [`View`]: crate::View
 #[derive(Debug, Default)]
 pub struct UiHost<K = AllInputs> {
     /// Provides the store.
@@ -56,7 +60,9 @@ impl<K: Kit> Host for UiHost<K> {
     }
 }
 
-/// Everything needed to show a term and to handle input while it is shown.
+/// Everything needed to show a [`View`] and to handle input while it is shown.
+///
+/// [`View`]: crate::View
 #[derive(derive_more::Debug)]
 pub struct UiFrame<B> {
     /// Scene to draw in the window.
@@ -67,4 +73,21 @@ pub struct UiFrame<B> {
     /// Handlers of the areas.
     #[debug(skip)]
     pub bindings: Vec<B>,
+}
+
+/// [`EffectDialect`] that encodes effects using [`Kit::Binding`].
+#[derive(Debug, Clone, Copy)]
+pub struct UiDialect<K = AllInputs>(/** The kit in use. */ PhantomData<K>);
+
+impl<K: Kit> EffectDialect for UiDialect<K> {
+    type Binding<E> = K::Binding<E>;
+
+    fn map_effect<Old, New, F>(binding: Self::Binding<Old>, map: F) -> Self::Binding<New>
+    where
+        Old: 'static,
+        New: 'static,
+        F: Clone + Fn(Old) -> New + 'static,
+    {
+        K::map_effect(binding, map)
+    }
 }

@@ -6,10 +6,12 @@ mod host;
 mod inputs;
 mod kit;
 mod store;
+mod view;
 
 pub use self::{
-    host::{UiFrame, UiHost},
+    host::{UiDialect, UiFrame, UiHost},
     inputs::{AllInputs, AllInputsStore},
     kit::Kit,
     store::UiStore,
+    view::View,
 };

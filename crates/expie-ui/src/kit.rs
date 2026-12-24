@@ -22,8 +22,9 @@ use crate::UiStore;
 /// are known, so it is the application that defines the kit.
 ///
 /// This has two implications:
-///   - A term that is generic over the kit can be used in any application whose
-///     kit satisfies its bounds, without knowing what else the kit contains;
+///   - A [`View`] that is generic over the kit can be used in any application
+///     whose kit satisfies its bounds, without knowing what else the kit
+///     contains;
 ///   - An application that uses terms with additional requirements has to
 ///     define its own store, and provide access to each of its parts.
 ///
@@ -34,6 +35,7 @@ use crate::UiStore;
 ///
 /// [`Store`]: Self::Store
 /// [`Binding`]: Self::Binding
+/// [`View`]: crate::View
 /// [`AllInputs`]: crate::AllInputs
 pub trait Kit: Sized + 'static {
     /// The [`Host::Store`] of a host that uses this kit.
