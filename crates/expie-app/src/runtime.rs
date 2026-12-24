@@ -14,7 +14,7 @@ use expie_window::{
         application::ApplicationHandler,
         dpi::LogicalSize,
         event::WindowEvent,
-        event_loop::{ActiveEventLoop, EventLoop},
+        event_loop::{ActiveEventLoop, EventLoop, EventLoopProxy},
         window::{Window, WindowId},
     },
 };
@@ -30,12 +30,16 @@ where
     let renderer = Renderer::new()?;
     let (sender, changes) = mpsc::channel();
     let proxy = event_loop.create_proxy();
-    let ui = (window.open)(WindowHandle { sender, proxy });
+    let ui = (window.open)(WindowHandle {
+        sender,
+        proxy: proxy.clone(),
+    });
     let mut runtime = Runtime {
         window,
         ui,
         changes,
         screen: Screen::default(),
+        proxy,
         renderer,
         opened: None,
         result: Ok(()),
@@ -62,6 +66,8 @@ struct Runtime<'a, U: Ui<K>, K: Kit> {
     changes: Receiver<SentChangeFn<U>>,
     /// Builds the view and handles input.
     screen: Screen<U, K>,
+    /// Wakes the event loop.
+    proxy: EventLoopProxy<()>,
     /// Graphics state.
     renderer: Renderer,
     /// The window, if it is open.
@@ -153,6 +159,9 @@ where
         }
         if is_err || (self.window.close_when)(&self.ui) {
             event_loop.exit();
+            // The event loop only exits after another event, so send one.
+            // This can only fail if the event loop is already gone.
+            let _ = self.proxy.send_event(());
         }
     }
 }
