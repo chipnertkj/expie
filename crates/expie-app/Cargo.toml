@@ -12,7 +12,13 @@ expie-ui.workspace = true
 expie-window.workspace = true
 miette = { workspace = true, features = ["derive"] }
 serde.workspace = true
+serde-value = { workspace = true, optional = true }
+serde_path_to_error = { workspace = true, optional = true }
 thiserror.workspace = true
+
+[features]
+# Replace the code of a running app
+hot-reload = ["dep:serde-value", "dep:serde_path_to_error"]
 
 [lints]
 workspace = true
