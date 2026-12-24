@@ -1,6 +1,9 @@
 //! Part of a running window that depends on the types of an app.
 
-use std::sync::mpsc::{self, Receiver};
+use std::{
+    sync::mpsc::{self, Receiver},
+    time::Duration,
+};
 
 use expie_mouse::input::MouseInput;
 use expie_paint::{Scene, kurbo::Size, peniko::Color};
@@ -33,6 +36,10 @@ pub(crate) trait Content {
     /// Make all changes sent by other threads. Returns `true` if there were
     /// any changes.
     fn make_changes(&mut self) -> bool;
+
+    /// Call the function passed to [`AppWindow::on_frame`] with the time since
+    /// the previous frame. Returns `true` if another frame has to be drawn.
+    fn advance(&mut self, elapsed: Duration) -> bool;
 
     /// Build the view.
     fn build(&mut self, window: WindowInfo) -> Result<&Scene, BuildError>;
@@ -158,6 +165,10 @@ impl<U: Ui<K>, K: Kit<Input: From<MouseInput>>> Content for UiContent<U, K> {
             changed = true;
         }
         changed
+    }
+
+    fn advance(&mut self, elapsed: Duration) -> bool {
+        (self.options.on_frame)(&mut self.ui, elapsed)
     }
 
     fn build(&mut self, window: WindowInfo) -> Result<&Scene, BuildError> {

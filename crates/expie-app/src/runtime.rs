@@ -1,6 +1,9 @@
 //! Event loop that runs a window.
 
-use std::sync::Arc;
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use expie_mouse::{MouseListener, input::MouseInput};
 use expie_paint::kurbo::Size;
@@ -57,6 +60,7 @@ where
         proxy,
         renderer,
         opened: None,
+        previous_frame: None,
         result: Ok(()),
     };
     event_loop.run_app(&mut runtime)?;
@@ -89,6 +93,8 @@ struct Runtime {
     renderer: Renderer,
     /// The window, if it is open.
     opened: Option<Opened>,
+    /// When the previous frame was drawn, if that frame asked for another one.
+    previous_frame: Option<Instant>,
     /// Returned by [`run`] once the window is closed.
     result: Result<(), RunError>,
 }
@@ -111,6 +117,7 @@ impl Runtime {
 
     /// Build the view and show it.
     fn draw(&mut self) -> Result<(), RunError> {
+        let previous_frame = self.previous_frame.take();
         let (Some(Opened { surface, .. }), Some(content)) = (&mut self.opened, &mut self.content)
         else {
             return Ok(());
@@ -125,9 +132,16 @@ impl Runtime {
             size: Size::new(size.width.into(), size.height.into()) / scale,
             scale,
         };
+        let now = Instant::now();
+        let elapsed = previous_frame.map_or(Duration::ZERO, |previous| now - previous);
+        let is_moving = content.advance(elapsed);
         let background = content.background();
         let scene = content.build(info)?;
-        self.renderer.present(surface, scene, background)?;
+        let is_visible = self.renderer.present(surface, scene, background)?;
+        if is_moving && is_visible {
+            self.previous_frame = Some(now);
+            surface.window().request_redraw();
+        }
         Ok(())
     }
 

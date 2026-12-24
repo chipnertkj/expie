@@ -1,6 +1,6 @@
 //! Description of a window to open.
 
-use std::marker::PhantomData;
+use std::{marker::PhantomData, time::Duration};
 
 use expie_paint::{
     kurbo::Size,
@@ -12,6 +12,10 @@ use crate::{WindowHandle, error::ReloadError};
 
 /// Function that changes the state of a user interface.
 type ChangeFn<U> = Box<dyn FnMut(&mut U)>;
+
+/// Function that changes the state of a user interface before a frame is drawn,
+/// and returns whether to draw another frame.
+type FrameFn<U> = Box<dyn FnMut(&mut U, Duration) -> bool>;
 
 /// Function that checks the state of a user interface.
 type ConditionFn<U> = Box<dyn Fn(&U) -> bool>;
@@ -70,6 +74,9 @@ pub(crate) struct WindowOptions<U> {
     pub(crate) size: Option<Size>,
     /// Color to fill the window with before drawing the view.
     pub(crate) background: Color,
+    /// Changes the state before each frame, see [`AppWindow::on_frame`].
+    #[debug(skip)]
+    pub(crate) on_frame: FrameFn<U>,
     /// Decides when to close the window.
     #[debug(skip)]
     pub(crate) close_when: ConditionFn<U>,
@@ -135,6 +142,7 @@ pub fn window<U>(open: impl FnOnce(WindowHandle<U>) -> U + 'static) -> AppWindow
             title: String::new(),
             size: None,
             background: css::BLACK,
+            on_frame: Box::new(|_, _| false),
             close_when: Box::new(|_| false),
             on_close_request: None,
         },
@@ -256,6 +264,42 @@ impl<U, S> AppWindow<U, S> {
     /// Set the background color of the window, which is black by default.
     pub const fn background(mut self, color: Color) -> Self {
         self.options.background = color;
+        self
+    }
+
+    /// Change the state each time before the window is drawn, for example to
+    /// move something.
+    ///
+    /// `change` receives the state of the user interface, and the time since
+    /// the previous frame. If `change` returns `true`, another frame is drawn
+    /// as soon as the display is ready for it. If `change` returns `false`, no
+    /// frames are drawn until the state may have changed for another reason,
+    /// such as input. `change` is then called again.
+    ///
+    /// The time is zero for the first frame, and for the first frame after
+    /// `change` returned `false` or after the window was hidden.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use std::time::Duration;
+    /// # use expie_app::window;
+    /// struct Countdown {
+    ///     remaining: Duration,
+    /// }
+    ///
+    /// impl Countdown {
+    ///     fn advance(&mut self, elapsed: Duration) -> bool {
+    ///         self.remaining = self.remaining.saturating_sub(elapsed);
+    ///         !self.remaining.is_zero()
+    ///     }
+    /// }
+    ///
+    /// let remaining = Duration::from_secs(10);
+    /// let countdown = window(move |_| Countdown { remaining }).on_frame(Countdown::advance);
+    /// ```
+    pub fn on_frame(mut self, change: impl FnMut(&mut U, Duration) -> bool + 'static) -> Self {
+        self.options.on_frame = Box::new(change);
         self
     }
 
