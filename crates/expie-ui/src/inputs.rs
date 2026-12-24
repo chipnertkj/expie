@@ -57,6 +57,19 @@ impl Kit for AllInputs {
         let effect = self.mouse.drag(&shown.areas, &shown.bindings);
         effect.into_iter().collect()
     }
+
+    fn replace_frame<E: 'static>(
+        &mut self,
+        shown: Option<&UiFrame<Self::Binding<E>>>,
+        next: &UiFrame<Self::Binding<E>>,
+    ) -> InputResponse<E> {
+        let effects = shown.map_or_else(Vec::new, |shown| {
+            let mouse = &mut self.mouse;
+            mouse.release_missing(&shown.areas, &shown.bindings, &next.areas)
+        });
+        let redraw = self.mouse.update(&next.areas) || !effects.is_empty();
+        InputResponse { effects, redraw }
+    }
 }
 
 /// Store of the [`AllInputs`] kit.

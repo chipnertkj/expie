@@ -202,6 +202,17 @@ impl Kit for Rack {
     fn continue_input<E: 'static>(&mut self, _shown: &UiFrame<Self::Binding<E>>) -> Vec<E> {
         Vec::new()
     }
+
+    fn replace_frame<E: 'static>(
+        &mut self,
+        _shown: Option<&UiFrame<Self::Binding<E>>>,
+        _next: &UiFrame<Self::Binding<E>>,
+    ) -> InputResponse<E> {
+        InputResponse {
+            effects: Vec::new(),
+            redraw: false,
+        }
+    }
 }
 
 /// View for all kits that have a mouse.

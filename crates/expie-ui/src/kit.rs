@@ -107,4 +107,17 @@ pub trait Kit: Sized + 'static {
     /// Called before the next frame is built. Returns the effects of the
     /// handlers that were called.
     fn continue_input<E: 'static>(&mut self, shown: &UiFrame<Self::Binding<E>>) -> Vec<E>;
+
+    /// Update the devices before the `next` frame replaces the one that is
+    /// currently `shown`, if any.
+    ///
+    /// The next frame may have a different layout, so another area could now be
+    /// under the mouse, and areas that are being pressed could be gone. If
+    /// [`InputResponse::redraw`] is `true`, the next frame is built again
+    /// before it is shown.
+    fn replace_frame<E: 'static>(
+        &mut self,
+        shown: Option<&UiFrame<Self::Binding<E>>>,
+        next: &UiFrame<Self::Binding<E>>,
+    ) -> InputResponse<E>;
 }
