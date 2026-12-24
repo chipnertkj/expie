@@ -6,6 +6,7 @@ mod host;
 mod inputs;
 mod kit;
 mod store;
+mod ui;
 mod view;
 
 pub use self::{
@@ -13,5 +14,6 @@ pub use self::{
     inputs::{AllInputs, AllInputsStore},
     kit::Kit,
     store::UiStore,
+    ui::{Ui, WindowInfo},
     view::View,
 };
