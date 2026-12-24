@@ -7,8 +7,12 @@ use expie_text::TextStore;
 
 /// Store with the parts required by the terms of `expie`.
 ///
+/// Wrapped by [`Kit::store`].
+///
 /// A store that contains a `UiStore` can provide access to a part by calling
 /// the same method of the `UiStore`.
+///
+/// [`Kit::store`]: crate::Kit::store
 #[derive(Debug)]
 pub struct UiStore<'id> {
     /// Layout part of the store.
