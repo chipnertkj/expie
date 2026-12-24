@@ -6,8 +6,15 @@ use expie_mouse::input::MouseInput;
 use expie_paint::{Scene, kurbo::Size, peniko::Color};
 use expie_ui::{Kit, Screen, Ui, WindowInfo, error::BuildError};
 use expie_window::winit::event_loop::EventLoopProxy;
+use serde::{Serialize, de::DeserializeOwned};
 
 use crate::{AppWindow, WindowHandle, handle::SentChangeFn, window::WindowOptions};
+#[cfg(feature = "hot-reload")]
+use crate::{
+    error::ReloadError,
+    saved::SavedState,
+    window::{Reload, SaveFn},
+};
 
 /// Contents and behavior of a window, for any type of user interface.
 pub(crate) trait Content {
@@ -36,23 +43,82 @@ pub(crate) trait Content {
 
     /// Whether the condition passed to [`AppWindow::close_when`] is true.
     fn is_finished(&self) -> bool;
+
+    /// Save the state, if there is a state to save.
+    #[cfg(feature = "hot-reload")]
+    #[expect(dead_code, reason = "code is not replaced yet")]
+    fn save(&self) -> Option<Result<SavedState, ReloadError>>;
 }
 
 /// Create the state of a user interface, and the [`Content`] that shows it.
 pub(crate) fn open<U, S, K>(window: AppWindow<U, S>, proxy: EventLoopProxy<()>) -> Box<dyn Content>
 where
     U: Ui<K> + 'static,
+    S: Serialize + DeserializeOwned + 'static,
     K: Kit<Input: From<MouseInput>> + Default,
 {
-    let AppWindow { open, options, .. } = window;
+    #[cfg(feature = "hot-reload")]
+    let save = window.reload.map(|Reload { save, .. }| save_state(save));
     let (sender, changes) = mpsc::channel();
-    let ui = open(WindowHandle { sender, proxy });
+    let ui = (window.open)(WindowHandle { sender, proxy });
     Box::new(UiContent {
         ui,
         screen: Screen::default(),
         changes,
-        options,
+        options: window.options,
+        #[cfg(feature = "hot-reload")]
+        save,
     })
+}
+
+/// Create the state of a user interface from a saved one, and the [`Content`]
+/// that shows it.
+///
+/// If `window` can't restore a state, or if there is no saved state, the state
+/// is created by [`open`].
+///
+/// # Errors
+/// If the function that restores the state returns the error, or if `window`
+/// can't restore a state and `saved` is an error.
+#[cfg(feature = "hot-reload")]
+#[expect(dead_code, reason = "code is not replaced yet")]
+pub(crate) fn reopen<U, S, K>(
+    window: AppWindow<U, S>,
+    saved: Result<Option<&SavedState>, ReloadError>,
+    proxy: EventLoopProxy<()>,
+) -> Result<Box<dyn Content>, ReloadError>
+where
+    U: Ui<K> + 'static,
+    S: Serialize + DeserializeOwned + 'static,
+    K: Kit<Input: From<MouseInput>> + Default,
+{
+    let Some(saved) = saved.transpose() else {
+        return Ok(open(window, proxy));
+    };
+    let Some(Reload { save, restore }) = window.reload else {
+        return saved.map(|_| open(window, proxy));
+    };
+    let (sender, changes) = mpsc::channel();
+    let saved = saved.and_then(SavedState::restore);
+    let ui = restore(saved, WindowHandle { sender, proxy })?;
+    Ok(Box::new(UiContent {
+        ui,
+        screen: Screen::default(),
+        changes,
+        options: window.options,
+        save: Some(save_state(save)),
+    }))
+}
+
+/// Function that saves the state of a user interface, if it has a state to
+/// save.
+#[cfg(feature = "hot-reload")]
+type SaveStateFn<U> = Box<dyn Fn(&U) -> Option<Result<SavedState, ReloadError>>>;
+
+/// Create a function that saves the part of the state returned by `save`.
+#[cfg(feature = "hot-reload")]
+fn save_state<U: 'static, S: Serialize + 'static>(save: SaveFn<U, S>) -> SaveStateFn<U> {
+    Box::new(move |ui| save(ui).as_ref().map(SavedState::save))
 }
 
 /// [`Content`] of a window that shows a [`Ui`].
@@ -65,6 +131,9 @@ struct UiContent<U: Ui<K>, K: Kit> {
     changes: Receiver<SentChangeFn<U>>,
     /// How the window looks and behaves.
     options: WindowOptions<U>,
+    /// Saves the state, see [`AppWindow::on_reload`].
+    #[cfg(feature = "hot-reload")]
+    save: Option<SaveStateFn<U>>,
 }
 
 impl<U: Ui<K>, K: Kit<Input: From<MouseInput>>> Content for UiContent<U, K> {
@@ -107,5 +176,10 @@ impl<U: Ui<K>, K: Kit<Input: From<MouseInput>>> Content for UiContent<U, K> {
 
     fn is_finished(&self) -> bool {
         (self.options.close_when)(&self.ui)
+    }
+
+    #[cfg(feature = "hot-reload")]
+    fn save(&self) -> Option<Result<SavedState, ReloadError>> {
+        self.save.as_ref().and_then(|save| save(&self.ui))
     }
 }

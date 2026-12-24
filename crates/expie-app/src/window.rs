@@ -32,12 +32,18 @@ pub struct AppWindow<U, S = ()> {
     pub(crate) options: WindowOptions<U>,
     /// Keeps the state when the code is replaced, see [`Self::on_reload`].
     #[debug(skip)]
-    #[expect(dead_code, reason = "code is not replaced yet")]
+    #[cfg_attr(
+        not(feature = "hot-reload"),
+        expect(dead_code, reason = "code is not replaced")
+    )]
     pub(crate) reload: Option<Reload<U, S>>,
 }
 
 /// Functions that keep the state when the code of a running app is replaced.
-#[expect(dead_code, reason = "code is not replaced yet")]
+#[cfg_attr(
+    not(feature = "hot-reload"),
+    expect(dead_code, reason = "code is not replaced")
+)]
 pub(crate) struct Reload<U, S> {
     /// Gets the part of the state to save.
     pub(crate) save: SaveFn<U, S>,
@@ -46,7 +52,7 @@ pub(crate) struct Reload<U, S> {
 }
 
 /// Function that gets the part of the state to save, if there is any.
-type SaveFn<U, S> = Box<dyn Fn(&U) -> Option<S>>;
+pub(crate) type SaveFn<U, S> = Box<dyn Fn(&U) -> Option<S>>;
 
 /// Function that creates the state of a user interface after the code was
 /// replaced.
