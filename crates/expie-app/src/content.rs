@@ -39,12 +39,12 @@ pub(crate) trait Content {
 }
 
 /// Create the state of a user interface, and the [`Content`] that shows it.
-pub(crate) fn open<U, K>(window: AppWindow<U>, proxy: EventLoopProxy<()>) -> Box<dyn Content>
+pub(crate) fn open<U, S, K>(window: AppWindow<U, S>, proxy: EventLoopProxy<()>) -> Box<dyn Content>
 where
     U: Ui<K> + 'static,
     K: Kit<Input: From<MouseInput>> + Default,
 {
-    let AppWindow { open, options } = window;
+    let AppWindow { open, options, .. } = window;
     let (sender, changes) = mpsc::channel();
     let ui = open(WindowHandle { sender, proxy });
     Box::new(UiContent {

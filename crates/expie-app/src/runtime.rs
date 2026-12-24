@@ -15,6 +15,7 @@ use expie_window::{
         window::{Window, WindowId},
     },
 };
+use serde::{Serialize, de::DeserializeOwned};
 
 use crate::{
     AppWindow,
@@ -31,9 +32,10 @@ use crate::{
 /// [`RunError`] for all of the reasons.
 ///
 /// [`window`]: crate::window()
-pub fn run<U, K>(app: impl Fn() -> AppWindow<U>) -> Result<(), RunError>
+pub fn run<U, S, K>(app: impl Fn() -> AppWindow<U, S>) -> Result<(), RunError>
 where
     U: Ui<K> + 'static,
+    S: Serialize + DeserializeOwned + 'static,
     K: Kit<Input: From<MouseInput>> + Default,
 {
     let event_loop = EventLoop::new()?;

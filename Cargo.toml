@@ -25,6 +25,8 @@ generativity = "1.2.1"
 derive_more = "2.1.1"
 delegate-match = "0.2.0"
 smallvec = "1.15.1"
+# Serialization
+serde = "1.0.228"
 # Traits
 num-traits = "0.2.19"
 # Graphics

@@ -1,5 +1,7 @@
 //! Error types defined in this crate.
 
+use std::fmt::{self, Display, Formatter};
+
 use expie_mouse::error::ListenError;
 use expie_ui::error::BuildError;
 use expie_window::{
@@ -34,3 +36,41 @@ pub enum RunError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error, miette::Diagnostic)]
 #[error("window is closed")]
 pub struct WindowClosedError;
+
+/// Error that may occur when the code of a running app is replaced.
+#[derive(Debug, Clone, thiserror::Error, miette::Diagnostic)]
+#[non_exhaustive]
+pub enum ReloadError {
+    /// The state can't be saved before replacing the code.
+    #[error("state can't be saved{_0}")]
+    Save(StateError),
+    /// The new code can't use the state saved by the previous code.
+    #[error("saved state can't be restored{_0}")]
+    Restore(StateError),
+    /// The view of the new code can't be drawn.
+    #[error(transparent)]
+    Build(#[from] BuildError),
+}
+
+/// Part of a state that can't be saved or restored, with the reason.
+#[derive(Debug, Clone)]
+pub struct StateError {
+    /// Name of the part, or [`None`] for the whole state.
+    pub(crate) path: Option<String>,
+    /// Why the part can't be saved or restored.
+    pub(crate) reason: String,
+    /// How to fix the error.
+    pub(crate) help: &'static str,
+}
+
+/// Lines that follow the message of a [`ReloadError`].
+impl Display for StateError {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        let Self { path, reason, help } = self;
+        write!(f, "\n  ")?;
+        if let Some(path) = path {
+            write!(f, "`{path}`: ")?;
+        }
+        write!(f, "{reason}\n  help: {help}")
+    }
+}

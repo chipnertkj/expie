@@ -11,6 +11,7 @@ expie-paint.workspace = true
 expie-ui.workspace = true
 expie-window.workspace = true
 miette = { workspace = true, features = ["derive"] }
+serde.workspace = true
 thiserror.workspace = true
 
 [lints]
@@ -22,3 +23,5 @@ expie-input.workspace = true
 expie-layout.workspace = true
 expie-text.workspace = true
 miette = { workspace = true, features = ["fancy"] }
+serde = { workspace = true, features = ["derive"] }
+

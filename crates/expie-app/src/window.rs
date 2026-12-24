@@ -4,8 +4,9 @@ use expie_paint::{
     kurbo::Size,
     peniko::{Color, color::palette::css},
 };
+use serde::{Serialize, de::DeserializeOwned};
 
-use crate::WindowHandle;
+use crate::{WindowHandle, error::ReloadError};
 
 /// Function that changes the state of a user interface.
 type ChangeFn<U> = Box<dyn FnMut(&mut U)>;
@@ -15,19 +16,42 @@ type ConditionFn<U> = Box<dyn Fn(&U) -> bool>;
 
 /// Description of a window that shows a [`Ui`].
 ///
+/// `S` is the part of the state that is saved by [`Self::on_reload`].
+///
 /// Created by [`window`], and opened by [`run`].
 ///
 /// [`Ui`]: expie_ui::Ui
 /// [`run`]: crate::run
 #[derive(derive_more::Debug)]
 #[must_use = "a window is opened by `run`"]
-pub struct AppWindow<U> {
+pub struct AppWindow<U, S = ()> {
     /// Creates the user interface.
     #[debug(skip)]
     pub(crate) open: Box<dyn FnOnce(WindowHandle<U>) -> U>,
     /// How the window looks and behaves.
     pub(crate) options: WindowOptions<U>,
+    /// Keeps the state when the code is replaced, see [`Self::on_reload`].
+    #[debug(skip)]
+    #[expect(dead_code, reason = "code is not replaced yet")]
+    pub(crate) reload: Option<Reload<U, S>>,
 }
+
+/// Functions that keep the state when the code of a running app is replaced.
+#[expect(dead_code, reason = "code is not replaced yet")]
+pub(crate) struct Reload<U, S> {
+    /// Gets the part of the state to save.
+    pub(crate) save: SaveFn<U, S>,
+    /// Creates the state from the part that was saved.
+    pub(crate) restore: RestoreFn<U, S>,
+}
+
+/// Function that gets the part of the state to save, if there is any.
+type SaveFn<U, S> = Box<dyn Fn(&U) -> Option<S>>;
+
+/// Function that creates the state of a user interface after the code was
+/// replaced.
+type RestoreFn<U, S> =
+    Box<dyn FnOnce(Result<S, ReloadError>, WindowHandle<U>) -> Result<U, ReloadError>>;
 
 /// How a window looks and behaves.
 #[derive(derive_more::Debug)]
@@ -107,10 +131,96 @@ pub fn window<U>(open: impl FnOnce(WindowHandle<U>) -> U + 'static) -> AppWindow
             close_when: Box::new(|_| false),
             on_close_request: None,
         },
+        reload: None,
     }
 }
 
 impl<U> AppWindow<U> {
+    /// Keep the state when the code of the running app is replaced.
+    ///
+    /// The previous code calls `save` to get the part of the state to keep. The
+    /// new code then calls `restore` with this part to create the state again.
+    /// Without this method, the state is created by the function passed to
+    /// [`window`] each time the code is replaced.
+    ///
+    /// `restore` receives an error if the state can't be used by the new code,
+    /// or if the new view can't be drawn. It can either return a state that
+    /// shows the error, or return the error, which closes the window and is
+    /// then returned by [`run`]. While `save` returns [`None`], the part that
+    /// was saved last is kept, so a state that shows an error should return
+    /// [`None`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use expie_app::{AppWindow, WindowHandle, error::ReloadError, window};
+    /// # use expie_layout::term_prelude::*;
+    /// # use expie_text::term_prelude::*;
+    /// # use expie_ui::{Ui, View, WindowInfo};
+    /// # use serde::{Deserialize, Serialize};
+    /// #[derive(Clone, Default, Serialize, Deserialize)]
+    /// #[serde(default)]
+    /// struct Notes {
+    ///     contents: String,
+    /// }
+    ///
+    /// enum App {
+    ///     Open(Notes),
+    ///     Broken(ReloadError),
+    /// }
+    ///
+    /// impl App {
+    ///     fn save(&self) -> Option<Notes> {
+    ///         match self {
+    ///             Self::Open(notes) => Some(notes.clone()),
+    ///             Self::Broken(_) => None,
+    ///         }
+    ///     }
+    ///
+    ///     fn restore(
+    ///         notes: Result<Notes, ReloadError>,
+    ///         _handle: WindowHandle<Self>,
+    ///     ) -> Result<Self, ReloadError> {
+    ///         Ok(notes.map_or_else(Self::Broken, Self::Open))
+    ///     }
+    /// }
+    ///
+    /// impl Ui for App {
+    ///     type Msg = ();
+    ///
+    ///     fn update(&mut self, (): ()) {}
+    ///
+    ///     fn view<'id>(&self, _window: &WindowInfo) -> impl View<'id, ()> {
+    ///         text(match self {
+    ///             Self::Open(notes) => notes.contents.clone(),
+    ///             Self::Broken(error) => error.to_string(),
+    ///         })
+    ///     }
+    /// }
+    ///
+    /// fn app() -> AppWindow<App, Notes> {
+    ///     window(|_| App::Open(Notes::default())).on_reload(App::save, App::restore)
+    /// }
+    /// ```
+    ///
+    /// [`run`]: crate::run
+    pub fn on_reload<S: Serialize + DeserializeOwned>(
+        self,
+        save: impl Fn(&U) -> Option<S> + 'static,
+        restore: impl FnOnce(Result<S, ReloadError>, WindowHandle<U>) -> Result<U, ReloadError>
+        + 'static,
+    ) -> AppWindow<U, S> {
+        let Self { open, options, .. } = self;
+        let (save, restore) = (Box::new(save), Box::new(restore));
+        AppWindow {
+            open,
+            options,
+            reload: Some(Reload { save, restore }),
+        }
+    }
+}
+
+impl<U, S> AppWindow<U, S> {
     /// Set the text in the title bar.
     pub fn title(mut self, title: impl Into<String>) -> Self {
         self.options.title = title.into();
