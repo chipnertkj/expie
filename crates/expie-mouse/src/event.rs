@@ -137,8 +137,7 @@ pub struct MouseDrag {
     pub delta: Vec2,
     /// Whether this is the first event of the drag.
     ///
-    /// Use it to begin an undo step or to start recording automation. The event
-    /// can already contain movement.
+    /// Use it to begin an undo step. The event can already contain movement.
     pub first: bool,
     /// Whether this is the last event of the drag.
     ///
