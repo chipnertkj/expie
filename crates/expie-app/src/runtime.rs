@@ -2,12 +2,13 @@
 
 use std::sync::Arc;
 
-use expie_paint::{kurbo::Size, peniko::color::palette::css};
+use expie_paint::kurbo::Size;
 use expie_ui::{Kit, Screen, Ui, WindowInfo};
 use expie_window::{
     Renderer, Surface,
     winit::{
         application::ApplicationHandler,
+        dpi::LogicalSize,
         event::WindowEvent,
         event_loop::{ActiveEventLoop, EventLoop},
         window::{Window, WindowId},
@@ -22,8 +23,10 @@ pub(crate) fn run<U: Ui<K>, K: Kit + Default>(
 ) -> Result<(), RunError> {
     let event_loop = EventLoop::new()?;
     let renderer = Renderer::new()?;
+    let ui = (window.open)();
     let mut runtime = Runtime {
-        ui: (window.open)(),
+        window,
+        ui,
         screen: Screen::default(),
         renderer,
         opened: None,
@@ -40,7 +43,9 @@ struct Opened {
 }
 
 /// Runs a window until it is closed.
-struct Runtime<U: Ui<K>, K: Kit> {
+struct Runtime<'a, U: Ui<K>, K: Kit> {
+    /// Description of the window.
+    window: AppWindow<'a, U, K>,
     /// The user interface shown by the window.
     ui: U,
     /// Builds the view and handles input.
@@ -53,10 +58,13 @@ struct Runtime<U: Ui<K>, K: Kit> {
     result: Result<(), RunError>,
 }
 
-impl<U: Ui<K>, K: Kit> Runtime<U, K> {
+impl<U: Ui<K>, K: Kit> Runtime<'_, U, K> {
     /// Open the window.
     fn open(&mut self, event_loop: &ActiveEventLoop) -> Result<Opened, RunError> {
-        let attributes = Window::default_attributes();
+        let mut attributes = Window::default_attributes().with_title(&self.window.title);
+        if let Some(Size { width, height }) = self.window.size {
+            attributes = attributes.with_inner_size(LogicalSize { width, height });
+        }
         let window = Arc::new(event_loop.create_window(attributes)?);
         let surface = self.renderer.create_surface(window)?;
         Ok(Opened { surface })
@@ -78,7 +86,8 @@ impl<U: Ui<K>, K: Kit> Runtime<U, K> {
             scale,
         };
         let scene = self.screen.build(&mut self.ui, info)?;
-        self.renderer.present(surface, scene, css::BLACK)?;
+        let background = self.window.background;
+        self.renderer.present(surface, scene, background)?;
         Ok(())
     }
 
@@ -91,7 +100,7 @@ impl<U: Ui<K>, K: Kit> Runtime<U, K> {
     }
 }
 
-impl<U: Ui<K>, K: Kit> ApplicationHandler for Runtime<U, K> {
+impl<U: Ui<K>, K: Kit> ApplicationHandler for Runtime<'_, U, K> {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.opened.is_none() {
             let opened = self.open(event_loop);
