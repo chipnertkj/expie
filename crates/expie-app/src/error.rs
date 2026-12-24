@@ -1,5 +1,6 @@
 //! Error types defined in this crate.
 
+use expie_mouse::error::ListenError;
 use expie_ui::error::BuildError;
 use expie_window::{
     error::RenderError,
@@ -18,6 +19,9 @@ pub enum RunError {
     /// The window can't be created.
     #[error("window can't be created")]
     Window(#[from] OsError),
+    /// Input from the mouse can't be received.
+    #[error("mouse input can't be received")]
+    Mouse(#[from] ListenError),
     /// The graphics device can't be used.
     #[error("window can't be drawn to")]
     Render(#[from] RenderError),

@@ -2,6 +2,7 @@
 
 use std::marker::PhantomData;
 
+use expie_mouse::input::MouseInput;
 use expie_paint::{
     kurbo::Size,
     peniko::{Color, color::palette::css},
@@ -34,6 +35,40 @@ pub struct AppWindow<'a, U: Ui<K>, K: Kit = AllInputs> {
 ///
 /// Use the methods of [`AppWindow`] to change how the window looks, then call
 /// [`AppWindow::run`] to open it.
+///
+/// # Examples
+///
+/// ```no_run
+/// # use expie_app::window;
+/// # use expie_input::term_prelude::*;
+/// # use expie_layout::term_prelude::*;
+/// # use expie_mouse::term_prelude::*;
+/// # use expie_paint::{peniko::color::palette::css, term_prelude::*};
+/// # use expie_ui::{Ui, View, WindowInfo};
+/// struct Light {
+///     on: bool,
+/// }
+///
+/// impl Ui for Light {
+///     type Msg = ();
+///
+///     fn update(&mut self, (): ()) {
+///         self.on = !self.on;
+///     }
+///
+///     fn view<'id>(&self, _window: &WindowInfo) -> impl View<'id, ()> {
+///         let color = if self.on { css::GOLD } else { css::DIM_GRAY };
+///         let light = move |()| rounded(20).fill(color);
+///         let light = area().contents(light).on_mouse_click(());
+///         align().child(frame(40, 40).child(light))
+///     }
+/// }
+///
+/// fn main() -> miette::Result<()> {
+///     window(|| Light { on: false }).title("Light").run()?;
+///     Ok(())
+/// }
+/// ```
 pub fn window<'a, U: Ui<K>, K: Kit>(open: impl FnMut() -> U + 'a) -> AppWindow<'a, U, K> {
     AppWindow {
         open: Box::new(open),
@@ -73,6 +108,7 @@ impl<U: Ui<K>, K: Kit> AppWindow<'_, U, K> {
     pub fn run(self) -> Result<(), RunError>
     where
         K: Default,
+        K::Input: From<MouseInput>,
     {
         runtime::run(self)
     }

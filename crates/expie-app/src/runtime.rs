@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use expie_mouse::{MouseListener, input::MouseInput};
 use expie_paint::kurbo::Size;
 use expie_ui::{Kit, Screen, Ui, WindowInfo};
 use expie_window::{
@@ -20,7 +21,10 @@ use crate::{AppWindow, error::RunError};
 /// Open a window, and wait until it is closed.
 pub(crate) fn run<U: Ui<K>, K: Kit + Default>(
     mut window: AppWindow<'_, U, K>,
-) -> Result<(), RunError> {
+) -> Result<(), RunError>
+where
+    K::Input: From<MouseInput>,
+{
     let event_loop = EventLoop::new()?;
     let renderer = Renderer::new()?;
     let ui = (window.open)();
@@ -40,6 +44,8 @@ pub(crate) fn run<U: Ui<K>, K: Kit + Default>(
 struct Opened {
     /// Contents of the window.
     surface: Surface,
+    /// Receives input from the mouse.
+    mouse: MouseListener,
 }
 
 /// Runs a window until it is closed.
@@ -58,7 +64,10 @@ struct Runtime<'a, U: Ui<K>, K: Kit> {
     result: Result<(), RunError>,
 }
 
-impl<U: Ui<K>, K: Kit> Runtime<'_, U, K> {
+impl<U: Ui<K>, K: Kit> Runtime<'_, U, K>
+where
+    K::Input: From<MouseInput>,
+{
     /// Open the window.
     fn open(&mut self, event_loop: &ActiveEventLoop) -> Result<Opened, RunError> {
         let mut attributes = Window::default_attributes().with_title(&self.window.title);
@@ -66,13 +75,14 @@ impl<U: Ui<K>, K: Kit> Runtime<'_, U, K> {
             attributes = attributes.with_inner_size(LogicalSize { width, height });
         }
         let window = Arc::new(event_loop.create_window(attributes)?);
+        let mouse = MouseListener::new(&window, event_loop.owned_display_handle())?;
         let surface = self.renderer.create_surface(window)?;
-        Ok(Opened { surface })
+        Ok(Opened { surface, mouse })
     }
 
     /// Build the view and show it.
     fn draw(&mut self) -> Result<(), RunError> {
-        let Some(Opened { surface }) = &mut self.opened else {
+        let Some(Opened { surface, .. }) = &mut self.opened else {
             return Ok(());
         };
         let window = surface.window();
@@ -91,6 +101,19 @@ impl<U: Ui<K>, K: Kit> Runtime<'_, U, K> {
         Ok(())
     }
 
+    /// Handle all input received since the last call of this method.
+    fn handle_input(&mut self) {
+        let Some(Opened { surface, mouse }) = &self.opened else {
+            return;
+        };
+        let window = surface.window();
+        for input in mouse.inputs(window.scale_factor()) {
+            if self.screen.input(&mut self.ui, input.into()) {
+                window.request_redraw();
+            }
+        }
+    }
+
     /// Close the window after an error.
     fn finish(&mut self, event_loop: &ActiveEventLoop, result: Result<(), RunError>) {
         if result.is_err() {
@@ -100,7 +123,10 @@ impl<U: Ui<K>, K: Kit> Runtime<'_, U, K> {
     }
 }
 
-impl<U: Ui<K>, K: Kit> ApplicationHandler for Runtime<'_, U, K> {
+impl<U: Ui<K>, K: Kit> ApplicationHandler for Runtime<'_, U, K>
+where
+    K::Input: From<MouseInput>,
+{
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.opened.is_none() {
             let opened = self.open(event_loop);
@@ -117,7 +143,7 @@ impl<U: Ui<K>, K: Kit> ApplicationHandler for Runtime<'_, U, K> {
                 Ok(())
             }
             WindowEvent::Resized(_) | WindowEvent::Occluded(false) => {
-                if let Some(Opened { surface }) = &self.opened {
+                if let Some(Opened { surface, .. }) = &self.opened {
                     surface.window().request_redraw();
                 }
                 return;
@@ -125,5 +151,9 @@ impl<U: Ui<K>, K: Kit> ApplicationHandler for Runtime<'_, U, K> {
             _ => return,
         };
         self.finish(event_loop, result);
+    }
+
+    fn about_to_wait(&mut self, _event_loop: &ActiveEventLoop) {
+        self.handle_input();
     }
 }

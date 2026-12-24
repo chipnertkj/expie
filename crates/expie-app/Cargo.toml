@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 derive_more = { workspace = true, features = ["debug"] }
+expie-mouse.workspace = true
 expie-paint.workspace = true
 expie-ui.workspace = true
 expie-window.workspace = true
@@ -14,3 +15,7 @@ thiserror.workspace = true
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+expie-input.workspace = true
+expie-layout.workspace = true
