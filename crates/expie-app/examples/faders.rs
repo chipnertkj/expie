@@ -135,6 +135,6 @@ fn main() -> miette::Result<()> {
         value,
         muted: false,
     });
-    window(|| Mixer { channels }).title("faders").run()?;
+    window(|_| Mixer { channels }).title("faders").run()?;
     Ok(())
 }

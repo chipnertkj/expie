@@ -1,6 +1,9 @@
 //! Event loop that runs a window.
 
-use std::sync::Arc;
+use std::sync::{
+    Arc,
+    mpsc::{self, Receiver},
+};
 
 use expie_mouse::{MouseListener, input::MouseInput};
 use expie_paint::kurbo::Size;
@@ -16,7 +19,7 @@ use expie_window::{
     },
 };
 
-use crate::{AppWindow, error::RunError};
+use crate::{AppWindow, WindowHandle, error::RunError, handle::SentChangeFn};
 
 /// Open a window, and wait until it is closed.
 pub(crate) fn run<U: Ui<K>, K: Kit + Default>(mut window: AppWindow<'_, U>) -> Result<(), RunError>
@@ -24,12 +27,14 @@ where
     K::Input: From<MouseInput>,
 {
     let event_loop = EventLoop::new()?;
-    window.handle.connect(event_loop.create_proxy());
     let renderer = Renderer::new()?;
-    let ui = (window.open)();
+    let (sender, changes) = mpsc::channel();
+    let proxy = event_loop.create_proxy();
+    let ui = (window.open)(WindowHandle { sender, proxy });
     let mut runtime = Runtime {
         window,
         ui,
+        changes,
         screen: Screen::default(),
         renderer,
         opened: None,
@@ -53,6 +58,8 @@ struct Runtime<'a, U: Ui<K>, K: Kit> {
     window: AppWindow<'a, U>,
     /// The user interface shown by the window.
     ui: U,
+    /// Receives changes from other threads.
+    changes: Receiver<SentChangeFn<U>>,
     /// Builds the view and handles input.
     screen: Screen<U, K>,
     /// Graphics state.
@@ -116,7 +123,7 @@ where
     /// Make all changes sent by other threads.
     fn make_changes(&mut self) {
         let mut changed = false;
-        for change in self.window.changes.try_iter() {
+        for change in self.changes.try_iter() {
             change(&mut self.ui);
             changed = true;
         }
