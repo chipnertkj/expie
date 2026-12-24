@@ -101,4 +101,10 @@ pub trait Kit: Sized + 'static {
         input: Self::Input,
         shown: &UiFrame<Self::Binding<E>>,
     ) -> InputResponse<E>;
+
+    /// Continue gestures that are handled once per frame, such as a drag.
+    ///
+    /// Called before the next frame is built. Returns the effects of the
+    /// handlers that were called.
+    fn continue_input<E: 'static>(&mut self, shown: &UiFrame<Self::Binding<E>>) -> Vec<E>;
 }

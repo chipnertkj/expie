@@ -52,6 +52,11 @@ impl Kit for AllInputs {
     ) -> InputResponse<E> {
         self.mouse.handle(input, &shown.areas, &shown.bindings)
     }
+
+    fn continue_input<E: 'static>(&mut self, shown: &UiFrame<Self::Binding<E>>) -> Vec<E> {
+        let effect = self.mouse.drag(&shown.areas, &shown.bindings);
+        effect.into_iter().collect()
+    }
 }
 
 /// Store of the [`AllInputs`] kit.

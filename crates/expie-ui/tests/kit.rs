@@ -198,6 +198,10 @@ impl Kit for Rack {
             redraw: true,
         }
     }
+
+    fn continue_input<E: 'static>(&mut self, _shown: &UiFrame<Self::Binding<E>>) -> Vec<E> {
+        Vec::new()
+    }
 }
 
 /// View for all kits that have a mouse.
