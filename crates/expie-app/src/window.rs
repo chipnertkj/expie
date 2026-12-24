@@ -1,7 +1,5 @@
 //! Description of a window to open.
 
-use std::marker::PhantomData;
-
 use expie_mouse::input::MouseInput;
 use expie_paint::{
     kurbo::Size,
@@ -30,8 +28,12 @@ pub struct AppWindow<'a, U: Ui<K>, K: Kit = AllInputs> {
     /// Decides when to close the window.
     #[debug(skip)]
     pub(crate) close_when: Box<dyn Fn(&U) -> bool + 'a>,
-    /// The kit used by the view.
-    kit: PhantomData<K>,
+    /// Creates a message for [`Ui::update`] each time the close button of the
+    /// window is clicked.
+    ///
+    /// If this is [`None`], the button closes the window.
+    #[debug(skip)]
+    pub(crate) on_close_request: Option<Box<dyn Fn() -> U::Msg + 'a>>,
 }
 
 /// Create a window that shows the [`Ui`] returned by `open`.
@@ -79,7 +81,7 @@ pub fn window<'a, U: Ui<K>, K: Kit>(open: impl FnMut() -> U + 'a) -> AppWindow<'
         size: None,
         background: css::BLACK,
         close_when: Box::new(|_| false),
-        kit: PhantomData,
+        on_close_request: None,
     }
 }
 
@@ -108,6 +110,17 @@ impl<'a, U: Ui<K>, K: Kit> AppWindow<'a, U, K> {
     /// have changed.
     pub fn close_when(mut self, condition: impl Fn(&U) -> bool + 'a) -> Self {
         self.close_when = Box::new(condition);
+        self
+    }
+
+    /// Change what the close button of the window does.
+    ///
+    /// By default, the button closes the window. After calling this method, it
+    /// passes the message returned by `msg` to [`Ui::update`] instead, for
+    /// example to ask about unsaved changes. The window then has to be closed
+    /// using [`Self::close_when`].
+    pub fn on_close_request(mut self, msg: impl Fn() -> U::Msg + 'a) -> Self {
+        self.on_close_request = Some(Box::new(msg));
         self
     }
 

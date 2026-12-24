@@ -114,6 +114,18 @@ where
         }
     }
 
+    /// Handle a click on the close button of the window.
+    fn request_close(&mut self, event_loop: &ActiveEventLoop) {
+        let Some(msg) = &self.window.on_close_request else {
+            event_loop.exit();
+            return;
+        };
+        self.ui.update(msg());
+        if let Some(Opened { surface, .. }) = &self.opened {
+            surface.window().request_redraw();
+        }
+    }
+
     /// Close the window after an error, or if the condition passed to
     /// [`AppWindow::close_when`] is true.
     fn finish(&mut self, event_loop: &ActiveEventLoop, result: Result<(), RunError>) {
@@ -143,7 +155,7 @@ where
         let result = match event {
             WindowEvent::RedrawRequested => self.draw(),
             WindowEvent::CloseRequested => {
-                event_loop.exit();
+                self.request_close(event_loop);
                 Ok(())
             }
             WindowEvent::Resized(_) | WindowEvent::Occluded(false) => {
