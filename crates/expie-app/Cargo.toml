@@ -5,6 +5,8 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+derive_more = { workspace = true, features = ["debug"] }
+expie-paint.workspace = true
 expie-ui.workspace = true
 expie-window.workspace = true
 miette = { workspace = true, features = ["derive"] }
