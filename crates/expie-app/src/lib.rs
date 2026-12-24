@@ -8,5 +8,6 @@ mod window;
 
 pub use self::{
     handle::WindowHandle,
+    runtime::run,
     window::{AppWindow, window},
 };

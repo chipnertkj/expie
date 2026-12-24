@@ -6,7 +6,7 @@ use std::sync::{
 };
 
 use expie_mouse::{MouseListener, input::MouseInput};
-use expie_paint::kurbo::Size;
+use expie_paint::{kurbo::Size, peniko::Color};
 use expie_ui::{Kit, Screen, Ui, WindowInfo};
 use expie_window::{
     Renderer, Surface,
@@ -19,23 +19,50 @@ use expie_window::{
     },
 };
 
-use crate::{AppWindow, WindowHandle, error::RunError, handle::SentChangeFn};
+use crate::{
+    AppWindow, WindowHandle,
+    error::RunError,
+    handle::SentChangeFn,
+    window::{ChangeFn, ConditionFn},
+};
 
-/// Open a window, and wait until it is closed.
-pub(crate) fn run<U: Ui<K>, K: Kit + Default>(mut window: AppWindow<'_, U>) -> Result<(), RunError>
+/// Open the window described by `app`, and wait until the window is closed.
+///
+/// Has to be called on the main thread. See [`window`] for an example.
+///
+/// # Errors
+/// If the window can't be opened, or if its contents can't be drawn. See
+/// [`RunError`] for all of the reasons.
+///
+/// [`window`]: crate::window()
+pub fn run<U, K>(app: impl Fn() -> AppWindow<U>) -> Result<(), RunError>
 where
+    U: Ui<K>,
+    K: Kit + Default,
     K::Input: From<MouseInput>,
 {
     let event_loop = EventLoop::new()?;
     let renderer = Renderer::new()?;
     let (sender, changes) = mpsc::channel();
     let proxy = event_loop.create_proxy();
-    let ui = (window.open)(WindowHandle {
+    let AppWindow {
+        open,
+        title,
+        size,
+        background,
+        close_when,
+        on_close_request,
+    } = app();
+    let ui = open(WindowHandle {
         sender,
         proxy: proxy.clone(),
     });
     let mut runtime = Runtime {
-        window,
+        title,
+        size,
+        background,
+        close_when,
+        on_close_request,
         ui,
         changes,
         screen: Screen::default(),
@@ -57,9 +84,18 @@ struct Opened {
 }
 
 /// Runs a window until it is closed.
-struct Runtime<'a, U: Ui<K>, K: Kit> {
-    /// Description of the window.
-    window: AppWindow<'a, U>,
+struct Runtime<U: Ui<K>, K: Kit> {
+    /// Text in the title bar.
+    title: String,
+    /// Initial size of the contents, see [`AppWindow::size`].
+    size: Option<Size>,
+    /// Color to fill the window with before drawing the view.
+    background: Color,
+    /// Decides when to close the window.
+    close_when: ConditionFn<U>,
+    /// Changes the state when the close button is clicked, see
+    /// [`AppWindow::on_close_request`].
+    on_close_request: Option<ChangeFn<U>>,
     /// The user interface shown by the window.
     ui: U,
     /// Receives changes from other threads.
@@ -72,18 +108,18 @@ struct Runtime<'a, U: Ui<K>, K: Kit> {
     renderer: Renderer,
     /// The window, if it is open.
     opened: Option<Opened>,
-    /// Returned by [`AppWindow::run`] once the window is closed.
+    /// Returned by [`run`] once the window is closed.
     result: Result<(), RunError>,
 }
 
-impl<U: Ui<K>, K: Kit> Runtime<'_, U, K>
+impl<U: Ui<K>, K: Kit> Runtime<U, K>
 where
     K::Input: From<MouseInput>,
 {
     /// Open the window.
     fn open(&mut self, event_loop: &ActiveEventLoop) -> Result<Opened, RunError> {
-        let mut attributes = Window::default_attributes().with_title(&self.window.title);
-        if let Some(Size { width, height }) = self.window.size {
+        let mut attributes = Window::default_attributes().with_title(&self.title);
+        if let Some(Size { width, height }) = self.size {
             attributes = attributes.with_inner_size(LogicalSize { width, height });
         }
         let window = Arc::new(event_loop.create_window(attributes)?);
@@ -108,7 +144,7 @@ where
             scale,
         };
         let scene = self.screen.build(&mut self.ui, info)?;
-        let background = self.window.background;
+        let background = self.background;
         self.renderer.present(surface, scene, background)?;
         Ok(())
     }
@@ -140,7 +176,7 @@ where
 
     /// Handle a click on the close button of the window.
     fn request_close(&mut self, event_loop: &ActiveEventLoop) {
-        let Some(change) = &mut self.window.on_close_request else {
+        let Some(change) = &mut self.on_close_request else {
             event_loop.exit();
             return;
         };
@@ -157,7 +193,7 @@ where
         if is_err {
             self.result = result;
         }
-        if is_err || (self.window.close_when)(&self.ui) {
+        if is_err || (self.close_when)(&self.ui) {
             event_loop.exit();
             // The event loop only exits after another event, so send one.
             // This can only fail if the event loop is already gone.
@@ -166,7 +202,7 @@ where
     }
 }
 
-impl<U: Ui<K>, K: Kit> ApplicationHandler for Runtime<'_, U, K>
+impl<U: Ui<K>, K: Kit> ApplicationHandler for Runtime<U, K>
 where
     K::Input: From<MouseInput>,
 {

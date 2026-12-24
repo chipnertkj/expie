@@ -1,26 +1,30 @@
 //! Description of a window to open.
 
-use expie_mouse::input::MouseInput;
 use expie_paint::{
     kurbo::Size,
     peniko::{Color, color::palette::css},
 };
-use expie_ui::{Kit, Ui};
 
-use crate::{WindowHandle, error::RunError, runtime};
+use crate::WindowHandle;
 
 /// Function that changes the state of a user interface.
-type ChangeFn<'a, U> = Box<dyn FnMut(&mut U) + 'a>;
+pub(crate) type ChangeFn<U> = Box<dyn FnMut(&mut U)>;
 
-/// Window that shows a [`Ui`].
+/// Function that checks the state of a user interface.
+pub(crate) type ConditionFn<U> = Box<dyn Fn(&U) -> bool>;
+
+/// Description of a window that shows a [`Ui`].
 ///
-/// Created by [`window`], and opened by [`Self::run`].
+/// Created by [`window`], and opened by [`run`].
+///
+/// [`Ui`]: expie_ui::Ui
+/// [`run`]: crate::run
 #[derive(derive_more::Debug)]
 #[must_use = "a window is opened by `run`"]
-pub struct AppWindow<'a, U> {
+pub struct AppWindow<U> {
     /// Creates the user interface.
     #[debug(skip)]
-    pub(crate) open: Box<dyn FnMut(WindowHandle<U>) -> U + 'a>,
+    pub(crate) open: Box<dyn FnOnce(WindowHandle<U>) -> U>,
     /// Text in the title bar.
     pub(crate) title: String,
     /// Initial size of the contents in scene units, or [`None`] to let the
@@ -30,26 +34,26 @@ pub struct AppWindow<'a, U> {
     pub(crate) background: Color,
     /// Decides when to close the window.
     #[debug(skip)]
-    pub(crate) close_when: Box<dyn Fn(&U) -> bool + 'a>,
+    pub(crate) close_when: ConditionFn<U>,
     /// Changes the state each time the close button of the window is clicked.
     ///
     /// If this is [`None`], the button closes the window.
     #[debug(skip)]
-    pub(crate) on_close_request: Option<ChangeFn<'a, U>>,
+    pub(crate) on_close_request: Option<ChangeFn<U>>,
 }
 
-/// Create a window that shows the [`Ui`] returned by `open`.
+/// Describe a window that shows the [`Ui`] returned by `open`.
 ///
 /// `open` receives a [`WindowHandle`], which other threads can use to change
 /// the state of the user interface.
 ///
 /// Use the methods of [`AppWindow`] to change how the window looks and when it
-/// closes, then call [`AppWindow::run`] to open it.
+/// closes, and [`run`] to open it.
 ///
 /// # Examples
 ///
 /// ```no_run
-/// # use expie_app::window;
+/// # use expie_app::{AppWindow, run, window};
 /// # use expie_input::term_prelude::*;
 /// # use expie_layout::term_prelude::*;
 /// # use expie_mouse::term_prelude::*;
@@ -74,12 +78,19 @@ pub struct AppWindow<'a, U> {
 ///     }
 /// }
 ///
+/// fn light() -> AppWindow<Light> {
+///     window(|_| Light { on: false }).title("Light")
+/// }
+///
 /// fn main() -> miette::Result<()> {
-///     window(|_| Light { on: false }).title("Light").run()?;
+///     run(light)?;
 ///     Ok(())
 /// }
 /// ```
-pub fn window<'a, U>(open: impl FnMut(WindowHandle<U>) -> U + 'a) -> AppWindow<'a, U> {
+///
+/// [`Ui`]: expie_ui::Ui
+/// [`run`]: crate::run
+pub fn window<U>(open: impl FnOnce(WindowHandle<U>) -> U + 'static) -> AppWindow<U> {
     AppWindow {
         open: Box::new(open),
         title: String::new(),
@@ -90,7 +101,7 @@ pub fn window<'a, U>(open: impl FnMut(WindowHandle<U>) -> U + 'a) -> AppWindow<'
     }
 }
 
-impl<'a, U> AppWindow<'a, U> {
+impl<U> AppWindow<U> {
     /// Set the text in the title bar.
     pub fn title(mut self, title: impl Into<String>) -> Self {
         self.title = title.into();
@@ -113,7 +124,7 @@ impl<'a, U> AppWindow<'a, U> {
     ///
     /// The condition is checked each time the state of the user interface may
     /// have changed.
-    pub fn close_when(mut self, condition: impl Fn(&U) -> bool + 'a) -> Self {
+    pub fn close_when(mut self, condition: impl Fn(&U) -> bool + 'static) -> Self {
         self.close_when = Box::new(condition);
         self
     }
@@ -124,24 +135,8 @@ impl<'a, U> AppWindow<'a, U> {
     /// button calls `change` with the state of the user interface instead, for
     /// example to ask about unsaved changes. The window then has to be closed
     /// using [`Self::close_when`].
-    pub fn on_close_request(mut self, change: impl FnMut(&mut U) + 'a) -> Self {
+    pub fn on_close_request(mut self, change: impl FnMut(&mut U) + 'static) -> Self {
         self.on_close_request = Some(Box::new(change));
         self
-    }
-
-    /// Open the window, and wait until it is closed.
-    ///
-    /// Has to be called on the main thread.
-    ///
-    /// # Errors
-    /// If the window can't be opened, or if its contents can't be drawn. See
-    /// [`RunError`] for all of the reasons.
-    pub fn run<K>(self) -> Result<(), RunError>
-    where
-        U: Ui<K>,
-        K: Kit + Default,
-        K::Input: From<MouseInput>,
-    {
-        runtime::run(self)
     }
 }

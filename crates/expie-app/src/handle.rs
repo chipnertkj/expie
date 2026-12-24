@@ -18,7 +18,7 @@ pub(crate) type SentChangeFn<U> = Box<dyn FnOnce(&mut U) + Send>;
 /// Read a file without blocking the window:
 ///
 /// ```no_run
-/// # use expie_app::{WindowHandle, window};
+/// # use expie_app::{WindowHandle, run, window};
 /// # use expie_layout::term_prelude::*;
 /// # use expie_text::term_prelude::*;
 /// # use expie_ui::{Ui, View, WindowInfo};
@@ -44,7 +44,7 @@ pub(crate) type SentChangeFn<U> = Box<dyn FnOnce(&mut U) + Send>;
 /// }
 ///
 /// # fn main() -> miette::Result<()> {
-/// window(Notes::open).run()?;
+/// run(|| window(Notes::open))?;
 /// # Ok(())
 /// # }
 /// ```

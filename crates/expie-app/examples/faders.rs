@@ -4,7 +4,7 @@
 //! - Double click a fader to reset it.
 //! - Right click a fader to mute it.
 
-use expie_app::window;
+use expie_app::{AppWindow, run, window};
 use expie_elab::trait_prelude::*;
 use expie_input::{Modifiers, term_prelude::*};
 use expie_layout::term_prelude::*;
@@ -130,11 +130,16 @@ impl Ui for Mixer {
     }
 }
 
-fn main() -> miette::Result<()> {
+/// Describe the window of the app.
+fn mixer() -> AppWindow<Mixer> {
     let channels = [0.25, 0.5, 0.75, 1.].map(|value| Channel {
         value,
         muted: false,
     });
-    window(|_| Mixer { channels }).title("faders").run()?;
+    window(move |_| Mixer { channels }).title("faders")
+}
+
+fn main() -> miette::Result<()> {
+    run(mixer)?;
     Ok(())
 }
