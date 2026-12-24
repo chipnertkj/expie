@@ -7,11 +7,12 @@ use expie_text::TextStore;
 
 /// Store with the parts required by the terms of `expie`.
 ///
-/// Wrapped by [`Kit::store`].
+/// Created by the [`UiHost`] for each pass, and wrapped by [`Kit::store`].
 ///
 /// A store that contains a `UiStore` can provide access to a part by calling
 /// the same method of the `UiStore`.
 ///
+/// [`UiHost`]: crate::UiHost
 /// [`Kit::store`]: crate::Kit::store
 #[derive(Debug)]
 pub struct UiStore<'id> {

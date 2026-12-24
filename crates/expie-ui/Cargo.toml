@@ -5,12 +5,15 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+derive_more = { workspace = true, features = ["debug"] }
 expie-elab.workspace = true
 expie-input.workspace = true
 expie-layout.workspace = true
 expie-mouse.workspace = true
 expie-paint.workspace = true
+expie-solver.workspace = true
 expie-text.workspace = true
+thiserror.workspace = true
 
 [lints]
 workspace = true
