@@ -19,6 +19,8 @@ enum Msg {
     Touch,
     /// The fader was dragged by a vertical distance.
     Move(f64),
+    /// The fader was released.
+    LetGo,
 }
 
 /// State of the test, which records all messages.
@@ -41,7 +43,8 @@ impl Ui for Strip {
     fn view<'id>(&self, _window: &WindowInfo) -> impl View<'id, Msg> {
         let fader = area()
             .on_mouse_press(Msg::Touch)
-            .on_mouse_drag(|drag| Msg::Move(drag.delta.y));
+            .on_mouse_drag(|drag| Msg::Move(drag.delta.y))
+            .on_mouse_release(Msg::LetGo);
         let fader = self.has_fader.then(|| frame(20, 100).child(fader));
         let broken = Array::horizontal().child(align().child(()));
         (fader, self.is_broken.then_some(broken))
@@ -91,6 +94,19 @@ fn movement_between_frames_is_a_single_message() {
     assert_eq!(strip.messages, [Msg::Touch]);
     screen.build(&mut strip, WINDOW).expect("build");
     assert_eq!(strip.messages, [Msg::Touch, Msg::Move(30.)]);
+}
+
+#[test]
+fn removed_controls_are_released() {
+    let (mut strip, mut screen) = open();
+    let press = MouseInputKind::Press(MouseButton::Main, (10., 10.).into());
+    send(&mut strip, &mut screen, press);
+    strip.has_fader = false;
+    screen.build(&mut strip, WINDOW).expect("build");
+    assert_eq!(strip.messages, [Msg::Touch, Msg::LetGo]);
+    let release = MouseInputKind::Release(MouseButton::Main, (10., 10.).into());
+    send(&mut strip, &mut screen, release);
+    assert_eq!(strip.messages, [Msg::Touch, Msg::LetGo]);
 }
 
 #[test]

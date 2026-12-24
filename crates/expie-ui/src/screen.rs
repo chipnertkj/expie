@@ -1,6 +1,7 @@
 //! User interface without a window.
 
 use expie_elab::{Effects, trait_prelude::*};
+use expie_input::InputResponse;
 use expie_layout::{
     primitive::{
         IntoLength as _,
@@ -97,12 +98,27 @@ impl<U: Ui<K>, K: Kit> Screen<U, K> {
     /// If the view can't be drawn. Input is still handled by the last view that
     /// could be drawn.
     pub fn build(&mut self, ui: &mut U, window: WindowInfo) -> Result<&Scene, BuildError> {
+        /// Number of times to repeat a frame. Without a limit, an area that
+        /// moves away from the mouse once it is hovered would repeat the frame
+        /// forever.
+        const MAX_REPEATS: usize = 2;
         if let Some(shown) = &self.shown {
             for msg in self.host.kit.continue_input(shown) {
                 ui.update(msg);
             }
         }
-        let next = self.build_once(ui, window)?;
+        let mut next = self.build_once(ui, window)?;
+        for _ in 0..MAX_REPEATS {
+            let kit = &mut self.host.kit;
+            let InputResponse { effects, redraw } = kit.replace_frame(self.shown.as_ref(), &next);
+            if !redraw {
+                break;
+            }
+            for msg in effects {
+                ui.update(msg);
+            }
+            next = self.build_once(ui, window)?;
+        }
         Ok(&self.shown.insert(next).scene)
     }
 
