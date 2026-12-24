@@ -27,14 +27,17 @@ pub struct AppWindow<'a, U: Ui<K>, K: Kit = AllInputs> {
     pub(crate) size: Option<Size>,
     /// Color to fill the window with before drawing the view.
     pub(crate) background: Color,
+    /// Decides when to close the window.
+    #[debug(skip)]
+    pub(crate) close_when: Box<dyn Fn(&U) -> bool + 'a>,
     /// The kit used by the view.
     kit: PhantomData<K>,
 }
 
 /// Create a window that shows the [`Ui`] returned by `open`.
 ///
-/// Use the methods of [`AppWindow`] to change how the window looks, then call
-/// [`AppWindow::run`] to open it.
+/// Use the methods of [`AppWindow`] to change how the window looks and when it
+/// closes, then call [`AppWindow::run`] to open it.
 ///
 /// # Examples
 ///
@@ -75,11 +78,12 @@ pub fn window<'a, U: Ui<K>, K: Kit>(open: impl FnMut() -> U + 'a) -> AppWindow<'
         title: String::new(),
         size: None,
         background: css::BLACK,
+        close_when: Box::new(|_| false),
         kit: PhantomData,
     }
 }
 
-impl<U: Ui<K>, K: Kit> AppWindow<'_, U, K> {
+impl<'a, U: Ui<K>, K: Kit> AppWindow<'a, U, K> {
     /// Set the text in the title bar.
     pub fn title(mut self, title: impl Into<String>) -> Self {
         self.title = title.into();
@@ -95,6 +99,15 @@ impl<U: Ui<K>, K: Kit> AppWindow<'_, U, K> {
     /// Set the background color of the window, which is black by default.
     pub const fn background(mut self, color: Color) -> Self {
         self.background = color;
+        self
+    }
+
+    /// Close the window as soon as `condition` returns `true`.
+    ///
+    /// The condition is checked each time the state of the user interface may
+    /// have changed.
+    pub fn close_when(mut self, condition: impl Fn(&U) -> bool + 'a) -> Self {
+        self.close_when = Box::new(condition);
         self
     }
 

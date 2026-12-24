@@ -114,10 +114,14 @@ where
         }
     }
 
-    /// Close the window after an error.
+    /// Close the window after an error, or if the condition passed to
+    /// [`AppWindow::close_when`] is true.
     fn finish(&mut self, event_loop: &ActiveEventLoop, result: Result<(), RunError>) {
-        if result.is_err() {
+        let is_err = result.is_err();
+        if is_err {
             self.result = result;
+        }
+        if is_err || (self.window.close_when)(&self.ui) {
             event_loop.exit();
         }
     }
@@ -153,7 +157,8 @@ where
         self.finish(event_loop, result);
     }
 
-    fn about_to_wait(&mut self, _event_loop: &ActiveEventLoop) {
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         self.handle_input();
+        self.finish(event_loop, Ok(()));
     }
 }
