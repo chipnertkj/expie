@@ -2,6 +2,7 @@
 
 pub mod error;
 
+mod content;
 mod handle;
 mod runtime;
 mod window;

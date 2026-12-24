@@ -8,10 +8,10 @@ use expie_paint::{
 use crate::WindowHandle;
 
 /// Function that changes the state of a user interface.
-pub(crate) type ChangeFn<U> = Box<dyn FnMut(&mut U)>;
+type ChangeFn<U> = Box<dyn FnMut(&mut U)>;
 
 /// Function that checks the state of a user interface.
-pub(crate) type ConditionFn<U> = Box<dyn Fn(&U) -> bool>;
+type ConditionFn<U> = Box<dyn Fn(&U) -> bool>;
 
 /// Description of a window that shows a [`Ui`].
 ///
@@ -25,6 +25,13 @@ pub struct AppWindow<U> {
     /// Creates the user interface.
     #[debug(skip)]
     pub(crate) open: Box<dyn FnOnce(WindowHandle<U>) -> U>,
+    /// How the window looks and behaves.
+    pub(crate) options: WindowOptions<U>,
+}
+
+/// How a window looks and behaves.
+#[derive(derive_more::Debug)]
+pub(crate) struct WindowOptions<U> {
     /// Text in the title bar.
     pub(crate) title: String,
     /// Initial size of the contents in scene units, or [`None`] to let the
@@ -93,30 +100,32 @@ pub struct AppWindow<U> {
 pub fn window<U>(open: impl FnOnce(WindowHandle<U>) -> U + 'static) -> AppWindow<U> {
     AppWindow {
         open: Box::new(open),
-        title: String::new(),
-        size: None,
-        background: css::BLACK,
-        close_when: Box::new(|_| false),
-        on_close_request: None,
+        options: WindowOptions {
+            title: String::new(),
+            size: None,
+            background: css::BLACK,
+            close_when: Box::new(|_| false),
+            on_close_request: None,
+        },
     }
 }
 
 impl<U> AppWindow<U> {
     /// Set the text in the title bar.
     pub fn title(mut self, title: impl Into<String>) -> Self {
-        self.title = title.into();
+        self.options.title = title.into();
         self
     }
 
     /// Set the initial size of the contents, in scene units.
     pub const fn size(mut self, width: f64, height: f64) -> Self {
-        self.size = Some(Size::new(width, height));
+        self.options.size = Some(Size::new(width, height));
         self
     }
 
     /// Set the background color of the window, which is black by default.
     pub const fn background(mut self, color: Color) -> Self {
-        self.background = color;
+        self.options.background = color;
         self
     }
 
@@ -125,7 +134,7 @@ impl<U> AppWindow<U> {
     /// The condition is checked each time the state of the user interface may
     /// have changed.
     pub fn close_when(mut self, condition: impl Fn(&U) -> bool + 'static) -> Self {
-        self.close_when = Box::new(condition);
+        self.options.close_when = Box::new(condition);
         self
     }
 
@@ -136,7 +145,7 @@ impl<U> AppWindow<U> {
     /// example to ask about unsaved changes. The window then has to be closed
     /// using [`Self::close_when`].
     pub fn on_close_request(mut self, change: impl FnMut(&mut U) + 'static) -> Self {
-        self.on_close_request = Some(Box::new(change));
+        self.options.on_close_request = Some(Box::new(change));
         self
     }
 }

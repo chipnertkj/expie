@@ -1,13 +1,10 @@
 //! Event loop that runs a window.
 
-use std::sync::{
-    Arc,
-    mpsc::{self, Receiver},
-};
+use std::sync::Arc;
 
 use expie_mouse::{MouseListener, input::MouseInput};
-use expie_paint::{kurbo::Size, peniko::Color};
-use expie_ui::{Kit, Screen, Ui, WindowInfo};
+use expie_paint::kurbo::Size;
+use expie_ui::{Kit, Ui, WindowInfo};
 use expie_window::{
     Renderer, Surface,
     winit::{
@@ -20,10 +17,9 @@ use expie_window::{
 };
 
 use crate::{
-    AppWindow, WindowHandle,
+    AppWindow,
+    content::{self, Content},
     error::RunError,
-    handle::SentChangeFn,
-    window::{ChangeFn, ConditionFn},
 };
 
 /// Open the window described by `app`, and wait until the window is closed.
@@ -37,35 +33,14 @@ use crate::{
 /// [`window`]: crate::window()
 pub fn run<U, K>(app: impl Fn() -> AppWindow<U>) -> Result<(), RunError>
 where
-    U: Ui<K>,
-    K: Kit + Default,
-    K::Input: From<MouseInput>,
+    U: Ui<K> + 'static,
+    K: Kit<Input: From<MouseInput>> + Default,
 {
     let event_loop = EventLoop::new()?;
     let renderer = Renderer::new()?;
-    let (sender, changes) = mpsc::channel();
     let proxy = event_loop.create_proxy();
-    let AppWindow {
-        open,
-        title,
-        size,
-        background,
-        close_when,
-        on_close_request,
-    } = app();
-    let ui = open(WindowHandle {
-        sender,
-        proxy: proxy.clone(),
-    });
     let mut runtime = Runtime {
-        title,
-        size,
-        background,
-        close_when,
-        on_close_request,
-        ui,
-        changes,
-        screen: Screen::default(),
+        content: content::open(app(), proxy.clone()),
         proxy,
         renderer,
         opened: None,
@@ -84,24 +59,9 @@ struct Opened {
 }
 
 /// Runs a window until it is closed.
-struct Runtime<U: Ui<K>, K: Kit> {
-    /// Text in the title bar.
-    title: String,
-    /// Initial size of the contents, see [`AppWindow::size`].
-    size: Option<Size>,
-    /// Color to fill the window with before drawing the view.
-    background: Color,
-    /// Decides when to close the window.
-    close_when: ConditionFn<U>,
-    /// Changes the state when the close button is clicked, see
-    /// [`AppWindow::on_close_request`].
-    on_close_request: Option<ChangeFn<U>>,
-    /// The user interface shown by the window.
-    ui: U,
-    /// Receives changes from other threads.
-    changes: Receiver<SentChangeFn<U>>,
-    /// Builds the view and handles input.
-    screen: Screen<U, K>,
+struct Runtime {
+    /// Contents and behavior of the window.
+    content: Box<dyn Content>,
     /// Wakes the event loop.
     proxy: EventLoopProxy<()>,
     /// Graphics state.
@@ -112,14 +72,11 @@ struct Runtime<U: Ui<K>, K: Kit> {
     result: Result<(), RunError>,
 }
 
-impl<U: Ui<K>, K: Kit> Runtime<U, K>
-where
-    K::Input: From<MouseInput>,
-{
+impl Runtime {
     /// Open the window.
     fn open(&mut self, event_loop: &ActiveEventLoop) -> Result<Opened, RunError> {
-        let mut attributes = Window::default_attributes().with_title(&self.title);
-        if let Some(Size { width, height }) = self.size {
+        let mut attributes = Window::default_attributes().with_title(self.content.title());
+        if let Some(Size { width, height }) = self.content.size() {
             attributes = attributes.with_inner_size(LogicalSize { width, height });
         }
         let window = Arc::new(event_loop.create_window(attributes)?);
@@ -143,8 +100,8 @@ where
             size: Size::new(size.width.into(), size.height.into()) / scale,
             scale,
         };
-        let scene = self.screen.build(&mut self.ui, info)?;
-        let background = self.background;
+        let background = self.content.background();
+        let scene = self.content.build(info)?;
         self.renderer.present(surface, scene, background)?;
         Ok(())
     }
@@ -156,31 +113,14 @@ where
         };
         let window = surface.window();
         for input in mouse.inputs(window.scale_factor()) {
-            if self.screen.input(&mut self.ui, input.into()) {
+            if self.content.input(input) {
                 window.request_redraw();
             }
         }
     }
 
-    /// Make all changes sent by other threads.
-    fn make_changes(&mut self) {
-        let mut changed = false;
-        for change in self.changes.try_iter() {
-            change(&mut self.ui);
-            changed = true;
-        }
-        if changed && let Some(Opened { surface, .. }) = &self.opened {
-            surface.window().request_redraw();
-        }
-    }
-
-    /// Handle a click on the close button of the window.
-    fn request_close(&mut self, event_loop: &ActiveEventLoop) {
-        let Some(change) = &mut self.on_close_request else {
-            event_loop.exit();
-            return;
-        };
-        change(&mut self.ui);
+    /// Draw the window again.
+    fn redraw(&self) {
         if let Some(Opened { surface, .. }) = &self.opened {
             surface.window().request_redraw();
         }
@@ -193,7 +133,7 @@ where
         if is_err {
             self.result = result;
         }
-        if is_err || (self.close_when)(&self.ui) {
+        if is_err || self.content.is_finished() {
             event_loop.exit();
             // The event loop only exits after another event, so send one.
             // This can only fail if the event loop is already gone.
@@ -202,10 +142,7 @@ where
     }
 }
 
-impl<U: Ui<K>, K: Kit> ApplicationHandler for Runtime<U, K>
-where
-    K::Input: From<MouseInput>,
-{
+impl ApplicationHandler for Runtime {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.opened.is_none() {
             let opened = self.open(event_loop);
@@ -218,13 +155,15 @@ where
         let result = match event {
             WindowEvent::RedrawRequested => self.draw(),
             WindowEvent::CloseRequested => {
-                self.request_close(event_loop);
+                if self.content.request_close() {
+                    event_loop.exit();
+                    return;
+                }
+                self.redraw();
                 Ok(())
             }
             WindowEvent::Resized(_) | WindowEvent::Occluded(false) => {
-                if let Some(Opened { surface, .. }) = &self.opened {
-                    surface.window().request_redraw();
-                }
+                self.redraw();
                 return;
             }
             _ => return,
@@ -234,7 +173,9 @@ where
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         self.handle_input();
-        self.make_changes();
+        if self.content.make_changes() {
+            self.redraw();
+        }
         self.finish(event_loop, Ok(()));
     }
 }
