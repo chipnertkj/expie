@@ -32,7 +32,6 @@ wayland-server = { workspace = true }
 [dev-dependencies]
 expie-layout = { workspace = true }
 expie-solver = { workspace = true }
-expie-window = { workspace = true }
 
 [lints]
 workspace = true
