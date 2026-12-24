@@ -95,6 +95,10 @@ impl Renderer {
     /// If the window is not ready, the frame is skipped and a redraw is
     /// requested.
     ///
+    /// Returns `false` if the window is hidden. Apps that draw all the time
+    /// should then stop until the window becomes visible, as drawing to a
+    /// hidden window does not wait for the display.
+    ///
     /// # Errors
     /// - [`RenderError::Validation`] if the window can't be drawn to.
     /// - [`RenderError::Vello`] if drawing the scene fails.
@@ -103,11 +107,11 @@ impl Renderer {
         surface: &mut Surface,
         scene: &Scene,
         base_color: Color,
-    ) -> Result<(), RenderError> {
+    ) -> Result<bool, RenderError> {
         let Surface { window, target } = surface;
         let size = window.inner_size();
         if size.width == 0 || size.height == 0 {
-            return Ok(());
+            return Ok(false);
         }
         let current = match target.take() {
             Some(current) => current,
@@ -122,17 +126,17 @@ impl Renderer {
         }
         let frame = match acquire(&self.context, current)? {
             Acquired::Frame(frame) => frame,
-            Acquired::Hidden => return Ok(()),
+            Acquired::Hidden => return Ok(false),
             Acquired::Retry => {
                 window.request_redraw();
-                return Ok(());
+                return Ok(true);
             }
             Acquired::Lost => {
                 // A window can only have one target at a time, so drop this one
                 // before the next frame creates another.
                 *target = None;
                 window.request_redraw();
-                return Ok(());
+                return Ok(true);
             }
         };
         let target = current;
@@ -157,7 +161,7 @@ impl Renderer {
         queue.submit([encoder.finish()]);
         window.pre_present_notify();
         queue.present(frame);
-        Ok(())
+        Ok(true)
     }
 
     /// Create the graphics state for a window and prepare its device.
