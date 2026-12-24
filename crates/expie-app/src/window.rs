@@ -1,5 +1,7 @@
 //! Description of a window to open.
 
+use std::marker::PhantomData;
+
 use expie_paint::{
     kurbo::Size,
     peniko::{Color, color::palette::css},
@@ -32,18 +34,15 @@ pub struct AppWindow<U, S = ()> {
     pub(crate) options: WindowOptions<U>,
     /// Keeps the state when the code is replaced, see [`Self::on_reload`].
     #[debug(skip)]
-    #[cfg_attr(
-        not(feature = "hot-reload"),
-        expect(dead_code, reason = "code is not replaced")
-    )]
+    #[cfg(feature = "hot-reload")]
     pub(crate) reload: Option<Reload<U, S>>,
+    /// Type of the part of the state that is saved.
+    #[debug(skip)]
+    saved: PhantomData<fn() -> S>,
 }
 
 /// Functions that keep the state when the code of a running app is replaced.
-#[cfg_attr(
-    not(feature = "hot-reload"),
-    expect(dead_code, reason = "code is not replaced")
-)]
+#[cfg(feature = "hot-reload")]
 pub(crate) struct Reload<U, S> {
     /// Gets the part of the state to save.
     pub(crate) save: SaveFn<U, S>,
@@ -52,10 +51,12 @@ pub(crate) struct Reload<U, S> {
 }
 
 /// Function that gets the part of the state to save, if there is any.
+#[cfg(feature = "hot-reload")]
 pub(crate) type SaveFn<U, S> = Box<dyn Fn(&U) -> Option<S>>;
 
 /// Function that creates the state of a user interface after the code was
 /// replaced.
+#[cfg(feature = "hot-reload")]
 type RestoreFn<U, S> =
     Box<dyn FnOnce(Result<S, ReloadError>, WindowHandle<U>) -> Result<U, ReloadError>>;
 
@@ -137,7 +138,9 @@ pub fn window<U>(open: impl FnOnce(WindowHandle<U>) -> U + 'static) -> AppWindow
             close_when: Box::new(|_| false),
             on_close_request: None,
         },
+        #[cfg(feature = "hot-reload")]
         reload: None,
+        saved: PhantomData,
     }
 }
 
@@ -222,11 +225,17 @@ impl<U> AppWindow<U> {
         + 'static,
     ) -> AppWindow<U, S> {
         let Self { open, options, .. } = self;
-        let (save, restore) = (Box::new(save), Box::new(restore));
+        #[cfg(not(feature = "hot-reload"))]
+        let _ = (save, restore);
         AppWindow {
             open,
             options,
-            reload: Some(Reload { save, restore }),
+            #[cfg(feature = "hot-reload")]
+            reload: Some(Reload {
+                save: Box::new(save),
+                restore: Box::new(restore),
+            }),
+            saved: PhantomData,
         }
     }
 }
