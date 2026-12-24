@@ -1,7 +1,11 @@
 //! Verify that an app can combine terms of `expie` with those of other crates.
 
 use expie_elab::{Effects, Host, PassCx, Term, trait_prelude::*};
-use expie_input::{InputStore, term_prelude::*};
+use expie_input::{
+    InputStore,
+    event::{Event, Handler},
+    term_prelude::*,
+};
 use expie_layout::{LayoutStore, term_prelude::*};
 use expie_mouse::{Mouse, MouseBinding, term_prelude::*};
 use expie_paint::{PaintStore, kurbo::Point};
@@ -11,6 +15,28 @@ use expie_ui::{AllInputs, AllInputsStore, Kit, UiDialect, UiHost, UiStore, View}
 /// Position of a dial on a hardware controller, kept in the store.
 #[derive(Debug, Clone, Copy, Default)]
 struct Dial(i32);
+
+/// Event of turning the dial by a number of steps.
+struct Turn(i32);
+
+/// Handler of any event of the controller.
+enum ControllerBinding<E> {
+    /// Handler of [`Turn`].
+    Turn(Handler<Turn, E>),
+}
+
+impl Event for Turn {
+    type Binding<E: 'static> = ControllerBinding<E>;
+
+    fn bind<E: 'static>(handler: Handler<Self, E>) -> Self::Binding<E> {
+        ControllerBinding::Turn(handler)
+    }
+
+    fn handler<E: 'static>(binding: &Self::Binding<E>) -> Option<&Handler<Self, E>> {
+        let ControllerBinding::Turn(handler) = binding;
+        Some(handler)
+    }
+}
 
 /// Frame that is as wide as the position of the dial.
 struct Meter;
@@ -104,9 +130,29 @@ impl AsRef<Dial> for RackStore<'_> {
     }
 }
 
+/// Binding of the [`Rack`].
+enum RackBinding<E> {
+    /// Handler of a mouse event.
+    Mouse(MouseBinding<E>),
+    /// Handler of an event of the controller.
+    Controller(ControllerBinding<E>),
+}
+
+impl<E> From<MouseBinding<E>> for RackBinding<E> {
+    fn from(binding: MouseBinding<E>) -> Self {
+        Self::Mouse(binding)
+    }
+}
+
+impl<E> From<ControllerBinding<E>> for RackBinding<E> {
+    fn from(binding: ControllerBinding<E>) -> Self {
+        Self::Controller(binding)
+    }
+}
+
 impl Kit for Rack {
     type Store<'id> = RackStore<'id>;
-    type Binding<E> = MouseBinding<E>;
+    type Binding<E> = RackBinding<E>;
 
     fn store<'id>(&self, ui: UiStore<'id>) -> Self::Store<'id> {
         let ui = self.inputs.store(ui);
@@ -120,7 +166,12 @@ impl Kit for Rack {
         New: 'static,
         F: Clone + Fn(Old) -> New + 'static,
     {
-        binding.map(map)
+        match binding {
+            RackBinding::Mouse(binding) => RackBinding::Mouse(binding.map(map)),
+            RackBinding::Controller(ControllerBinding::Turn(handler)) => {
+                RackBinding::Controller(ControllerBinding::Turn(handler.map(map)))
+            }
+        }
     }
 }
 
@@ -134,10 +185,10 @@ where
     frame(40, 20).child(area().contents(label).on_mouse_click(1))
 }
 
-/// View that needs the position of the dial.
+/// View that needs the controller.
 fn dial<'id>() -> impl View<'id, i32, Rack> {
     let area = area().contents(|()| Meter);
-    (Array::horizontal()).child((area, button("Reset")))
+    (Array::horizontal()).child((area.on(|Turn(steps): &Turn| *steps), button("Reset")))
 }
 
 #[test]
@@ -145,11 +196,13 @@ fn kits_can_be_extended() {
     let mut host = UiHost::<Rack>::default();
     host.kit.dial = Dial(30);
     let frame = host.scope(|mut pass, mut effects: Effects<UiDialect<Rack>, _>| {
-        pass.cx(&mut effects, |mut cx| dial().lower(&mut cx));
+        let dial = dial().map_effect(|steps| steps * 10);
+        pass.cx(&mut effects, |mut cx| dial.lower(&mut cx));
         pass.finalize(effects)
     });
     let frame = frame.expect("frame");
     assert!(frame.areas.at(Point::new(29., 5.)).is_some());
+    assert_eq!(frame.bindings.len(), 2);
 }
 
 #[test]
