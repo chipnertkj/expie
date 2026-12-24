@@ -14,9 +14,10 @@ use crate::{AllInputs, Kit, Ui, UiDialect, UiFrame, UiHost, WindowInfo, error::B
 
 /// Runs a [`Ui`] in a window that is managed by the caller.
 ///
-/// The caller draws the [`Scene`] returned by [`Self::build`]. Use this to add
-/// a user interface to an application with its own event loop, or to test one
-/// without opening a window.
+/// The caller passes on the input that the window receives, and draws the
+/// [`Scene`] returned by [`Self::build`]. Use this to add a user interface to
+/// an application with its own event loop, or to test one without opening a
+/// window.
 ///
 /// # Examples
 ///
@@ -71,10 +72,28 @@ impl<U: Ui<K>, K: Kit> Screen<U, K> {
         Self { host, shown: None }
     }
 
+    /// Pass input to the current view of `ui`.
+    ///
+    /// Returns `true` if the view has to be built again.
+    pub fn input(&mut self, ui: &mut U, input: K::Input) -> bool {
+        let Some(shown) = &self.shown else {
+            return false;
+        };
+        let response = self.host.kit.handle_input(input, shown);
+        for msg in response.effects {
+            ui.update(msg);
+        }
+        response.redraw
+    }
+
     /// Build the view of `ui`, and return a scene to draw in the window.
     ///
+    /// Input is handled by this view until the next call of this method, so
+    /// draw the scene right away.
+    ///
     /// # Errors
-    /// If the view can't be drawn.
+    /// If the view can't be drawn. Input is still handled by the last view that
+    /// could be drawn.
     pub fn build(&mut self, ui: &mut U, window: WindowInfo) -> Result<&Scene, BuildError> {
         let next = self.build_once(ui, window)?;
         Ok(&self.shown.insert(next).scene)
