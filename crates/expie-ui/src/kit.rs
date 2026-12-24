@@ -1,11 +1,11 @@
-//! Choice of a store and a binding.
+//! Choice of a store, a binding and input devices.
 
-use expie_input::InputStore;
+use expie_input::{InputResponse, InputStore};
 use expie_layout::LayoutStore;
 use expie_paint::PaintStore;
 use expie_text::TextStore;
 
-use crate::UiStore;
+use crate::{UiFrame, UiStore};
 
 /// A *kit* is the choice of a [`Store`] and a [`Binding`] shared by all terms
 /// of a user interface.
@@ -32,6 +32,21 @@ use crate::UiStore;
 /// and a missing part is reported at compile time. This is the accepted
 /// trade-off. Applications with no additional requirements may use
 /// [`AllInputs`].
+///
+/// # Input devices
+///
+/// [`UiStore`] has no part for input devices, such as the mouse. Each kit
+/// chooses which devices it supports, and is responsible for:
+///   - Keeping the state of each device, e.g. the position of the mouse. A
+///     store can't keep it, as a new store is created for each pass;
+///   - Adding that state to each new store in [`Self::store`], so that terms
+///     can read it;
+///   - Turning input into effects, by calling the handlers of the [`UiFrame`]
+///     that is currently shown.
+///
+/// A term that reads the state of a device requires a store which contains that
+/// state. Using such a term with a kit that does not support the device is
+/// reported at compile time.
 ///
 /// [`Store`]: Self::Store
 /// [`Binding`]: Self::Binding
@@ -65,6 +80,9 @@ pub trait Kit: Sized + 'static {
     /// [`Event`]: expie_input::event::Event
     type Binding<E>;
 
+    /// Input that can be handled by the devices of this kit.
+    type Input;
+
     /// Create the store of a new pass, which has to contain `ui`.
     fn store<'id>(&self, ui: UiStore<'id>) -> Self::Store<'id>;
 
@@ -76,4 +94,11 @@ pub trait Kit: Sized + 'static {
         Old: 'static,
         New: 'static,
         F: Clone + Fn(Old) -> New + 'static;
+
+    /// Handle input using the frame that is currently shown.
+    fn handle_input<E: 'static>(
+        &mut self,
+        input: Self::Input,
+        shown: &UiFrame<Self::Binding<E>>,
+    ) -> InputResponse<E>;
 }

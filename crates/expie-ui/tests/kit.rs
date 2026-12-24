@@ -2,7 +2,7 @@
 
 use expie_elab::{Effects, Host, PassCx, Term, trait_prelude::*};
 use expie_input::{
-    InputStore,
+    InputResponse, InputStore,
     event::{Event, Handler},
     term_prelude::*,
 };
@@ -10,7 +10,7 @@ use expie_layout::{LayoutStore, term_prelude::*};
 use expie_mouse::{Mouse, MouseBinding, term_prelude::*};
 use expie_paint::{PaintStore, kurbo::Point};
 use expie_text::{TextStore, term_prelude::*};
-use expie_ui::{AllInputs, AllInputsStore, Kit, UiDialect, UiHost, UiStore, View};
+use expie_ui::{AllInputs, AllInputsStore, Kit, UiDialect, UiFrame, UiHost, UiStore, View};
 
 /// Position of a dial on a hardware controller, kept in the store.
 #[derive(Debug, Clone, Copy, Default)]
@@ -150,9 +150,21 @@ impl<E> From<ControllerBinding<E>> for RackBinding<E> {
     }
 }
 
+impl<'a, E> TryFrom<&'a RackBinding<E>> for &'a ControllerBinding<E> {
+    type Error = ();
+
+    fn try_from(binding: &'a RackBinding<E>) -> Result<Self, ()> {
+        match binding {
+            RackBinding::Mouse(_) => Err(()),
+            RackBinding::Controller(binding) => Ok(binding),
+        }
+    }
+}
+
 impl Kit for Rack {
     type Store<'id> = RackStore<'id>;
     type Binding<E> = RackBinding<E>;
+    type Input = i32;
 
     fn store<'id>(&self, ui: UiStore<'id>) -> Self::Store<'id> {
         let ui = self.inputs.store(ui);
@@ -171,6 +183,19 @@ impl Kit for Rack {
             RackBinding::Controller(ControllerBinding::Turn(handler)) => {
                 RackBinding::Controller(ControllerBinding::Turn(handler.map(map)))
             }
+        }
+    }
+
+    fn handle_input<E: 'static>(
+        &mut self,
+        steps: i32,
+        shown: &UiFrame<Self::Binding<E>>,
+    ) -> InputResponse<E> {
+        let area = shown.areas.at(Point::new(1., 1.));
+        let effect = area.and_then(|area| shown.areas.send(&shown.bindings, area, &Turn(steps)));
+        InputResponse {
+            effects: effect.into_iter().collect(),
+            redraw: true,
         }
     }
 }
@@ -202,7 +227,7 @@ fn kits_can_be_extended() {
     });
     let frame = frame.expect("frame");
     assert!(frame.areas.at(Point::new(29., 5.)).is_some());
-    assert_eq!(frame.bindings.len(), 2);
+    assert_eq!(host.kit.handle_input(2, &frame).effects, [20]);
 }
 
 #[test]

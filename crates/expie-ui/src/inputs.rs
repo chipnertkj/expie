@@ -1,12 +1,12 @@
 //! Kit with all input devices.
 
-use expie_input::InputStore;
+use expie_input::{InputResponse, InputStore};
 use expie_layout::LayoutStore;
-use expie_mouse::{Mouse, MouseBinding, MouseSettings};
+use expie_mouse::{Mouse, MouseBinding, MouseSettings, input::MouseInput};
 use expie_paint::PaintStore;
 use expie_text::TextStore;
 
-use crate::{Kit, UiStore};
+use crate::{Kit, UiFrame, UiStore};
 
 /// [`Kit`] with every input device supported by `expie`.
 ///
@@ -29,6 +29,7 @@ impl Default for AllInputs {
 impl Kit for AllInputs {
     type Store<'id> = AllInputsStore<'id>;
     type Binding<E> = MouseBinding<E>;
+    type Input = MouseInput;
 
     fn store<'id>(&self, ui: UiStore<'id>) -> Self::Store<'id> {
         let mouse = self.mouse.clone();
@@ -42,6 +43,14 @@ impl Kit for AllInputs {
         F: Clone + Fn(Old) -> New + 'static,
     {
         binding.map(map)
+    }
+
+    fn handle_input<E: 'static>(
+        &mut self,
+        input: Self::Input,
+        shown: &UiFrame<Self::Binding<E>>,
+    ) -> InputResponse<E> {
+        self.mouse.handle(input, &shown.areas, &shown.bindings)
     }
 }
 

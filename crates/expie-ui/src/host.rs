@@ -16,7 +16,7 @@ use crate::{AllInputs, Kit, UiStore, error::BuildError};
 /// [`View`]: crate::View
 #[derive(Debug, Default)]
 pub struct UiHost<K = AllInputs> {
-    /// Provides the store.
+    /// Provides the store, and handles input.
     pub kit: K,
     /// Fonts and cached text.
     pub text: TextEngine,
