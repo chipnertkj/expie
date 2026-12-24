@@ -46,7 +46,6 @@ pub(crate) trait Content {
 
     /// Save the state, if there is a state to save.
     #[cfg(feature = "hot-reload")]
-    #[expect(dead_code, reason = "code is not replaced yet")]
     fn save(&self) -> Option<Result<SavedState, ReloadError>>;
 }
 
@@ -81,7 +80,6 @@ where
 /// If the function that restores the state returns the error, or if `window`
 /// can't restore a state and `saved` is an error.
 #[cfg(feature = "hot-reload")]
-#[expect(dead_code, reason = "code is not replaced yet")]
 pub(crate) fn reopen<U, S, K>(
     window: AppWindow<U, S>,
     saved: Result<Option<&SavedState>, ReloadError>,

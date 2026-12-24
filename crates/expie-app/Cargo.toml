@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 derive_more = { workspace = true, features = ["debug"] }
+dioxus-devtools = { workspace = true, optional = true }
 expie-mouse.workspace = true
 expie-paint.workspace = true
 expie-ui.workspace = true
@@ -18,7 +19,7 @@ thiserror.workspace = true
 
 [features]
 # Replace the code of a running app
-hot-reload = ["dep:serde-value", "dep:serde_path_to_error"]
+hot-reload = ["dep:dioxus-devtools", "dep:serde-value", "dep:serde_path_to_error"]
 
 [lints]
 workspace = true

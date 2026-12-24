@@ -144,6 +144,11 @@ pub fn window<U>(open: impl FnOnce(WindowHandle<U>) -> U + 'static) -> AppWindow
 impl<U> AppWindow<U> {
     /// Keep the state when the code of the running app is replaced.
     ///
+    /// The code is replaced each time it changes, if the app is started using
+    /// `dx serve --hot-patch` with the `hot-reload` feature enabled. The app
+    /// has to be restarted after changing `main`, a static, or a crate that is
+    /// not part of the workspace.
+    ///
     /// The previous code calls `save` to get the part of the state to keep. The
     /// new code then calls `restore` with this part to create the state again.
     /// Without this method, the state is created by the function passed to

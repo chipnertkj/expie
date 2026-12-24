@@ -30,6 +30,18 @@ pub enum RunError {
     /// The view can't be drawn.
     #[error("view can't be drawn")]
     Build(#[from] BuildError),
+    /// The state can't be used by the new code of the app.
+    #[error("app can't be reloaded")]
+    Reload(#[source] ReloadError),
+}
+
+impl From<ReloadError> for RunError {
+    fn from(error: ReloadError) -> Self {
+        match error {
+            ReloadError::Build(error) => Self::Build(error),
+            error => Self::Reload(error),
+        }
+    }
 }
 
 /// Error that occurs when changing the state of a window that is closed.
@@ -47,6 +59,9 @@ pub enum ReloadError {
     /// The new code can't use the state saved by the previous code.
     #[error("saved state can't be restored{_0}")]
     Restore(StateError),
+    /// The new code can't be loaded, for the given reason.
+    #[error("new code can't be loaded\n  {_0}\n  help: restart the app")]
+    Load(String),
     /// The view of the new code can't be drawn.
     #[error(transparent)]
     Build(#[from] BuildError),

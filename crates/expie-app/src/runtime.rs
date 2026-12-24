@@ -17,6 +17,8 @@ use expie_window::{
 };
 use serde::{Serialize, de::DeserializeOwned};
 
+#[cfg(feature = "hot-reload")]
+use crate::hot::HotReload;
 use crate::{
     AppWindow,
     content::{self, Content},
@@ -27,13 +29,18 @@ use crate::{
 ///
 /// Has to be called on the main thread. See [`window`] for an example.
 ///
+/// With the `hot-reload` feature enabled, `app` is called again each time the
+/// code is replaced, and can't be a closure that captures variables. See
+/// [`AppWindow::on_reload`].
+///
 /// # Errors
 /// If the window can't be opened, or if its contents can't be drawn. See
 /// [`RunError`] for all of the reasons.
 ///
 /// [`window`]: crate::window()
-pub fn run<U, S, K>(app: impl Fn() -> AppWindow<U, S>) -> Result<(), RunError>
+pub fn run<F, U, S, K>(app: F) -> Result<(), RunError>
 where
+    F: Fn() -> AppWindow<U, S>,
     U: Ui<K> + 'static,
     S: Serialize + DeserializeOwned + 'static,
     K: Kit<Input: From<MouseInput>> + Default,
@@ -42,7 +49,9 @@ where
     let renderer = Renderer::new()?;
     let proxy = event_loop.create_proxy();
     let mut runtime = Runtime {
-        content: content::open(app(), proxy.clone()),
+        content: Some(content::open(app(), proxy.clone())),
+        #[cfg(feature = "hot-reload")]
+        hot: HotReload::connect::<F, U, S, K>(app, proxy.clone()),
         proxy,
         renderer,
         opened: None,
@@ -62,8 +71,12 @@ struct Opened {
 
 /// Runs a window until it is closed.
 struct Runtime {
-    /// Contents and behavior of the window.
-    content: Box<dyn Content>,
+    /// Contents and behavior of the window, or [`None`] if the app returned
+    /// an error instead of using the new code.
+    content: Option<Box<dyn Content>>,
+    /// Replaces the code.
+    #[cfg(feature = "hot-reload")]
+    hot: HotReload,
     /// Wakes the event loop.
     proxy: EventLoopProxy<()>,
     /// Graphics state.
@@ -77,9 +90,12 @@ struct Runtime {
 impl Runtime {
     /// Open the window.
     fn open(&mut self, event_loop: &ActiveEventLoop) -> Result<Opened, RunError> {
-        let mut attributes = Window::default_attributes().with_title(self.content.title());
-        if let Some(Size { width, height }) = self.content.size() {
-            attributes = attributes.with_inner_size(LogicalSize { width, height });
+        let mut attributes = Window::default_attributes();
+        if let Some(content) = &self.content {
+            attributes = attributes.with_title(content.title());
+            if let Some(Size { width, height }) = content.size() {
+                attributes = attributes.with_inner_size(LogicalSize { width, height });
+            }
         }
         let window = Arc::new(event_loop.create_window(attributes)?);
         let mouse = MouseListener::new(&window, event_loop.owned_display_handle())?;
@@ -89,7 +105,8 @@ impl Runtime {
 
     /// Build the view and show it.
     fn draw(&mut self) -> Result<(), RunError> {
-        let Some(Opened { surface, .. }) = &mut self.opened else {
+        let (Some(Opened { surface, .. }), Some(content)) = (&mut self.opened, &mut self.content)
+        else {
             return Ok(());
         };
         let window = surface.window();
@@ -102,23 +119,36 @@ impl Runtime {
             size: Size::new(size.width.into(), size.height.into()) / scale,
             scale,
         };
-        let background = self.content.background();
-        let scene = self.content.build(info)?;
+        let background = content.background();
+        let scene = content.build(info)?;
         self.renderer.present(surface, scene, background)?;
         Ok(())
     }
 
     /// Handle all input received since the last call of this method.
     fn handle_input(&mut self) {
-        let Some(Opened { surface, mouse }) = &self.opened else {
+        let (Some(Opened { surface, mouse }), Some(content)) = (&self.opened, &mut self.content)
+        else {
             return;
         };
         let window = surface.window();
         for input in mouse.inputs(window.scale_factor()) {
-            if self.content.input(input) {
+            if content.input(input) {
                 window.request_redraw();
             }
         }
+    }
+
+    /// Use the new code, if the code of the app was changed.
+    #[cfg(feature = "hot-reload")]
+    fn reload(&mut self) -> Result<(), RunError> {
+        if self.hot.update(&mut self.content)? {
+            if let (Some(Opened { surface, .. }), Some(content)) = (&self.opened, &self.content) {
+                surface.window().set_title(content.title());
+            }
+            self.redraw();
+        }
+        Ok(())
     }
 
     /// Draw the window again.
@@ -135,7 +165,8 @@ impl Runtime {
         if is_err {
             self.result = result;
         }
-        if is_err || self.content.is_finished() {
+        let content = self.content.as_ref();
+        if is_err || content.is_some_and(|content| content.is_finished()) {
             event_loop.exit();
             // The event loop only exits after another event, so send one.
             // This can only fail if the event loop is already gone.
@@ -157,7 +188,8 @@ impl ApplicationHandler for Runtime {
         let result = match event {
             WindowEvent::RedrawRequested => self.draw(),
             WindowEvent::CloseRequested => {
-                if self.content.request_close() {
+                let content = self.content.as_mut();
+                if content.is_none_or(|content| content.request_close()) {
                     event_loop.exit();
                     return;
                 }
@@ -175,8 +207,14 @@ impl ApplicationHandler for Runtime {
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         self.handle_input();
-        if self.content.make_changes() {
+        let content = self.content.as_mut();
+        if content.is_some_and(|content| content.make_changes()) {
             self.redraw();
+        }
+        #[cfg(feature = "hot-reload")]
+        if let Err(error) = self.reload() {
+            self.finish(event_loop, Err(error));
+            return;
         }
         self.finish(event_loop, Ok(()));
     }
