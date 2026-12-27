@@ -1,6 +1,6 @@
 //! Solver dependency tracking.
 
-use std::{collections::HashMap, hash::Hash};
+use crate::solve::var_table::VarId;
 
 /// An index into the lists of [`LinearEq`]s or [`ForwardEq`]s in a
 /// [`SeededSystem`].
@@ -29,45 +29,79 @@ pub(in crate::solve) enum EqWatchIndex {
     Forward(usize),
 }
 
-/// A map between variables and the equations that depend on them.
-#[derive(derive_more::Debug)]
-pub(in crate::solve) struct WatchMap<K> {
-    /// A [`HashMap`] is used to record the relationship.
-    inner: HashMap<K, Vec<EqWatchIndex>>,
+/// Position of a variable's watches in [`WatchMap::watches`].
+#[derive(Debug, Clone, Copy, Default)]
+struct WatchGroup {
+    /// Index of the first watch in the group.
+    start: usize,
+    /// Number of watches in the group.
+    len: usize,
 }
 
-impl<K> WatchMap<K> {
-    /// Creates a new, empty map for variable dependency tracking.
-    pub(in crate::solve) fn new() -> Self {
-        Self {
-            inner: HashMap::new(),
+/// A map between variables and the equations that depend on them.
+// PERF: One contiguous list avoids allocating a `Vec` for each variable.
+#[derive(Debug, Default)]
+pub(in crate::solve) struct WatchMap {
+    /// Group of each variable.
+    groups: Vec<WatchGroup>,
+    /// Watches of all variables, grouped by variable.
+    watches: Vec<EqWatchIndex>,
+}
+
+impl WatchMap {
+    /// Group `entries` by variable, preserving the order of entries within each
+    /// group.
+    ///
+    /// This does not perform deduplication – multiple entries for the same
+    /// variable in the same equation are all kept.
+    ///
+    /// # Panics
+    /// Panics when the index of a variable in `entries` is not less than
+    /// `var_count`.
+    #[must_use = "constructor"]
+    pub(in crate::solve) fn new(var_count: usize, entries: &[(VarId, EqWatchIndex)]) -> Self {
+        let Some(&(_, filler)) = entries.first() else {
+            return Self::default();
+        };
+        let mut groups = Self::empty_groups(var_count, entries);
+        // Append each watch to the group of its variable.
+        let mut watches = vec![filler; entries.len()];
+        for &(var, watch) in entries {
+            let WatchGroup { start, len } = &mut groups[var.index()];
+            watches[*start + *len] = watch;
+            *len += 1;
         }
+        Self { groups, watches }
     }
 
-    /// Records that a variable is associated with an equation.
-    ///
-    /// This does not perform deduplication – multiple calls for the same
-    /// variable in the same equation lead to equal number of entries in the
-    /// map.
-    pub(in crate::solve) fn mention(&mut self, var: K, index: EqWatchIndex)
-    where
-        K: Eq + Hash + Clone,
-    {
-        // Note we don't perform deduplication.
-        self.inner
-            .entry(var)
-            .and_modify(|indices| indices.push(index))
-            .or_insert_with(|| vec![index]);
+    /// Place one empty group for each variable, leaving enough space after the
+    /// start of each group for the watches of the variable.
+    fn empty_groups(var_count: usize, entries: &[(VarId, EqWatchIndex)]) -> Vec<WatchGroup> {
+        // Count the watches of each variable.
+        let mut groups = vec![WatchGroup::default(); var_count];
+        for (var, _) in entries {
+            groups[var.index()].len += 1;
+        }
+        // Place the groups one after another.
+        // Each group starts out empty.
+        let mut start = 0;
+        for group in &mut groups {
+            let len = std::mem::take(&mut group.len);
+            group.start = start;
+            start += len;
+        }
+        groups
     }
 
     /// Returns the equations that depend on a variable.
     ///
     /// Returns an empty slice if the variable is not associated with any
     /// equations.
-    pub(in crate::solve) fn watches(&self, var: &K) -> &[EqWatchIndex]
-    where
-        K: Eq + Hash,
-    {
-        self.inner.get(var).map_or_default(Vec::as_slice)
+    #[must_use = "getter"]
+    pub(in crate::solve) fn watches(&self, var: VarId) -> &[EqWatchIndex] {
+        let Some(&WatchGroup { start, len }) = self.groups.get(var.index()) else {
+            return &[];
+        };
+        &self.watches[start..start + len]
     }
 }

@@ -57,7 +57,7 @@ impl<K, V> SeededSystem<K, V> {
         for term in &mut self.terms[terms.clone()] {
             term.coeff = tolerance.coeff_or_zero(term.coeff);
             if !term.coeff.is_zero() {
-                self.watching.mention(term.target, eq);
+                scratch.watches.push((term.target, eq));
             }
         }
         self.linear_eqs.push(SeededLinearEq {

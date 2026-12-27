@@ -20,7 +20,7 @@ pub struct BindError<K, V> {
 ///
 /// Positions are allocated consecutively, in the order variables are first
 /// mentioned.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::solve) struct VarId(usize);
 
 impl VarId {

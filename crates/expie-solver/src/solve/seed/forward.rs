@@ -2,7 +2,11 @@
 
 use crate::{
     DenseKey, ForwardEq,
-    solve::{seed::SeededSystem, var_table::VarId, watch_map::EqWatchIndex},
+    solve::{
+        seed::{SeedScratch, SeededSystem},
+        var_table::VarId,
+        watch_map::EqWatchIndex,
+    },
 };
 
 /// A [`ForwardEq`] that has been [seeded].
@@ -26,7 +30,7 @@ impl<K, V> SeededSystem<K, V> {
     /// Seeds a [`ForwardEq`] into the [`SeededSystem`].
     ///
     /// This constraint becomes registered as dependent on its input variables.
-    pub(super) fn seed_forward_eq(&mut self, forward_eq: ForwardEq<K, V>)
+    pub(super) fn seed_forward_eq(&mut self, forward_eq: ForwardEq<K, V>, scratch: &mut SeedScratch)
     where
         K: DenseKey,
     {
@@ -34,9 +38,7 @@ impl<K, V> SeededSystem<K, V> {
         let eq = EqWatchIndex::Forward(self.forward_eqs.len());
         let inner = forward_eq.map_vars(|key| self.vars.mention(key));
         let [_, &lhs, &rhs] = inner.vars();
-        for var in [lhs, rhs] {
-            self.watching.mention(var, eq);
-        }
+        scratch.watches.extend([lhs, rhs].map(|var| (var, eq)));
         self.forward_eqs.push(SeededForwardEq { inner, eq_index });
     }
 }

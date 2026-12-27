@@ -62,7 +62,7 @@ impl<K, V> SeededSystem<K, V> {
             let binder = self.vars.binding(*var).map(|binding| binding.origin);
             work.extend(
                 self.watching
-                    .watches(var)
+                    .watches(*var)
                     .iter()
                     .copied()
                     .filter(|&watch| Some(self.watch_to_eq_ix(watch)) != binder),
