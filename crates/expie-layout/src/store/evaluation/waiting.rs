@@ -1,0 +1,60 @@
+//! Constraints that wait for variables to become known.
+
+use expie_solver::DenseKey as _;
+
+use crate::LayoutVar;
+
+/// A constraint that can not be applied yet.
+#[derive(Debug)]
+struct WaitingConstraint {
+    /// Index of the constraint in the evaluated system.
+    index: usize,
+    /// Number of variables that have to become known before the constraint can
+    /// be applied.
+    missing: usize,
+}
+
+/// Constraints that can't be applied until more variables are known.
+// PERF: Retrying every blocked constraint each time a value is found can get
+// slow in deeply nested layouts. Instead, each variable has a list of the
+// constraints that wait for the variable. When the variable becomes known, only
+// the constraints in this list are checked.
+#[derive(Debug, Default)]
+pub(super) struct Waiting {
+    /// All constraints that were added.
+    constraints: Vec<WaitingConstraint>,
+    /// The constraints that wait for each variable, by [`DenseKey::index`].
+    /// Each constraint is given by its position in [`Self::constraints`].
+    ///
+    /// [`DenseKey::index`]: expie_solver::DenseKey::index
+    waiting_for: Vec<Vec<usize>>,
+}
+
+impl Waiting {
+    /// Let the constraint at `index` wait until `missing` of the `unknown`
+    /// variables are known.
+    pub(super) fn push<'a, 'id: 'a>(
+        &mut self,
+        index: usize,
+        missing: usize,
+        unknown: impl IntoIterator<Item = &'a LayoutVar<'id>>,
+    ) {
+        let position = self.constraints.len();
+        self.constraints.push(WaitingConstraint { index, missing });
+        for var in unknown {
+            let var = var.index();
+            if var >= self.waiting_for.len() {
+                self.waiting_for.resize_with(var + 1, Vec::new);
+            }
+            self.waiting_for[var].push(position);
+        }
+    }
+
+    /// Whether no constraint is still waiting.
+    #[must_use = "getter"]
+    pub(super) fn is_empty(&self) -> bool {
+        self.constraints
+            .iter()
+            .all(|constraint| constraint.missing == 0)
+    }
+}
