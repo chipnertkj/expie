@@ -94,6 +94,12 @@ impl<'id> LayoutStore<'id> {
         self.participation.contains(&node)
     }
 
+    /// Iterate over the nodes that declared layout participation, in arbitrary
+    /// order.
+    pub(crate) fn layout_nodes(&self) -> impl Iterator<Item = NodeId<'id>> {
+        self.participation.iter().copied()
+    }
+
     /// Seed take-origin coordinates of `nodes` to zero.
     pub(crate) fn seed_take_origins_zero(&mut self, nodes: impl IntoIterator<Item = NodeId<'id>>) {
         for node in nodes {

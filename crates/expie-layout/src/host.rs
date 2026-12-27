@@ -2,13 +2,13 @@
 
 use std::collections::HashMap;
 
-use expie_elab::{EffectDialect, Effects, ErasedNodeId, Hierarchy, Host, NodeId};
-use expie_solver::{Solution, Tolerance, error::ClassifyError};
+use expie_elab::{EffectDialect, Effects, ErasedNodeId, Hierarchy, Host};
+use expie_solver::{Tolerance, error::ClassifyError};
 
 use crate::{
-    ErasedLayoutVar, LayoutSlot, LayoutStore, LayoutVar, ProtocolSlot,
+    ErasedLayoutVar, LayoutStore, LayoutVar,
     error::RunDeferredError,
-    primitive::{Aabb, Float, Layout},
+    primitive::{Float, Layout},
     var::EraseLayoutKeys,
 };
 
@@ -77,10 +77,10 @@ where {
         }
         let session = store.run_deferred(&hierarchy, self.tolerance)?;
         session.classify().map_err(EraseLayoutKeys::erased)?;
-        let solution = session.finish();
-        decode_solution(solution)
-            .into_iter()
-            .map(|(node, aabb)| {
+        store
+            .layout_nodes()
+            .map(|node| {
+                let aabb = LayoutVar::aabb_take(node).map(|var| session.value(&var).copied());
                 aabb.transpose().map(|aabb| (node, aabb)).ok_or_else(|| {
                     let node = node.erased();
                     DecodeError { node }.into()
@@ -89,25 +89,4 @@ where {
             .collect::<Result<HashMap<_, _>, _>>()
             .map(Into::into)
     }
-}
-
-/// Convert a [`Solution`] for layout variables into a [`HashMap`] of node IDs
-/// to [`Aabb`]s with optional known values.
-///
-/// [`None`] fields are protocol slots that were never mentioned by the system.
-fn decode_solution(
-    solution: Solution<LayoutVar<'_>, Float>,
-) -> HashMap<NodeId<'_>, Aabb<Option<Float>>> {
-    let mut layout = HashMap::<_, _>::new();
-    for (var, value) in solution {
-        // Initialize and/or retrieve the Aabb for the associated node.
-        let aabb: &mut Aabb<_> = layout.entry(var.node).or_default();
-        // If the slot for this variable is a Take slot, map it to the
-        // appropriate coordinate in the Aabb.
-        if let LayoutSlot::Protocol(ProtocolSlot::Take(aabb_slot)) = var.slot {
-            *aabb_slot.coord_mut(aabb) = Some(value);
-        }
-    }
-    // The remaining coords for mentioned nodes will remain None.
-    layout
 }
