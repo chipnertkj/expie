@@ -95,19 +95,4 @@ impl<K, V> Propagation<'_, K, V> {
             _ => Ok(()),
         }
     }
-
-    /// Bind a derived value to `target`.
-    ///
-    /// # Panics
-    /// Panics when `target` is already bound.
-    fn bind_derived(&mut self, target: K, value: V, eq_index: usize)
-    where
-        K: Eq + Hash + Clone,
-        V: Clone,
-    {
-        assert!(
-            self.tracked_map.bind(target, value, eq_index).is_ok(),
-            "attempted to rebind var while propagating linear eq `{eq_index}`"
-        );
-    }
 }

@@ -177,4 +177,19 @@ impl<'s, K, V> Propagation<'s, K, V> {
         }
         self.tracked_map.log().advance_wake();
     }
+
+    /// Bind a derived value to `target`.
+    ///
+    /// # Panics
+    /// Panics when `target` is already bound.
+    fn bind_derived(&mut self, target: K, value: V, eq_index: usize)
+    where
+        K: Eq + Hash + Clone,
+        V: Clone,
+    {
+        assert!(
+            self.tracked_map.bind(target, value, eq_index).is_ok(),
+            "attempted to rebind var while propagating eq `{eq_index}`"
+        );
+    }
 }

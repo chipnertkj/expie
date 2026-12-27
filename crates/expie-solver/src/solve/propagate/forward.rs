@@ -31,9 +31,8 @@ impl<'s, K, V> Propagation<'s, K, V> {
     /// Returns [`Ok`] if the equation is satisfied or no changes were made.
     ///
     /// # Errors
-    /// If the target variable:
     /// - [`ForwardPropagateError::Inconsistent`] if the result is inconsistent
-    ///   with the existing value.
+    ///   with the existing value of the target variable.
     pub(in crate::solve::propagate) fn propagate_forward_eq(
         &mut self,
         forward_eq: &'s SeededForwardEq<K, V>,
@@ -47,67 +46,21 @@ impl<'s, K, V> Propagation<'s, K, V> {
         let Some((target, expected)) = self.eval_forward(forward_eq) else {
             return Ok(());
         };
-        if self.should_bind(target.clone(), expected, eq_index)? {
-            // We just checked, so this won't panic.
-            self.bind_expected(target, expected, eq_index);
+        match self.tracked_map.get(&target) {
+            None => {
+                self.bind_derived(target, expected, eq_index);
+                Ok(())
+            }
+            Some(&has) if self.tolerance.eq_residual(has, expected) => Ok(()),
+            Some(&has) => Err(ForwardPropagateError::Inconsistent {
+                source: BindError {
+                    target,
+                    has,
+                    tried: expected,
+                },
+                eq_index,
+            }),
         }
-        Ok(())
-    }
-
-    /// Binds the expected value to the target variable.
-    /// Ensure that the target variable is not already bound by calling
-    /// [`Self::should_bind`] first.
-    ///
-    /// # Panics
-    /// If called when the target variable is already bound.
-    fn bind_expected(&mut self, target: K, expected: V, eq_index: usize)
-    where
-        K: Eq + Hash + Clone,
-        V: Real,
-    {
-        assert!(
-            self.tracked_map.bind(target, expected, eq_index).is_ok(),
-            "attempted to rebind var while propagating forward eq `{eq_index}`"
-        );
-    }
-
-    /// Checks if the target variable should be bound to the expected value.
-    ///
-    /// # Returns
-    /// - `true` if the target variable is must be bound after this check.
-    /// - `false` if the target variable is already bound to a value within
-    ///   tolerance.
-    ///
-    /// # Errors
-    /// - [`ForwardPropagateError::Inconsistent`] if the result is inconsistent
-    ///   with the existing value.
-    fn should_bind(
-        &self,
-        target: K,
-        expected: V,
-        eq_index: usize,
-    ) -> Result<bool, ForwardPropagateError<K, V>>
-    where
-        K: Eq + Hash + Clone,
-        V: Real,
-    {
-        self.tracked_map.get(&target).map_or_else(
-            || Ok(true),
-            |has| {
-                let has = *has;
-                self.tolerance
-                    .eq_residual(has, expected)
-                    .then_some(false)
-                    .ok_or(ForwardPropagateError::Inconsistent {
-                        source: BindError {
-                            target,
-                            has,
-                            tried: expected,
-                        },
-                        eq_index,
-                    })
-            },
-        )
     }
 
     /// Evaluate a forward equation, returning the target variable and the value
