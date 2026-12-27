@@ -50,6 +50,28 @@ impl Waiting {
         }
     }
 
+    /// Update the constraints that wait for `var`, after `var` became known.
+    ///
+    /// The indices of constraints that can be applied now are added to `ready`.
+    pub(super) fn wake(&mut self, var: &LayoutVar<'_>, ready: &mut Vec<usize>) {
+        let Some(positions) = self.waiting_for.get_mut(var.index()) else {
+            return;
+        };
+        for position in std::mem::take(positions) {
+            let constraint = &mut self.constraints[position];
+            // An equation waits for all of its unknown variables, but is ready
+            // when one of them is still unknown. By the time the last variable
+            // becomes known, the equation was already applied.
+            if constraint.missing == 0 {
+                continue;
+            }
+            constraint.missing -= 1;
+            if constraint.missing == 0 {
+                ready.push(constraint.index);
+            }
+        }
+    }
+
     /// Whether no constraint is still waiting.
     #[must_use = "getter"]
     pub(super) fn is_empty(&self) -> bool {
