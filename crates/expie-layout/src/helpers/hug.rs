@@ -6,10 +6,10 @@ use expie_elab::{Hierarchy, NodeId};
 use expie_solver::{LinearEq, Seed, SeedProvenance};
 
 use crate::{
-    JobCx, LayoutPass, LayoutVar,
+    LayoutPass, LayoutVar,
     error::JobError,
+    job::{self, JobCx, LayoutJob},
     primitive::{AaSize, Aabb, Float},
-    store::LayoutJob,
 };
 
 /// Deferred hug of `target` to the take-AABBs of `node`'s layout children.
@@ -34,19 +34,16 @@ impl<'id> HugChildrenJob<'id> {
 
 impl<'id> LayoutJob<'id> for HugChildrenJob<'id> {
     fn poll(&mut self, cx: &mut JobCx<'id, '_>) -> Result<Poll<()>, JobError> {
-        if let Poll::Ready(hugged) = hug_takes(cx, self.node) {
-            cx.seed_aabb(self.target, hugged, SeedProvenance::Computed)?;
-            Ok(Poll::Ready(()))
-        } else {
-            Ok(Poll::Pending)
-        }
+        let poll = attempt_hug_takes(cx, self.node)
+            .map(|hugged| cx.extend_seeds(self.target.zip(hugged), SeedProvenance::Computed));
+        job::transpose_poll_result(poll)
     }
 }
 
 /// Attempt to compute an AABB that hugs every layout child's take-AABB.
 ///
 /// Returns [`Poll::Pending`] if any child's take-AABBs aren't known yet.
-fn hug_takes<'id>(cx: &mut JobCx<'id, '_>, node: NodeId<'id>) -> Poll<Aabb<Float>> {
+fn attempt_hug_takes<'id>(cx: &JobCx<'id, '_>, node: NodeId<'id>) -> Poll<Aabb<Float>> {
     let mut hugged = None;
     // Walk immediate children in allocation order.
     for n in 0..cx.children_len(node) {
@@ -56,7 +53,7 @@ fn hug_takes<'id>(cx: &mut JobCx<'id, '_>, node: NodeId<'id>) -> Poll<Aabb<Float
             continue;
         }
         // Query this layout child's take-AABB.
-        let Poll::Ready(next) = take_aabb(cx, child) else {
+        let Poll::Ready(next) = cx.query_aabb(LayoutVar::aabb_take(child)) else {
             return Poll::Pending;
         };
         // The first layout child initializes `hugged`. Each later layout child
@@ -66,21 +63,6 @@ fn hug_takes<'id>(cx: &mut JobCx<'id, '_>, node: NodeId<'id>) -> Poll<Aabb<Float
     // If none of the immediate children participate in layout, return a
     // zero-sized AABB.
     Poll::Ready(hugged.unwrap_or_else(Aabb::zero))
-}
-
-/// Query a child's take-AABB.
-///
-/// If not found, watch for the AABB variables to be known and return
-/// [`Poll::Pending`].
-fn take_aabb<'id>(cx: &mut JobCx<'id, '_>, child: NodeId<'id>) -> Poll<Aabb<Float>> {
-    let take = LayoutVar::aabb_take(child);
-    cx.get_aabb(take).map_or_else(
-        || {
-            cx.watch_aabb(take);
-            Poll::Pending
-        },
-        Poll::Ready,
-    )
 }
 
 /// Grow `acc` AABB's area so it also covers the `next` AABB.

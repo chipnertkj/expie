@@ -11,32 +11,16 @@ use expie_solver::{
 };
 
 use crate::{
-    ErasedLayoutVar, LayoutSlot, LayoutVar, LocalSlot, ProtocolSlot,
+    ErasedLayoutVar, LayoutVar, LocalSlot,
+    job::{JobError, JobQueue, LayoutJob},
     primitive::{Float, LengthPending, unit::SceneMetrics},
     var::EraseLayoutKeys,
-};
-
-mod deps;
-mod job;
-mod known;
-
-use self::{
-    deps::{KnownDeps, KnownKey},
-    job::JobQueue,
-    known::Known,
-};
-pub use self::{
-    job::{JobCx, JobError, LayoutJob},
-    known::KnownError,
 };
 
 /// Error that may occur when running deferred layout jobs.
 #[derive(Debug, Clone, thiserror::Error)]
 #[error("unable to run deferred layout")]
 pub enum RunDeferredError {
-    /// Conflicting known take-axis fact.
-    #[error("conflicting known layout coordinate")]
-    Known(#[from] KnownError),
     /// Unable to resolve length binds.
     #[error("unable to resolve length binds")]
     ResolveLength(#[from] ResolveLengthError),
@@ -50,7 +34,7 @@ pub enum RunDeferredError {
     #[error("unable to propagate layout constraints")]
     Propagate(#[from] PropagateError<ErasedLayoutVar, Float>),
     /// Unable to make progress while jobs remain [`Poll::Pending`].
-    // TODO: MUST include useful information like job ids, debug labels, job constraint labels,
+    // TODO: MUST include useful information like debug or job constraint labels,
     // owner node etc.
     #[error("job fixpoint stalled by pending jobs")]
     Stalled,
@@ -67,9 +51,6 @@ pub enum ResolveLengthError {
     /// The marked node does not participate in layout.
     #[error("marker does not resolve to a layout node")]
     NotLayout,
-    /// Seeding a sink conflicts with an existing known.
-    #[error("seeding sink conflicts with existing known")]
-    Known(#[from] KnownError),
     /// Seeding a sink conflicts with an existing session bind.
     #[error("seeding sink conflicts with session bind")]
     Seed(#[from] SeedError<ErasedLayoutVar, Float>),
@@ -91,10 +72,6 @@ pub struct LayoutStore<'id> {
     ///
     /// [`System`]: expie_solver::System
     system: Vec<Constraint<LayoutVar<'id>, Float>>,
-    /// Known coordinate propagation state.
-    known: Known<'id>,
-    /// Dependency registry for known propagation.
-    deps: KnownDeps<'id>,
     /// Deferred layout jobs to poll.
     jobs: JobQueue<'id>,
     /// The currently used [`SceneMetrics`].
@@ -110,53 +87,10 @@ pub struct LayoutStore<'id> {
 }
 
 impl<'id> LayoutStore<'id> {
-    /// Get an immutable reference to the encoded [`System`].
-    ///
-    /// [`System`]: expie_solver::System
-    #[must_use = "getter"]
-    pub fn system(&self) -> &[Constraint<LayoutVar<'id>, Float>] {
-        &self.system
-    }
-
-    /// Known value for a protocol slot, if present.
-    #[must_use = "getter"]
-    pub fn known_slot(&self, node: NodeId<'id>, slot: ProtocolSlot) -> Option<Float> {
-        self.known.known_slot(node, slot)
-    }
-
     /// Whether `node` declared layout participation.
     #[must_use = "participation check"]
     pub fn is_layout(&self, node: NodeId<'id>) -> bool {
         self.participation.contains(&node)
-    }
-
-    /// Record protocol bindings drained from `session` into the known table.
-    ///
-    /// # Returns
-    /// - `true` if at least one protocol slot became newly known.
-    ///
-    /// # Errors
-    /// - [`KnownError`] when a harvested value conflicts with an existing
-    ///   known.
-    pub fn harvest_session(
-        &mut self,
-        session: &mut SolveSession<LayoutVar<'id>, Float>,
-        tolerance: Tolerance<Float>,
-    ) -> Result<bool, KnownError> {
-        let newly_bound: Vec<_> = session.drain_newly_bound().collect();
-        let mut progressed = false;
-        for var in newly_bound {
-            let LayoutSlot::Protocol(slot) = var.slot else {
-                continue;
-            };
-            let Some(&value) = session.get(&var) else {
-                continue;
-            };
-            progressed |= self
-                .known
-                .set_known_slot(tolerance, var.node, slot, value)?;
-        }
-        Ok(progressed)
     }
 
     /// Seed take-origin coordinates of `nodes` to zero.
@@ -169,18 +103,12 @@ impl<'id> LayoutStore<'id> {
         }
     }
 
-    /// Run a fixpoint loop that grows the known table from pending
-    /// [`LengthBind`]s and `session`.
+    /// Run a loop that resolves [`LengthBind`]s until fixpoint.
     ///
     /// Each round:
-    /// - drains [`KnownEvent`]s for dependency listeners;
     /// - resolves length binds whose pending slots are already known, seeding
     ///   their sinks into `session`;
-    /// - propagates `session` and harvests new protocol binds into knowns.
-    ///
-    /// The loop continues while a round resolves at least one length bind.
-    ///
-    /// [`KnownEvent`]: self::Known::drain_events
+    /// - propagates `session`.
     ///
     /// # Returns
     /// - `true` if at least one length bind was resolved.
@@ -189,7 +117,6 @@ impl<'id> LayoutStore<'id> {
     /// # Errors
     /// - From [`Self::resolve_length_binds`].
     /// - [`RunDeferredError::Propagate`] when session propagation fails.
-    /// - [`RunDeferredError::Known`] when harvest conflicts.
     pub(crate) fn propagate_known(
         &mut self,
         hierarchy: &Hierarchy<'id>,
@@ -197,22 +124,10 @@ impl<'id> LayoutStore<'id> {
         session: &mut SolveSession<LayoutVar<'id>, Float>,
     ) -> Result<bool, RunDeferredError> {
         let mut progressed = false;
-        loop {
-            for event in self.known.drain_events() {
-                let key = KnownKey::from(event);
-                for _listener in self.deps.listeners(key) {
-                    // TODO: wake JobIds in deps.listeners(key) once the job
-                    // queue tracks ready vs sleeping.
-                    // Until then run_deferred polls all jobs.
-                }
-            }
-            if !self.resolve_length_binds(hierarchy, tolerance, session)? {
-                break;
-            }
+        while self.resolve_length_binds(hierarchy, tolerance, session)? {
             session
                 .propagate(tolerance)
                 .map_err(EraseLayoutKeys::erased)?;
-            self.harvest_session(session, tolerance)?;
             progressed = true;
         }
         Ok(progressed)
@@ -221,8 +136,7 @@ impl<'id> LayoutStore<'id> {
     /// Seed a [`SolveSession`] from the stored system and run it to a deferred
     /// fixpoint, then return the session.
     ///
-    /// Starts by propagating the session and harvesting protocol binds into
-    /// knowns. Each later round:
+    /// Starts by propagating the session. Each later round:
     /// - runs [`Self::propagate_known`]
     /// - polls every queued job once ([`Poll::Ready`] jobs are dropped,
     ///   [`Poll::Pending`] jobs stay queued)
@@ -233,15 +147,11 @@ impl<'id> LayoutStore<'id> {
     /// # Errors
     /// - [`RunDeferredError::Seed`] when the initial session seed conflicts.
     /// - [`RunDeferredError::Propagate`] when session propagation fails.
-    /// - [`RunDeferredError::Known`] when harvested binds disagree on the same
-    ///   protocol slot.
     /// - [`RunDeferredError::ResolveLength`]:
     ///     - [`ResolveLengthError::UnknownNode`] when a bind's marker has no
     ///       marked node.
     ///     - [`ResolveLengthError::NotLayout`] when a bind's marker resolves to
     ///       a node that does not participate in layout.
-    ///     - [`ResolveLengthError::Known`] when a resolved protocol sink
-    ///       conflicts with an existing known.
     ///     - [`ResolveLengthError::Seed`] when a resolved sink conflicts with a
     ///       session bind.
     /// - [`RunDeferredError::Stalled`] when pending jobs remain but nothing
@@ -256,7 +166,6 @@ impl<'id> LayoutStore<'id> {
         session
             .propagate(tolerance)
             .map_err(EraseLayoutKeys::erased)?;
-        self.harvest_session(&mut session, tolerance)?;
         loop {
             let known_progress = self.propagate_known(hierarchy, tolerance, &mut session)?;
             let queue: Vec<_> = self.jobs.drain().collect();
@@ -264,22 +173,20 @@ impl<'id> LayoutStore<'id> {
             let mut job_progress = false;
             let mut pending = vec![];
             for mut job in queue {
-                let mut cx = self.job_cx(job.id(), tolerance, hierarchy, &mut session);
+                let mut cx = self.job_cx(tolerance, hierarchy, &mut session);
                 match job.poll(&mut cx)? {
                     Poll::Ready(()) => job_progress = true,
                     Poll::Pending => pending.push(job),
                 }
             }
-            // Jobs may have pushed seeds.
-            // Fold them into knowns before the next known/length-bind round.
+            // Jobs may have pushed seeds. Propagate them!
             if job_progress {
                 session
                     .propagate(tolerance)
                     .map_err(EraseLayoutKeys::erased)?;
-                self.harvest_session(&mut session, tolerance)?;
             }
-            // If no jobs left, propagate further any knowns that may have been
-            // resolved by jobs.
+            // If no jobs left, propagate any new known values that may have
+            // been resolved by jobs.
             if pending.is_empty() {
                 while self.propagate_known(hierarchy, tolerance, &mut session)? {}
                 return Ok(session);
@@ -297,9 +204,9 @@ impl<'id> LayoutStore<'id> {
     /// coordinate.
     ///
     /// For each length bind:
-    /// 1. Read pending target -> slot from the known take-aabb table.
+    /// 1. Read pending slot mapped to the length bind target from the values
+    ///    known so far.
     /// 2. If the coordinate exists, seed the sink with the computed value.
-    /// 3. If sink is a take slot, record known length fact in known table.
     ///
     /// Unresolved binds are skipped.
     /// Resolved entries are removed from [`Self::length_binds`].
@@ -312,8 +219,6 @@ impl<'id> LayoutStore<'id> {
     /// - [`ResolveLengthError::UnknownNode`] when a marker has no marked node.
     /// - [`ResolveLengthError::NotLayout`] when a marker resolves to a node
     ///   that does not participate in layout.
-    /// - [`ResolveLengthError::Known`] when seeding a take `sink` conflicts
-    ///   with an existing known.
     /// - [`ResolveLengthError::Seed`] when `session.push_seed` conflicts.
     fn resolve_length_binds(
         &mut self,
@@ -339,24 +244,17 @@ impl<'id> LayoutStore<'id> {
             if !self.is_layout(target) {
                 return Err(ResolveLengthError::NotLayout);
             }
-            // Get known value or skip if not known.
-            let Some(known) = self.known.known_slot(target, pending.slot) else {
+            // Get known value or skip if unknown.
+            let Some(&known) = session.get(&LayoutVar::new(target, pending.slot)) else {
                 skipped += 1;
-                continue; // Not known.
+                continue;
             };
-            // Compute the seed value using the known coordinate.
+            // Compute the seed value using the known value.
             let value = known * pending.coeff;
             let sink = *sink;
-            // Push a new seed into the progressive session.
-            let seed = Seed::new(sink, value, *provenance);
             session
-                .push_seed(seed, tolerance)
+                .push_seed(Seed::new(sink, value, *provenance), tolerance)
                 .map_err(EraseLayoutKeys::erased)?;
-            // Update known slot based on successful length bind resolve.
-            if let LayoutSlot::Protocol(sink_slot) = sink.slot {
-                self.known
-                    .set_known_slot(tolerance, sink.node, sink_slot, value)?;
-            }
             // Delete index `skipped` by moving the last element into `skipped`.
             // Then shrinks length by 1. As such, must not increment `skipped`
             // here! We can do this (getting O(1) for remove) since bind order

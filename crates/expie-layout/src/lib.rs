@@ -1,6 +1,7 @@
 #![doc = include_str!("../README.md")]
 
 pub mod helpers;
+pub mod job;
 pub mod primitive;
 pub mod term;
 
@@ -12,7 +13,7 @@ mod var;
 pub use self::{
     helpers::HugChildrenJob,
     host::LayoutHost,
-    store::{JobCx, LayoutPass, LayoutStore, LengthBind},
+    store::{LayoutPass, LayoutStore, LengthBind},
     var::{AabbSlot, ErasedLayoutVar, LayoutSlot, LayoutVar, LocalSlot, ProtocolSlot},
 };
 
@@ -20,7 +21,8 @@ pub use self::{
 pub mod error {
     pub use crate::{
         host::{DecodeError, LayoutError},
-        store::{JobError, KnownError, ResolveLengthError, RunDeferredError},
+        job::JobError,
+        store::{ResolveLengthError, RunDeferredError},
     };
 }
 
