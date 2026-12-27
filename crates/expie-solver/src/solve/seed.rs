@@ -20,7 +20,7 @@
 use num_traits::real::Real;
 
 use crate::{
-    Constraint, DenseKey, Seed, Tolerance,
+    Constraint, DenseKey, LinearEqTerm, Seed, Tolerance,
     solve::{
         BindError, Solution, VarTable, bind_log::BindLog, var_table::VarId, watch_map::WatchMap,
     },
@@ -94,6 +94,9 @@ pub(in crate::solve) struct SeededSystem<K, V> {
     pub(in crate::solve) recorded: WatchMap<VarId>,
     /// A map between variables and the equations that depend on them.
     pub(in crate::solve) watching: WatchMap<VarId>,
+    /// Terms of all [`Self::linear_eqs`], grouped by equation.
+    // PERF: One shared list avoids allocating a `Vec` for each equation.
+    pub(in crate::solve) terms: Vec<LinearEqTerm<VarId, V>>,
     /// A list of [`LinearEq`]s that have been seeded.
     ///
     /// This list must only ever be pushed to.
@@ -120,6 +123,16 @@ pub(in crate::solve) struct SeededSystem<K, V> {
     pub(in crate::solve) bind_log: BindLog<VarId>,
 }
 
+/// State that is only needed during [`SeededSystem::seed`].
+#[derive(Debug, Default)]
+struct SeedScratch {
+    /// Position in [`SeededSystem::terms`] of the last term that mentions each
+    /// variable.
+    // PERF: Finds like terms without searching the whole equation.
+    // Searching could make seeding quadratic in the number of terms.
+    last_term: Vec<usize>,
+}
+
 impl<K, V> SeededSystem<K, V> {
     /// Creates a new, empty [`SeededSystem`] structure.
     #[must_use = "constructor"]
@@ -127,6 +140,7 @@ impl<K, V> SeededSystem<K, V> {
         Self {
             vars: VarTable::default(),
             recorded: WatchMap::new(),
+            terms: Vec::new(),
             linear_eqs: Vec::new(),
             forward_eqs: Vec::new(),
             watching: WatchMap::new(),
@@ -156,8 +170,9 @@ impl<K, V> SeededSystem<K, V> {
         V: Real,
     {
         let mut seeded = Self::new();
+        let mut scratch = SeedScratch::default();
         for constraint in constraints {
-            seeded.seed_constraint(constraint, tolerance)?;
+            seeded.seed_constraint(constraint, &mut scratch, tolerance)?;
         }
         Ok(seeded)
     }
@@ -173,6 +188,7 @@ impl<K, V> SeededSystem<K, V> {
     fn seed_constraint(
         &mut self,
         constraint: Constraint<K, V>,
+        scratch: &mut SeedScratch,
         tolerance: Tolerance<V>,
     ) -> SeedResult<(), K, V>
     where
@@ -181,7 +197,7 @@ impl<K, V> SeededSystem<K, V> {
     {
         match constraint {
             Constraint::Seed(seed) => return self.push_seed(seed, tolerance),
-            Constraint::LinearEq(eq) => self.seed_linear_eq(eq, tolerance),
+            Constraint::LinearEq(eq) => self.seed_linear_eq(eq, scratch, tolerance),
             Constraint::AbsDiff(eq) => self.seed_forward_eq(eq.into()),
             Constraint::Min(eq) => self.seed_forward_eq(eq.into()),
             Constraint::Max(eq) => self.seed_forward_eq(eq.into()),
@@ -296,8 +312,9 @@ mod tests {
         let tolerance = Tolerance::<f64>::default();
         let seeded = SeededSystem::seed(system, tolerance).expect("seeded system");
 
-        for key in seeded.watching.keys() {
-            for watch in seeded.watching.watches(key) {
+        for key in [a, b, out] {
+            let var = seeded.vars.find(&key).expect("mentioned variable");
+            for watch in seeded.watching.watches(&var) {
                 match watch {
                     EqWatchIndex::Linear(index) => assert!(*index < seeded.linear_eqs.len()),
                     EqWatchIndex::Forward(index) => assert!(*index < seeded.forward_eqs.len()),

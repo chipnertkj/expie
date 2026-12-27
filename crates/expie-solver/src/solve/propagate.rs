@@ -35,11 +35,7 @@ impl<K, V> SeededSystem<K, V> {
         K: Clone,
         V: Real,
     {
-        // Seeding does not fold known values, so we fold them here.
-        for eq in &mut self.linear_eqs {
-            eq.absorb_bound(&self.vars);
-        }
-        let mut work = self.initial_work();
+        let mut work = self.all_eqs();
         while !work.is_empty() {
             for eq in std::mem::take(&mut work) {
                 match eq {
@@ -52,18 +48,9 @@ impl<K, V> SeededSystem<K, V> {
         Ok(())
     }
 
-    /// Queue only equations that can make progress from the seeded values.
-    ///
-    /// Linears with two or more unknowns wait until a bind wakes them.
-    // PERF: Forwards stay in the initial set because a cheap no-op is cheaper
-    // than tracking which inputs are already known.
-    fn initial_work(&self) -> HashSet<EqWatchIndex> {
-        let linear = self
-            .linear_eqs
-            .iter()
-            .enumerate()
-            .filter(|(_, eq)| eq.unknowns.len() <= 1)
-            .map(|(index, _)| EqWatchIndex::Linear(index));
+    /// Collect every equation.
+    fn all_eqs(&self) -> HashSet<EqWatchIndex> {
+        let linear = (0..self.linear_eqs.len()).map(EqWatchIndex::Linear);
         let forward = (0..self.forward_eqs.len()).map(EqWatchIndex::Forward);
         linear.chain(forward).collect()
     }

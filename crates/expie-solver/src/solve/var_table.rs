@@ -73,6 +73,12 @@ impl<K, V> Default for VarTable<K, V> {
 }
 
 impl<K, V> VarTable<K, V> {
+    /// Get the number of variables mentioned so far.
+    #[must_use = "length check"]
+    pub(in crate::solve) const fn len(&self) -> usize {
+        self.keys.len()
+    }
+
     /// Get the variable mapped to `key`.
     /// If this is the first mention of `key`, the key is pushed to the table.
     pub(in crate::solve) fn mention(&mut self, key: K) -> VarId
