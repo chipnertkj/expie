@@ -40,7 +40,8 @@ pub enum SeedProvenance {
 impl SeedProvenance {
     /// Whether a seed of this provenance may assign `value` to a variable that
     /// is already bound to `has`.
-    pub(crate) fn agrees<V: Real>(self, value: V, has: V, tolerance: Tolerance<V>) -> bool {
+    #[must_use = "result of comparison"]
+    pub fn agrees<V: Real>(self, value: V, has: V, tolerance: Tolerance<V>) -> bool {
         match self {
             Self::Authorative => value == has,
             Self::Computed => tolerance.eq_residual(value, has),
