@@ -171,79 +171,6 @@ impl<K, V> SeededSystem<K, V> {
         Solution { var_map }
     }
 
-    /// Registers a [`Constraint`], identified by an [`EqWatchIndex`], as
-    /// dependent on a variable.
-    fn watch(&mut self, var: K, index: EqWatchIndex)
-    where
-        K: Eq + Hash + Clone,
-    {
-        self.watching.mention(var, index);
-    }
-
-    /// Registers a [`Constraint`], identified by an [`EqWatchIndex`], as
-    /// dependent on a list of variables.
-    fn watch_all<I>(&mut self, vars: I, index: EqWatchIndex) -> &mut Self
-    where
-        I: IntoIterator<Item = K>,
-        K: Eq + Hash + Clone,
-    {
-        vars.into_iter().for_each(|var| self.watch(var, index));
-        self
-    }
-
-    /// Registers a [`Constraint`], identified by an [`EqWatchIndex`], as
-    /// mentioning a variable.
-    fn record(&mut self, var: K, index: EqWatchIndex)
-    where
-        K: Eq + Hash + Clone,
-    {
-        self.recorded.mention(var, index);
-    }
-
-    /// Registers a [`Constraint`], identified by an [`EqWatchIndex`], as
-    /// mentioning a list of variables.
-    fn record_all<I>(&mut self, vars: I, index: EqWatchIndex) -> &mut Self
-    where
-        I: IntoIterator<Item = K>,
-        K: Eq + Hash + Clone,
-    {
-        vars.into_iter().for_each(|var| self.record(var, index));
-        self
-    }
-
-    /// Binds a value to a variable.
-    ///
-    /// See [`VarMap::bind`] for more information.
-    fn bind(&mut self, var: K, value: V) -> Result<&mut Self, BindError<K, V>>
-    where
-        K: Eq + Hash + Clone,
-        V: Clone,
-    {
-        self.var_map.bind(var, value).map(|()| self)
-    }
-
-    /// Pushes a [`LinearEq`] to the [`SeededSystem`].
-    /// The equation is identified by an index (relative to the source
-    /// [`System`]).
-    ///
-    /// [`System`]: crate::System
-    fn push_linear_eq(
-        &mut self,
-        linear_eq: LinearEq<K, V>,
-        eq_index: usize,
-        tolerance: Tolerance<V>,
-    ) -> &mut Self
-    where
-        K: Eq + Hash + Clone,
-        V: Real,
-    {
-        let seeded = SeededLinearEq::from_linear(linear_eq, eq_index, &self.var_map, tolerance);
-        self.linear_eqs.push(seeded);
-        self
-    }
-}
-
-impl<K, V> SeededSystem<K, V> {
     /// Seeds the [`SeededSystem`] with a list of [`Constraint`]s.
     ///
     /// See [`seed`](self) for general information about the seeding phase.
@@ -316,9 +243,9 @@ impl<K, V> SeededSystem<K, V> {
             value,
             provenance,
         } = seed;
-        match self.bind(target.clone(), value) {
+        match self.var_map.bind(target.clone(), value) {
             // First bind.
-            Ok(_) => {
+            Ok(()) => {
                 self.bind_log.record(target);
                 Ok(())
             }
@@ -339,10 +266,13 @@ impl<K, V> SeededSystem<K, V> {
         V: Real,
     {
         let eq_index = self.alloc_eq_index();
-        let ix = EqWatchIndex::Linear(self.linear_eqs.len());
-        self.watch_all(linear_eq.wake_on().cloned(), ix)
-            .record_all(linear_eq.vars().cloned(), ix)
-            .push_linear_eq(linear_eq, eq_index, tolerance);
+        let eq = EqWatchIndex::Linear(self.linear_eqs.len());
+        for var in linear_eq.vars() {
+            self.watching.mention(var.clone(), eq);
+            self.recorded.mention(var.clone(), eq);
+        }
+        let seeded = SeededLinearEq::from_linear(linear_eq, eq_index, &self.var_map, tolerance);
+        self.linear_eqs.push(seeded);
     }
 
     /// Seeds a [`ForwardEq`] into the [`SeededSystem`].
@@ -353,17 +283,15 @@ impl<K, V> SeededSystem<K, V> {
         K: Eq + Hash + Clone,
     {
         let eq_index = self.alloc_eq_index();
-        let ix = EqWatchIndex::Forward(self.forward_eqs.len());
+        let eq = EqWatchIndex::Forward(self.forward_eqs.len());
         let vars @ [_, lhs, rhs] = inner.vars();
-        self.watch_all([lhs, rhs].map(Clone::clone), ix)
-            .record_all(vars.map(Clone::clone), ix);
+        for var in [lhs, rhs] {
+            self.watching.mention(var.clone(), eq);
+        }
+        for var in vars {
+            self.recorded.mention(var.clone(), eq);
+        }
         self.forward_eqs.push(SeededForwardEq { inner, eq_index });
-    }
-}
-
-impl<K, V> Default for SeededSystem<K, V> {
-    fn default() -> Self {
-        Self::new()
     }
 }
 
