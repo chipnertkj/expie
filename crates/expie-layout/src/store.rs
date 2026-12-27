@@ -246,7 +246,7 @@ impl<'id> LayoutStore<'id> {
                 return Err(ResolveLengthError::NotLayout);
             }
             // Get known value or skip if unknown.
-            let Some(&known) = session.get(&LayoutVar::new(node, pending.slot)) else {
+            let Some(&known) = session.value(&LayoutVar::new(node, pending.slot)) else {
                 skipped += 1;
                 continue;
             };

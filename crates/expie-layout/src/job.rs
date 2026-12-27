@@ -164,7 +164,7 @@ impl<'id> JobCx<'id, '_> {
     #[must_use = "getter"]
     pub fn query_value(&self, var: LayoutVar<'id>) -> Poll<Float> {
         self.session
-            .get(&var)
+            .value(&var)
             .copied()
             .map_or(Poll::Pending, Poll::Ready)
     }
@@ -174,7 +174,7 @@ impl<'id> JobCx<'id, '_> {
     /// Returns [`Poll::Pending`] if the AABB is not known yet.
     #[must_use = "getter"]
     pub fn query_aabb(&self, aabb: Aabb<LayoutVar<'id>>) -> Poll<Aabb<Float>> {
-        aabb.map(|var| self.session.get(&var).copied())
+        aabb.map(|var| self.session.value(&var).copied())
             .transpose()
             .map_or(Poll::Pending, Poll::Ready)
     }

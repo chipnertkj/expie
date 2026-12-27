@@ -72,7 +72,7 @@ impl<K, V> SolveSession<K, V> {
 
     /// Get the value of a variable in the session.
     #[must_use = "getter"]
-    pub fn get(&self, var: &K) -> Option<&V>
+    pub fn value(&self, var: &K) -> Option<&V>
     where
         K: Eq + Hash,
     {

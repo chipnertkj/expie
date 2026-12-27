@@ -17,8 +17,8 @@ fn session_propagates_without_classify() {
     let mut session = SolveSession::new([seed_a, eq], Tolerance::default()).expect("seed");
     session.propagate(Tolerance::default()).expect("propagate");
 
-    assert_matches!(session.get(&a), Some(100.));
-    assert_matches!(session.get(&b), Some(100.));
+    assert_matches!(session.value(&a), Some(100.));
+    assert_matches!(session.value(&b), Some(100.));
     session.classify().expect("complete");
 }
 
@@ -32,8 +32,8 @@ fn session_push_seed_then_propagate() {
 
     let mut session = SolveSession::new([eq], Tolerance::default()).expect("seed");
     session.propagate(Tolerance::default()).expect("propagate");
-    assert_matches!(session.get(&a), None);
-    assert_matches!(session.get(&b), None);
+    assert_matches!(session.value(&a), None);
+    assert_matches!(session.value(&b), None);
     assert_matches!(session.classify(), Err(ClassifyError::Stalled { .. }));
 
     session
@@ -43,8 +43,8 @@ fn session_push_seed_then_propagate() {
         .propagate(Tolerance::default())
         .expect("propagate after seed");
 
-    assert_matches!(session.get(&a), Some(50.));
-    assert_matches!(session.get(&b), Some(50.));
+    assert_matches!(session.value(&a), Some(50.));
+    assert_matches!(session.value(&b), Some(50.));
     session.classify().expect("complete");
 }
 
