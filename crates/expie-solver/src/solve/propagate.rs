@@ -106,10 +106,9 @@ impl<'s, K, V> Propagation<'s, K, V> {
         K: Eq + Hash + Clone + 's,
         V: Real + 's,
     {
-        // Seeds that arrived after a linear was pushed are not in that eq's
-        // residual yet, so we fold them.
+        // Seeding does not fold known values, so we fold them here.
         for eq in linear_eqs.iter_mut() {
-            eq.absorb_bound(&self.tracked_map, self.tolerance);
+            eq.absorb_bound(&self.tracked_map);
         }
 
         let mut work = Self::initial_work(linear_eqs, forward_eqs);

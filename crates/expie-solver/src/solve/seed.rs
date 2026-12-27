@@ -17,7 +17,7 @@
 //!
 //! [`SeedProvenance::Computed`]: crate::SeedProvenance::Computed
 
-use std::hash::Hash;
+use std::{collections::HashMap, hash::Hash};
 
 use num_traits::real::Real;
 
@@ -271,8 +271,12 @@ impl<K, V> SeededSystem<K, V> {
             self.watching.mention(var.clone(), eq);
             self.recorded.mention(var.clone(), eq);
         }
-        let seeded = SeededLinearEq::from_linear(linear_eq, eq_index, &self.var_map, tolerance);
-        self.linear_eqs.push(seeded);
+        let LinearEq { terms, const_term } = linear_eq;
+        self.linear_eqs.push(SeededLinearEq {
+            eq_index,
+            residual: const_term,
+            unknowns: combine_like_terms(terms, tolerance),
+        });
     }
 
     /// Seeds a [`ForwardEq`] into the [`SeededSystem`].
@@ -293,6 +297,32 @@ impl<K, V> SeededSystem<K, V> {
         }
         self.forward_eqs.push(SeededForwardEq { inner, eq_index });
     }
+}
+
+/// Combine terms with the same target variable, leaving out terms whose
+/// combined coefficient is irrelevant.
+// PERF: Combining terms once while seeding is cheaper than combining terms on
+// every wake.
+fn combine_like_terms<K, V>(
+    terms: Vec<LinearEqTerm<K, V>>,
+    tolerance: Tolerance<V>,
+) -> Vec<LinearEqTerm<K, V>>
+where
+    K: Eq + Hash,
+    V: Real,
+{
+    let mut coefficients = HashMap::new();
+    for LinearEqTerm { target, coeff } in terms {
+        coefficients
+            .entry(target)
+            .and_modify(|sum| *sum = *sum + coeff)
+            .or_insert(coeff);
+    }
+    coefficients
+        .into_iter()
+        .filter(|&(_, coeff)| tolerance.relevant_coeff(coeff))
+        .map(|(target, coeff)| LinearEqTerm { target, coeff })
+        .collect()
 }
 
 #[cfg(test)]
