@@ -13,6 +13,7 @@ use crate::{
     primitive::{Float, LengthPending, unit::SceneMetrics},
 };
 
+mod evaluation;
 mod pass;
 mod session;
 mod solve;
