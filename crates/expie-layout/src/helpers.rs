@@ -1,4 +1,4 @@
-﻿//! Common operations for lowering layout terms.
+//! Common operations for lowering layout terms.
 
 use expie_elab::{Hierarchy, NodeId, primitive::ArityOrTarget};
 use expie_solver::{LinearEq, LinearEqTerm, Max, Seed, SeedProvenance};
