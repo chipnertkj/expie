@@ -28,47 +28,48 @@ pub fn bind_take_to_size<'id>(
 ) {
     size.into_iter()
         .zip(LayoutVar::size_take(node))
-        .for_each(|(length, sink)| {
-            bind_length(cx, length.into(), sink, provenance);
-        });
+        .for_each(|(l, t)| bind_length(cx, l.into(), t, provenance));
 }
 
 /// Bind a [`Length`] dependency to a [`LayoutVar`], if the [`Length`] is
 /// dependent on another node, or seed it directly if it can be derived.
 ///
-/// [`Length::Infer`] leaves `sink` unbound so the remaining constraints can
+/// [`Length::Infer`] leaves `target` unbound so the remaining constraints can
 /// determine it.
 pub fn bind_length<'id>(
     cx: &mut impl LayoutPass<'id>,
     length: impl Into<Length<'id>>,
-    sink: LayoutVar<'id>,
+    target: LayoutVar<'id>,
     provenance: SeedProvenance,
 ) {
     match length.into().to_layout(cx.scene_metrics()) {
-        Ok(length) => cx.push_constraint(Seed::new(sink, length.raw(), provenance)),
+        // Length is known, immediately seed the target.
+        Ok(length) => cx.push_constraint(Seed::new(target, length.raw(), provenance)),
+        // Pending length binds are deferred until the length is resolved.
         Err(LengthConvertError::Pending(pending)) => {
             let bind = LengthBind {
-                sink,
+                target,
                 pending,
                 provenance,
             };
             cx.push_length_bind(bind);
         }
+        // Intentionally ignored! Seeded from rest of the system.
         Err(LengthConvertError::Infer) => {}
     }
 }
 
 /// Calls [`bind_length`] for each [`Length`] and [`LayoutVar`] in `aabb` and
-/// `sink`.
+/// `target`.
 pub fn bind_aabb<'id>(
     cx: &mut impl LayoutPass<'id>,
     aabb: Aabb<impl Into<Length<'id>>>,
-    sink: Aabb<LayoutVar<'id>>,
+    target: Aabb<LayoutVar<'id>>,
     provenance: SeedProvenance,
 ) {
     aabb.into_iter()
-        .zip(sink)
-        .for_each(|(length, sink)| bind_length(cx, length, sink, provenance));
+        .zip(target)
+        .for_each(|(l, t)| bind_length(cx, l, t, provenance));
 }
 
 /// Equality constraints which enforce that the take-aabb of a node equals its

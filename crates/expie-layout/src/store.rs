@@ -51,8 +51,8 @@ pub enum ResolveLengthError {
     /// The marked node does not participate in layout.
     #[error("marker does not resolve to a layout node")]
     NotLayout,
-    /// Seeding a sink conflicts with an existing session bind.
-    #[error("seeding sink conflicts with session bind")]
+    /// Variable seed conflicts with an existing session bind.
+    #[error("seed conflicts with session bind")]
     Seed(#[from] SeedError<ErasedLayoutVar, Float>),
 }
 
@@ -107,7 +107,7 @@ impl<'id> LayoutStore<'id> {
     ///
     /// Each round:
     /// - resolves length binds whose pending slots are already known, seeding
-    ///   their sinks into `session`;
+    ///   their targets into `session`;
     /// - propagates `session`.
     ///
     /// # Returns
@@ -152,8 +152,8 @@ impl<'id> LayoutStore<'id> {
     ///       marked node.
     ///     - [`ResolveLengthError::NotLayout`] when a bind's marker resolves to
     ///       a node that does not participate in layout.
-    ///     - [`ResolveLengthError::Seed`] when a resolved sink conflicts with a
-    ///       session bind.
+    ///     - [`ResolveLengthError::Seed`] when a resolved target variable
+    ///       conflicts with a session bind.
     /// - [`RunDeferredError::Stalled`] when pending jobs remain but nothing
     ///   progressed.
     pub(crate) fn run_deferred(
@@ -206,7 +206,8 @@ impl<'id> LayoutStore<'id> {
     /// For each length bind:
     /// 1. Read pending slot mapped to the length bind target from the values
     ///    known so far.
-    /// 2. If the coordinate exists, seed the sink with the computed value.
+    /// 2. If the coordinate exists, seed the target variable with the computed
+    ///    value.
     ///
     /// Unresolved binds are skipped.
     /// Resolved entries are removed from [`Self::length_binds`].
@@ -233,27 +234,26 @@ impl<'id> LayoutStore<'id> {
         while skipped < self.length_binds.len() {
             // This is the next unskipped bind.
             let LengthBind {
-                sink,
+                target,
                 pending: LengthPending(pending),
                 provenance,
             } = &self.length_binds[skipped];
-            let Some(target) = hierarchy.marked_node(pending.target) else {
+            let Some(node) = hierarchy.marked_node(pending.target) else {
                 return Err(ResolveLengthError::UnknownNode);
             };
             // Protocol lengths read take/give slots from layout nodes.
-            if !self.is_layout(target) {
+            if !self.is_layout(node) {
                 return Err(ResolveLengthError::NotLayout);
             }
             // Get known value or skip if unknown.
-            let Some(&known) = session.get(&LayoutVar::new(target, pending.slot)) else {
+            let Some(&known) = session.get(&LayoutVar::new(node, pending.slot)) else {
                 skipped += 1;
                 continue;
             };
             // Compute the seed value using the known value.
             let value = known * pending.coeff;
-            let sink = *sink;
             session
-                .push_seed(Seed::new(sink, value, *provenance), tolerance)
+                .push_seed(Seed::new(*target, value, *provenance), tolerance)
                 .map_err(EraseLayoutKeys::erased)?;
             // Delete index `skipped` by moving the last element into `skipped`.
             // Then shrinks length by 1. As such, must not increment `skipped`
@@ -410,8 +410,8 @@ where
 #[derive(Debug)]
 pub struct LengthBind<'id> {
     /// Variable that receives the resolved length.
-    pub sink: LayoutVar<'id>,
-    /// Dependency that must become known before the sink can be seeded.
+    pub target: LayoutVar<'id>,
+    /// Dependency that must become known before the target can be seeded.
     pub pending: LengthPending<'id>,
     /// Provenance of the seed once the pending length is resolved.
     pub provenance: SeedProvenance,
