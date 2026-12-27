@@ -118,7 +118,7 @@ impl<K, V> IntoIterator for VarMap<K, V> {
 pub(in crate::solve) struct TrackedVarMap<'a, K, V> {
     /// The underlying [`VarMap`].
     inner: &'a mut VarMap<K, V>,
-    /// Shared bind log for wake work and harvest.
+    /// Shared bind log for wake work.
     log: &'a mut BindLog<K>,
     /// Needed for [`AsMut<VarMap<K, V>>`] impl.
     _marker: PhantomData<V>,

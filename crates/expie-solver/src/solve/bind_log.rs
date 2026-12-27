@@ -36,10 +36,4 @@ impl<K> BindLog<K> {
     pub(in crate::solve) const fn advance_wake(&mut self) {
         self.wake_cursor = self.keys.len();
     }
-
-    /// Remove and yield all keys, resetting [`Self::wake_cursor`] to zero.
-    pub(in crate::solve) fn drain(&mut self) -> std::vec::Drain<'_, K> {
-        self.wake_cursor = 0;
-        self.keys.drain(..)
-    }
 }
