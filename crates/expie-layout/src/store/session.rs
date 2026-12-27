@@ -2,7 +2,7 @@
 
 use expie_solver::{
     Constraint, Seed, SolveSession, Tolerance,
-    error::{ClassifyError, PropagateError, SeedError},
+    error::{ClassifyError, SolveError},
 };
 
 use crate::{LayoutVar, primitive::Float};
@@ -22,7 +22,7 @@ impl<'id> LayoutSession<'id> {
     pub(super) fn new(
         system: Vec<Constraint<LayoutVar<'id>, Float>>,
         tolerance: Tolerance<Float>,
-    ) -> Result<Self, SeedError<LayoutVar<'id>, Float>> {
+    ) -> Result<Self, SolveError<LayoutVar<'id>, Float>> {
         let solver = SolveSession::new(system, tolerance)?;
         Ok(Self { solver })
     }
@@ -45,8 +45,8 @@ impl<'id> LayoutSession<'id> {
         &mut self,
         seed: Seed<LayoutVar<'id>, Float>,
         tolerance: Tolerance<Float>,
-    ) -> Result<(), SeedError<LayoutVar<'id>, Float>> {
-        self.solver.push_seed(seed, tolerance)
+    ) -> Result<(), SolveError<LayoutVar<'id>, Float>> {
+        Ok(self.solver.push_seed(seed, tolerance)?)
     }
 
     /// Propagate constraints to fixpoint.
@@ -56,8 +56,8 @@ impl<'id> LayoutSession<'id> {
     pub(crate) fn propagate(
         &mut self,
         tolerance: Tolerance<Float>,
-    ) -> Result<(), PropagateError<LayoutVar<'id>, Float>> {
-        self.solver.propagate(tolerance)
+    ) -> Result<(), SolveError<LayoutVar<'id>, Float>> {
+        Ok(self.solver.propagate(tolerance)?)
     }
 
     /// Check that the value of every variable is known.

@@ -14,7 +14,7 @@ use crate::{
 
 /// Private module to limit re-export noise.
 pub(crate) mod error {
-    use expie_solver::error::SeedError;
+    use expie_solver::error::SolveError;
 
     use crate::{ErasedLayoutVar, primitive::Float};
 
@@ -23,9 +23,9 @@ pub(crate) mod error {
     /// [`JobQueue`]: super::JobQueue
     #[derive(Debug, Clone, thiserror::Error)]
     pub enum JobError {
-        /// Conflicting seed while a job extended the session.
-        #[error("job conflicted with a session bind")]
-        Seed(#[from] SeedError<ErasedLayoutVar, Float>),
+        /// The seeds pushed by a job contradict the layout constraints.
+        #[error("job contradicts layout constraints")]
+        Solve(#[from] SolveError<ErasedLayoutVar, Float>),
         /// Custom error message.
         // TODO: We could replace with nice diagnostic system.
         #[error("{0}")]
@@ -186,7 +186,7 @@ impl<'id> JobCx<'id, '_> {
     /// Seed a variable into the progressive solver session.
     ///
     /// # Errors
-    /// - [`JobError::Seed`] when the seed conflicts with an existing bind.
+    /// - [`JobError::Solve`] when the seed conflicts with an existing bind.
     pub fn push_seed(&mut self, seed: Seed<LayoutVar<'id>, Float>) -> Result<(), JobError> {
         self.session
             .push_seed(seed, self.tolerance)
@@ -197,7 +197,7 @@ impl<'id> JobCx<'id, '_> {
     /// Seed multiple variables into the progressive solver session.
     ///
     /// # Errors
-    /// - [`JobError::Seed`] when a seed conflicts with an existing bind.
+    /// - [`JobError::Solve`] when a seed conflicts with an existing bind.
     pub fn extend_seeds(
         &mut self,
         seeds: impl IntoIterator<Item = (LayoutVar<'id>, Float)>,

@@ -3,10 +3,7 @@
 use std::task::Poll;
 
 use expie_elab::{Hierarchy, NodeId};
-use expie_solver::{
-    Seed, Tolerance,
-    error::{PropagateError, SeedError},
-};
+use expie_solver::{Seed, Tolerance, error::SolveError};
 
 use crate::{
     ErasedLayoutVar, LayoutStore, LayoutVar, LengthBind,
@@ -26,12 +23,9 @@ pub enum RunDeferredError {
     /// A deferred layout job failed while polling.
     #[error("deferred layout job failed")]
     Job(#[from] JobError),
-    /// Conflicting seed while building or extending the layout solve.
-    #[error("unable to seed layout constraints")]
-    Seed(#[from] SeedError<ErasedLayoutVar, Float>),
-    /// Layout constraint propagation failed.
-    #[error("unable to propagate layout constraints")]
-    Propagate(#[from] PropagateError<ErasedLayoutVar, Float>),
+    /// The layout constraints contradict each other.
+    #[error("unable to solve layout constraints")]
+    Solve(#[from] SolveError<ErasedLayoutVar, Float>),
     /// Unable to make progress while jobs remain [`Poll::Pending`].
     // TODO: MUST include useful information like debug or job constraint labels,
     // owner node etc.
@@ -41,7 +35,7 @@ pub enum RunDeferredError {
 
 /// Error that may occur when resolving a [`LengthBind`] via
 /// [`LayoutStore::resolve_length_binds`].
-#[derive(Debug, Clone, Copy, thiserror::Error)]
+#[derive(Debug, Clone, thiserror::Error)]
 pub enum ResolveLengthError {
     /// The node that the length bind is dependent on is unknown.
     // TODO: very little info here
@@ -50,9 +44,9 @@ pub enum ResolveLengthError {
     /// The marked node does not participate in layout.
     #[error("marker does not resolve to a layout node")]
     NotLayout,
-    /// Variable seed conflicts with an existing session bind.
-    #[error("seed conflicts with session bind")]
-    Seed(#[from] SeedError<ErasedLayoutVar, Float>),
+    /// The resolved length contradicts the layout constraints.
+    #[error("resolved length contradicts layout constraints")]
+    Solve(#[from] SolveError<ErasedLayoutVar, Float>),
 }
 
 impl<'id> LayoutStore<'id> {
@@ -79,7 +73,7 @@ impl<'id> LayoutStore<'id> {
     ///
     /// # Errors
     /// - From [`Self::resolve_length_binds`].
-    /// - [`RunDeferredError::Propagate`] when session propagation fails.
+    /// - [`RunDeferredError::Solve`] when session propagation fails.
     pub(crate) fn propagate_known(
         &mut self,
         hierarchy: &Hierarchy<'id>,
@@ -108,7 +102,7 @@ impl<'id> LayoutStore<'id> {
     ///
     /// # Errors
     /// - [`RunDeferredError::Job`] when a job fails.
-    /// - [`RunDeferredError::Propagate`] when session propagation fails.
+    /// - [`RunDeferredError::Solve`] when session propagation fails.
     fn poll_jobs(
         &mut self,
         hierarchy: &Hierarchy<'id>,
@@ -146,14 +140,13 @@ impl<'id> LayoutStore<'id> {
     /// length binds or finished jobs.
     ///
     /// # Errors
-    /// - [`RunDeferredError::Seed`] when the initial session seed conflicts.
-    /// - [`RunDeferredError::Propagate`] when session propagation fails.
+    /// - [`RunDeferredError::Solve`] when session propagation fails.
     /// - [`RunDeferredError::ResolveLength`]:
     ///     - [`ResolveLengthError::UnknownNode`] when a bind's marker has no
     ///       marked node.
     ///     - [`ResolveLengthError::NotLayout`] when a bind's marker resolves to
     ///       a node that does not participate in layout.
-    ///     - [`ResolveLengthError::Seed`] when a resolved target variable
+    ///     - [`ResolveLengthError::Solve`] when a resolved target variable
     ///       conflicts with a session bind.
     /// - [`RunDeferredError::Stalled`] when pending jobs remain but nothing
     ///   progressed.
@@ -202,7 +195,7 @@ impl<'id> LayoutStore<'id> {
     /// - [`ResolveLengthError::UnknownNode`] when a marker has no marked node.
     /// - [`ResolveLengthError::NotLayout`] when a marker resolves to a node
     ///   that does not participate in layout.
-    /// - [`ResolveLengthError::Seed`] when `session.push_seed` conflicts.
+    /// - [`ResolveLengthError::Solve`] when `session.push_seed` conflicts.
     fn resolve_length_binds(
         &mut self,
         hierarchy: &Hierarchy<'id>,
