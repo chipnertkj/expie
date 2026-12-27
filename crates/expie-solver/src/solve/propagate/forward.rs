@@ -66,7 +66,7 @@ impl<'s, K, V> Propagation<'s, K, V> {
         V: Real,
     {
         assert!(
-            self.tracked_map.bind(target, expected).is_ok(),
+            self.tracked_map.bind(target, expected, eq_index).is_ok(),
             "attempted to rebind var while propagating forward eq `{eq_index}`"
         );
     }

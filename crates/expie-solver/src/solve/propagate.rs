@@ -1,9 +1,6 @@
 //! Solver constraint propagation.
 
-use std::{
-    collections::{HashMap, HashSet},
-    hash::Hash,
-};
+use std::{collections::HashSet, hash::Hash};
 
 use delegate_match::delegate_match;
 use num_traits::real::Real;
@@ -45,10 +42,6 @@ pub(in crate::solve) struct Propagation<'s, K, V> {
     watching: &'s WatchMap<K>,
     /// Tolerance for checking the satisfaction of propagated equations.
     tolerance: Tolerance<V>,
-    /// For each key bound this batch, track the equation that bound it.
-    /// Used so [`Self::prepare_work`] does not re-queue that equation for its
-    /// own bind (skip-self).
-    bound_by: HashMap<K, EqWatchIndex>,
 }
 
 impl<K, V> SeededSystem<K, V> {
@@ -74,7 +67,6 @@ impl<K, V> SeededSystem<K, V> {
             tracked_map: var_map.track(bind_log),
             watching,
             tolerance,
-            bound_by: HashMap::new(),
         }
         .run_to_fixpoint(linear_eqs, forward_eqs)
     }
@@ -118,7 +110,7 @@ impl<'s, K, V> Propagation<'s, K, V> {
                 break;
             }
             self.propagate_work(std::mem::take(&mut work), linear_eqs, forward_eqs)?;
-            self.prepare_work(&mut work);
+            self.prepare_work(&mut work, linear_eqs, forward_eqs);
         }
 
         Ok(())
@@ -156,7 +148,7 @@ impl<'s, K, V> Propagation<'s, K, V> {
         for id in work {
             delegate_match!(match id {
                 EqWatchIndex::{
-                    Linear: propagate_linear_eq(id, &mut linear_eqs[index]),
+                    Linear: propagate_linear_eq(&mut linear_eqs[index]),
                     Forward: propagate_forward_eq(&forward_eqs[index])
                 }(index) => self.$assoc_ts?,
             })
@@ -165,26 +157,24 @@ impl<'s, K, V> Propagation<'s, K, V> {
     }
 
     /// Append new work from binds this batch, skipping the equation that
-    /// produced each bind when that bind was recorded in [`Self::bound_by`]
-    /// (skip-self).
-    ///
-    /// Keys bound only via forward (no `bound_by` entry) still wake all
-    /// watchers.
-    fn prepare_work(&mut self, work: &mut HashSet<EqWatchIndex>)
-    where
+    /// determined the value of each bound variable.
+    fn prepare_work(
+        &mut self,
+        work: &mut HashSet<EqWatchIndex>,
+        linear_eqs: &[SeededLinearEq<K, V>],
+        forward_eqs: &[SeededForwardEq<K, V>],
+    ) where
         K: Eq + Hash,
     {
-        for key in self.tracked_map.log().pending_wake() {
-            let binder = self.bound_by.remove(key);
-            work.extend(
-                self.watching
-                    .watches(key)
-                    .iter()
-                    .copied()
-                    .filter(|w| Some(*w) != binder),
-            );
+        let eq_index = |watch| match watch {
+            EqWatchIndex::Linear(index) => linear_eqs[index].eq_index,
+            EqWatchIndex::Forward(index) => forward_eqs[index].eq_index,
+        };
+        for key in self.tracked_map.log.pending_wake() {
+            let origin = self.tracked_map.inner.binding(key).map(|b| b.origin);
+            let watches = self.watching.watches(key).iter().copied();
+            work.extend(watches.filter(|&watch| Some(eq_index(watch)) != origin));
         }
         self.tracked_map.log().advance_wake();
-        self.bound_by.clear();
     }
 }

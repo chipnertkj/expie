@@ -67,7 +67,7 @@ impl<K, V> Solution<K, V> {
 
 impl<K, V> IntoIterator for Solution<K, V> {
     type Item = (K, V);
-    type IntoIter = std::collections::hash_map::IntoIter<K, V>;
+    type IntoIter = std::vec::IntoIter<(K, V)>;
     fn into_iter(self) -> Self::IntoIter {
         self.var_map.into_iter()
     }

@@ -4,7 +4,7 @@ use std::hash::Hash;
 
 use num_traits::real::Real;
 
-use crate::solve::{VarMap, propagate::Propagation, seed::SeededLinearEq, watch_map::EqWatchIndex};
+use crate::solve::{VarMap, propagate::Propagation, seed::SeededLinearEq};
 
 /// Error types that may occur during linear equation propagation.
 #[derive(thiserror::Error, Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,7 +55,6 @@ impl<K, V> Propagation<'_, K, V> {
     /// invariant between absorb and bind was broken).
     pub(in crate::solve::propagate) fn propagate_linear_eq(
         &mut self,
-        watch: EqWatchIndex,
         seeded: &mut SeededLinearEq<K, V>,
     ) -> Result<(), LinearPropagateError<V>>
     where
@@ -80,7 +79,7 @@ impl<K, V> Propagation<'_, K, V> {
             [term] => {
                 let value = seeded.residual / term.coeff;
                 let target = term.target.clone();
-                self.bind_from(watch, target, value, eq_index);
+                self.bind_derived(target, value, eq_index);
                 // The bound unknown is no longer open. Drop it and zero the
                 // residual contribution so a later skip-self-free wake is a
                 // no-op.
@@ -97,20 +96,18 @@ impl<K, V> Propagation<'_, K, V> {
         }
     }
 
-    /// Bind `target` while recording `watch` as the binder for skip-self
-    /// enqueue.
+    /// Bind a derived value to `target`.
     ///
     /// # Panics
-    /// If `target` is already bound.
-    fn bind_from(&mut self, watch: EqWatchIndex, target: K, value: V, eq_index: usize)
+    /// Panics when `target` is already bound.
+    fn bind_derived(&mut self, target: K, value: V, eq_index: usize)
     where
         K: Eq + Hash + Clone,
         V: Clone,
     {
         assert!(
-            self.tracked_map.bind(target.clone(), value).is_ok(),
+            self.tracked_map.bind(target, value, eq_index).is_ok(),
             "attempted to rebind var while propagating linear eq `{eq_index}`"
         );
-        self.bound_by.insert(target, watch);
     }
 }

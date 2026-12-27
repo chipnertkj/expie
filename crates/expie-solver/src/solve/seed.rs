@@ -214,7 +214,7 @@ impl<K, V> SeededSystem<K, V> {
             value,
             provenance,
         } = seed;
-        match self.var_map.bind(target.clone(), value) {
+        match self.var_map.bind(target.clone(), value, eq_index) {
             // First bind.
             Ok(()) => {
                 self.bind_log.record(target);
