@@ -77,7 +77,7 @@ type SeedResult<T, K, V> = Result<T, SeedError<K, V>>;
 /// Initially (after [`seed`]) it contains only the known constants plus
 /// metadata used in further processing.
 ///
-/// [`seed`]: crate::solve::SeededSystem::seed
+/// [`seed`]: Self::seed
 ///
 /// [`propagate`] later fills in the blanks by propagating the recorded
 /// constraints.
