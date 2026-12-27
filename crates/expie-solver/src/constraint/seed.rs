@@ -1,8 +1,8 @@
 //! Constraints that provide known values.
 
-use num_traits::Zero;
+use num_traits::{Zero, real::Real};
 
-use crate::Constraint;
+use crate::{Constraint, Tolerance};
 
 /// Seed provenance refers to the source of information when seeding information
 /// into the system.
@@ -35,6 +35,17 @@ pub enum SeedProvenance {
     ///
     /// [`Tolerance`]: crate::Tolerance
     Computed,
+}
+
+impl SeedProvenance {
+    /// Whether a seed of this provenance may assign `value` to a variable that
+    /// is already bound to `has`.
+    pub(crate) fn agrees<V: Real>(self, value: V, has: V, tolerance: Tolerance<V>) -> bool {
+        match self {
+            Self::Authorative => value == has,
+            Self::Computed => tolerance.eq_residual(value, has),
+        }
+    }
 }
 
 /// A [`Constraint`] that assigns a fixed `value` to the `target` variable.

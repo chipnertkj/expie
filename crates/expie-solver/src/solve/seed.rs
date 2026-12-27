@@ -14,6 +14,8 @@
 //! be bound to a value once. The only exception is if [`Seed::provenance`] is
 //! set to [`SeedProvenance::Computed`], in which case a [`Tolerance`] check is
 //! performed, to determine whether to emit the error or ignore it.
+//!
+//! [`SeedProvenance::Computed`]: crate::SeedProvenance::Computed
 
 use std::hash::Hash;
 
@@ -21,7 +23,6 @@ use num_traits::real::Real;
 
 use crate::{
     Constraint, ForwardEq, LinearEq, LinearEqTerm, Seed, Tolerance,
-    constraint::SeedProvenance,
     solve::{
         BindError, Solution, VarMap,
         bind_log::BindLog,
@@ -46,6 +47,8 @@ pub enum SeedError<K, V> {
     /// (e.g. for verification of stability between different sources of
     /// information), you should consider using
     /// [`SeedProvenance::Computed`].
+    ///
+    /// [`SeedProvenance::Computed`]: crate::SeedProvenance::Computed
     ///
     /// Computed provenance ignores consecutive binds if the values sit within
     /// residual [`Tolerance`].
@@ -294,9 +297,10 @@ impl<K, V> SeededSystem<K, V> {
     /// Seeds pushed after [`seed`](Self::seed) continue from the last index of
     /// the initial system.
     ///
-    /// This function applies [`SeedProvenance`] rules to determine whether to
-    /// allow the value to be bound to the variable, depending on tolerance and
-    /// provenance kind.
+    /// Seeding a variable that is already bound is allowed when the seed agrees
+    /// with the existing value. See [`SeedProvenance`].
+    ///
+    /// [`SeedProvenance`]: crate::SeedProvenance
     pub(in crate::solve) fn push_seed(
         &mut self,
         seed: Seed<K, V>,
@@ -318,22 +322,10 @@ impl<K, V> SeededSystem<K, V> {
                 self.bind_log.record(target);
                 Ok(())
             }
-            // Bind conflict!
-            Err(
-                source @ BindError {
-                    has,
-                    tried: _,
-                    target: _,
-                },
-            ) => match provenance {
-                // Authorative values must match exactly.
-                SeedProvenance::Authorative if value == has => Ok(()),
-                // Computed values are allowed to differ by residual error.
-                SeedProvenance::Computed if tolerance.eq_residual(value, has) => Ok(()),
-                // Otherwise, the variable is already bound to a different
-                // value.
-                _ => Err(SeedError::AlreadyBound { source, eq_index }),
-            },
+            // The variable is already bound, but the seed does not contradict
+            // the existing value.
+            Err(BindError { has, .. }) if provenance.agrees(value, has, tolerance) => Ok(()),
+            Err(source) => Err(SeedError::AlreadyBound { source, eq_index }),
         }
     }
 
