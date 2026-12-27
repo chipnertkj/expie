@@ -53,7 +53,7 @@ macro_rules! assert_solution {
         assert_matches!($solution, Ok(solution) if {
             assert_matches!(
                 $vars.into_iter()
-                    .map(|v| solution.get(v))
+                    .map(|v| solution.value(v))
                     .collect::<Vec<_>>()[..],
                 $values
             );

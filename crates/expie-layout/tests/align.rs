@@ -21,7 +21,7 @@ fn align_default_centers_child() {
         });
         let nodes = [parent_ref, slot_ref, child_ref].map(|m| pass.marked_node(m).expect("node"));
         let layout = pass.finalize(effects).expect("layout");
-        let [parent, slot, child] = nodes.map(|id| layout.get(id));
+        let [parent, slot, child] = nodes.map(|id| layout.aabb(id));
         assert_matches_aabb!(parent => [0., 0., 240., 120.]);
         assert_matches_aabb!(slot => [0., 0., 240., 120.]);
         assert_matches_aabb!(child => [100., 50., 40., 20.]);
@@ -50,7 +50,7 @@ fn align_offset_shifts_top_left_child() {
         });
         let nodes = [parent_ref, child_ref].map(|m| pass.marked_node(m).expect("node"));
         let layout = pass.finalize(effects).expect("layout");
-        let [parent, child] = nodes.map(|id| layout.get(id));
+        let [parent, child] = nodes.map(|id| layout.aabb(id));
         assert_matches_aabb!(parent => [0., 0., 240., 120.]);
         assert_matches_aabb!(child => [10., 20., 40., 20.]);
     });
@@ -77,7 +77,7 @@ fn align_origin_and_target_can_differ() {
         });
         let nodes = [parent_ref, child_ref].map(|m| pass.marked_node(m).expect("node"));
         let layout = pass.finalize(effects).expect("layout");
-        let [parent, child] = nodes.map(|id| layout.get(id));
+        let [parent, child] = nodes.map(|id| layout.aabb(id));
         assert_matches_aabb!(parent => [0., 0., 240., 120.]);
         assert_matches_aabb!(child => [120., 60., 40., 20.]);
     });
@@ -104,7 +104,7 @@ fn align_fills_inset_give() {
         });
         let nodes = [parent_ref, pad_ref, slot_ref].map(|m| pass.marked_node(m).expect("node"));
         let layout = pass.finalize(effects).expect("layout");
-        let [parent, pad, slot] = nodes.map(|id| layout.get(id));
+        let [parent, pad, slot] = nodes.map(|id| layout.aabb(id));
         assert_matches_aabb!(parent => [0., 0., 240., 120.]);
         assert_matches_aabb!(pad => [0., 0., 240., 120.]);
         assert_matches_aabb!(slot => [10., 10., 220., 100.]);

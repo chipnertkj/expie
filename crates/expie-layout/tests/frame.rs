@@ -34,7 +34,7 @@ fn frame_relative_size() {
         });
         let nodes = [abs_ref, rel_ref].map(|m| pass.marked_node(m).expect("node"));
         let layout = pass.finalize(effects).expect("layout");
-        let [abs, rel] = nodes.map(|id| layout.get(id));
+        let [abs, rel] = nodes.map(|id| layout.aabb(id));
         assert_matches_aabb!(abs => [0., 0., 240., 120.]);
         assert_matches_aabb!(rel => [0., 0., 120., 60.]);
     });
@@ -58,7 +58,7 @@ fn frame_child_pinned_to_parent_origin() {
         });
         let nodes = [parent_ref, child_ref].map(|m| pass.marked_node(m).expect("node"));
         let layout = pass.finalize(effects).expect("layout");
-        let [parent, child] = nodes.map(|id| layout.get(id));
+        let [parent, child] = nodes.map(|id| layout.aabb(id));
         assert_matches_aabb!(parent => [0., 0., 240., 120.]);
         assert_matches_aabb!(child => [0., 0., 40., 20.]);
     });
@@ -82,7 +82,7 @@ fn frame_child_relative_size() {
         });
         let nodes = [parent_ref, child_ref].map(|m| pass.marked_node(m).expect("node"));
         let layout = pass.finalize(effects).expect("layout");
-        let [parent, child] = nodes.map(|id| layout.get(id));
+        let [parent, child] = nodes.map(|id| layout.aabb(id));
         assert_matches_aabb!(parent => [0., 0., 240., 120.]);
         assert_matches_aabb!(child => [0., 0., 120., 60.]);
     });

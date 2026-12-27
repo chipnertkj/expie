@@ -25,7 +25,7 @@ fn flex_fit_packs_frames_with_zero_gap() {
         let nodes = [parent_ref, row_ref, first_ref, second_ref]
             .map(|m| pass.marked_node(m).expect("node"));
         let layout = pass.finalize(effects).expect("layout");
-        let [parent, row, first, second] = nodes.map(|id| layout.get(id));
+        let [parent, row, first, second] = nodes.map(|id| layout.aabb(id));
         assert_matches_aabb!(parent => [0., 0., 240., 120.]);
         assert_matches_aabb!(row => [0., 0., 240., 120.]);
         assert_matches_aabb!(first => [0., 0., 40., 20.]);
@@ -55,7 +55,7 @@ fn flex_vertical_fit_packs_frames() {
         let nodes = [parent_ref, col_ref, first_ref, second_ref]
             .map(|m| pass.marked_node(m).expect("node"));
         let layout = pass.finalize(effects).expect("layout");
-        let [parent, col, first, second] = nodes.map(|id| layout.get(id));
+        let [parent, col, first, second] = nodes.map(|id| layout.aabb(id));
         assert_matches_aabb!(parent => [0., 0., 240., 120.]);
         assert_matches_aabb!(col => [0., 0., 240., 120.]);
         assert_matches_aabb!(first => [0., 0., 60., 40.]);
@@ -88,7 +88,7 @@ fn flex_equal_grow_splits_leftover_equally() {
         let nodes = [parent_ref, row_ref, first_ref, second_ref]
             .map(|m| pass.marked_node(m).expect("node"));
         let layout = pass.finalize(effects).expect("layout");
-        let [parent, row, first, second] = nodes.map(|id| layout.get(id));
+        let [parent, row, first, second] = nodes.map(|id| layout.aabb(id));
         assert_matches_aabb!(parent => [0., 0., 240., 120.]);
         assert_matches_aabb!(row => [0., 0., 240., 120.]);
         assert_matches_aabb!(first => [0., 0., 120., 120.]);
@@ -119,7 +119,7 @@ fn flex_grow_splits_leftover_by_weight() {
             let nodes = [parent_ref, row_ref, first_ref, second_ref]
                 .map(|m| pass.marked_node(m).expect("node"));
             let layout = pass.finalize(effects).expect("layout");
-            let [parent, row, first, second] = nodes.map(|id| layout.get(id));
+            let [parent, row, first, second] = nodes.map(|id| layout.aabb(id));
             assert_matches_aabb!(parent => [0., 0., 240., 120.]);
             assert_matches_aabb!(row => [0., 0., 240., 120.]);
             assert_matches_aabb!(first => [0., 0., 80., 120.]);
@@ -151,7 +151,7 @@ fn flex_fit_tracks_leave_leftover_for_grower() {
         let nodes = [parent_ref, row_ref, first_ref, second_ref]
             .map(|m| pass.marked_node(m).expect("node"));
         let layout = pass.finalize(effects).expect("layout");
-        let [parent, row, first, second] = nodes.map(|id| layout.get(id));
+        let [parent, row, first, second] = nodes.map(|id| layout.aabb(id));
         assert_matches_aabb!(parent => [0., 0., 240., 120.]);
         assert_matches_aabb!(row => [0., 0., 240., 120.]);
         assert_matches_aabb!(first => [0., 0., 40., 20.]);
@@ -179,7 +179,7 @@ fn flex_fit_overflow_leaves_no_space_for_grow_tracks() {
         });
         let nodes = [fit_ref, first_ref, second_ref].map(|m| pass.marked_node(m).expect("node"));
         let layout = pass.finalize(effects).expect("layout");
-        let [fit, first, second] = nodes.map(|id| layout.get(id));
+        let [fit, first, second] = nodes.map(|id| layout.aabb(id));
         assert_matches_aabb!(fit => [0., 0., 40., 20.]);
         assert_matches_aabb!(first => [40., 0., 0., 120.]);
         assert_matches_aabb!(second => [40., 0., 0., 120.]);
@@ -209,7 +209,7 @@ fn flex_absent_item_does_not_change_other_items_sizing() {
         let nodes = [parent_ref, row_ref, first_ref, second_ref]
             .map(|m| pass.marked_node(m).expect("node"));
         let layout = pass.finalize(effects).expect("layout");
-        let [parent, row, first, second] = nodes.map(|id| layout.get(id));
+        let [parent, row, first, second] = nodes.map(|id| layout.aabb(id));
         assert_matches_aabb!(parent => [0., 0., 240., 120.]);
         assert_matches_aabb!(row => [0., 0., 240., 120.]);
         assert_matches_aabb!(first => [0., 0., 200., 120.]);
@@ -239,7 +239,7 @@ fn flex_negative_weight_is_zero() {
         let nodes = [parent_ref, row_ref, first_ref, second_ref]
             .map(|m| pass.marked_node(m).expect("node"));
         let layout = pass.finalize(effects).expect("layout");
-        let [parent, row, first, second] = nodes.map(|id| layout.get(id));
+        let [parent, row, first, second] = nodes.map(|id| layout.aabb(id));
         assert_matches_aabb!(parent => [0., 0., 240., 120.]);
         assert_matches_aabb!(row => [0., 0., 240., 120.]);
         assert_matches_aabb!(first => [0., 0., 40., 20.]);
@@ -274,7 +274,7 @@ fn flex_backward_reverses_travel_order() {
         let nodes = [parent_ref, row_ref, first_ref, second_ref]
             .map(|m| pass.marked_node(m).expect("node"));
         let layout = pass.finalize(effects).expect("layout");
-        let [parent, row, first, second] = nodes.map(|id| layout.get(id));
+        let [parent, row, first, second] = nodes.map(|id| layout.aabb(id));
         assert_matches_aabb!(parent => [0., 0., 240., 120.]);
         assert_matches_aabb!(row => [0., 0., 240., 120.]);
         assert_matches_aabb!(second => [0., 0., 50., 20.]);
@@ -302,7 +302,7 @@ fn flex_stretch_fills_nested_flex_cross_length() {
         });
         let nodes = [parent_ref, row_ref, child_ref].map(|m| pass.marked_node(m).expect("node"));
         let layout = pass.finalize(effects).expect("layout");
-        let [parent, row, child] = nodes.map(|id| layout.get(id));
+        let [parent, row, child] = nodes.map(|id| layout.aabb(id));
         assert_matches_aabb!(parent => [0., 0., 240., 120.]);
         assert_matches_aabb!(row => [0., 0., 240., 120.]);
         assert_matches_aabb!(child => [40., 0., 200., 120.]);

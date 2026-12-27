@@ -74,7 +74,7 @@ impl<K, V> SolveSession<K, V> {
     where
         K: DenseKey,
     {
-        self.seeded.vars.get(var)
+        self.seeded.vars.value_keyed(var)
     }
 
     /// Iterate over all variable-value tuples in the session.

@@ -24,7 +24,7 @@ fn inset_uniform_offsets_child() {
         });
         let nodes = [parent_ref, pad_ref, child_ref].map(|m| pass.marked_node(m).expect("node"));
         let layout = pass.finalize(effects).expect("layout");
-        let [parent, pad, child] = nodes.map(|id| layout.get(id));
+        let [parent, pad, child] = nodes.map(|id| layout.aabb(id));
         assert_matches_aabb!(parent => [0., 0., 240., 120.]);
         assert_matches_aabb!(pad => [0., 0., 240., 120.]);
         assert_matches_aabb!(child => [10., 10., 40., 20.]);
@@ -52,7 +52,7 @@ fn inset_asymmetric_edges() {
         });
         let nodes = [parent_ref, pad_ref, child_ref].map(|m| pass.marked_node(m).expect("node"));
         let layout = pass.finalize(effects).expect("layout");
-        let [parent, pad, child] = nodes.map(|id| layout.get(id));
+        let [parent, pad, child] = nodes.map(|id| layout.aabb(id));
         assert_matches_aabb!(parent => [0., 0., 240., 120.]);
         assert_matches_aabb!(pad => [0., 0., 240., 120.]);
         assert_matches_aabb!(child => [10., 5., 210., 100.]);

@@ -24,7 +24,7 @@ fn margin_asymmetric_edges() {
         });
         let nodes = [parent_ref, wrap_ref, child_ref].map(|m| pass.marked_node(m).expect("node"));
         let layout = pass.finalize(effects).expect("layout");
-        let [parent, wrap, child] = nodes.map(|id| layout.get(id));
+        let [parent, wrap, child] = nodes.map(|id| layout.aabb(id));
         assert_matches_aabb!(parent => [0., 0., 240., 120.]);
         assert_matches_aabb!(wrap => [0., 0., 70., 40.]);
         assert_matches_aabb!(child => [10., 5., 40., 20.]);

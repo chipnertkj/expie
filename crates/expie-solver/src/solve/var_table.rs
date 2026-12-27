@@ -142,7 +142,7 @@ impl<K, V> VarTable<K, V> {
     /// Returns [`None`] if the value of the variable is unknown, or if the key
     /// has not been mentioned yet.
     #[must_use = "getter"]
-    pub(in crate::solve) fn get(&self, key: &K) -> Option<&V>
+    pub(in crate::solve) fn value_keyed(&self, key: &K) -> Option<&V>
     where
         K: DenseKey,
     {

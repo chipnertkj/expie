@@ -51,11 +51,11 @@ pub struct Solution<K, V> {
 
 impl<K, V> Solution<K, V> {
     /// Get the value of a variable in the solution.
-    pub fn get(&self, var: &K) -> Option<&V>
+    pub fn value(&self, var: &K) -> Option<&V>
     where
         K: DenseKey,
     {
-        self.vars.get(var)
+        self.vars.value_keyed(var)
     }
 
     /// Iterate over all variable-value tuple pairs in the solution.
