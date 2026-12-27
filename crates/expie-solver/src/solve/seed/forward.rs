@@ -1,11 +1,13 @@
 //! Seeding of forward equations.
 
+use num_traits::real::Real;
+
 use crate::{
     DenseKey, ForwardEq,
     solve::{
         seed::{SeedScratch, SeededSystem},
         var_table::VarId,
-        watch_map::EqWatchIndex,
+        watch_map::{EqWatchIndex, Watch},
     },
 };
 
@@ -30,15 +32,22 @@ impl<K, V> SeededSystem<K, V> {
     /// Seeds a [`ForwardEq`] into the [`SeededSystem`].
     ///
     /// This constraint becomes registered as dependent on its input variables.
-    pub(super) fn seed_forward_eq(&mut self, forward_eq: ForwardEq<K, V>, scratch: &mut SeedScratch)
-    where
+    pub(super) fn seed_forward_eq(
+        &mut self,
+        forward_eq: ForwardEq<K, V>,
+        scratch: &mut SeedScratch<V>,
+    ) where
         K: DenseKey,
+        V: Real,
     {
         let eq_index = self.alloc_eq_index();
         let eq = EqWatchIndex::Forward(self.forward_eqs.len());
         let inner = forward_eq.map_vars(|key| self.vars.mention(key));
         let [_, &lhs, &rhs] = inner.vars();
-        scratch.watches.extend([lhs, rhs].map(|var| (var, eq)));
+        let coeff = V::one();
+        scratch
+            .watches
+            .extend([lhs, rhs].map(|var| (var, Watch { eq, coeff })));
         self.forward_eqs.push(SeededForwardEq { inner, eq_index });
     }
 }

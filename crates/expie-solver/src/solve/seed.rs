@@ -25,7 +25,7 @@ use crate::{
         BindError, Solution, VarTable,
         bind_log::BindLog,
         var_table::VarId,
-        watch_map::{EqWatchIndex, WatchMap},
+        watch_map::{Watch, WatchMap},
     },
 };
 
@@ -94,7 +94,7 @@ pub(in crate::solve) struct SeededSystem<K, V> {
     /// [`Constraint::Seed`].
     pub(in crate::solve) vars: VarTable<K, V>,
     /// A map between variables and the equations that depend on them.
-    pub(in crate::solve) watching: WatchMap,
+    pub(in crate::solve) watching: WatchMap<V>,
     /// Terms of all [`Self::linear_eqs`], grouped by equation.
     // PERF: One shared list avoids allocating a `Vec` for each equation.
     pub(in crate::solve) terms: Vec<LinearEqTerm<VarId, V>>,
@@ -129,10 +129,10 @@ pub(in crate::solve) struct SeededSystem<K, V> {
 }
 
 /// State that is only needed during [`SeededSystem::seed`].
-#[derive(Debug, Default)]
-struct SeedScratch {
+#[derive(Debug)]
+struct SeedScratch<V> {
     /// Watches collected so far, in the order equations are seeded.
-    watches: Vec<(VarId, EqWatchIndex)>,
+    watches: Vec<(VarId, Watch<V>)>,
     /// Position in [`SeededSystem::terms`] of the last term that mentions each
     /// variable.
     // PERF: Finds like terms without searching the whole equation.
@@ -177,7 +177,10 @@ impl<K, V> SeededSystem<K, V> {
         V: Real,
     {
         let mut seeded = Self::new();
-        let mut scratch = SeedScratch::default();
+        let mut scratch = SeedScratch {
+            watches: Vec::new(),
+            last_term: Vec::new(),
+        };
         for constraint in constraints {
             seeded.seed_constraint(constraint, &mut scratch, tolerance)?;
         }
@@ -196,7 +199,7 @@ impl<K, V> SeededSystem<K, V> {
     fn seed_constraint(
         &mut self,
         constraint: Constraint<K, V>,
-        scratch: &mut SeedScratch,
+        scratch: &mut SeedScratch<V>,
         tolerance: Tolerance<V>,
     ) -> SeedResult<(), K, V>
     where
@@ -290,13 +293,13 @@ mod tests {
             ($yes:expr, !$no:expr, $index:expr) => {
                 for v in $yes {
                     let var = seeded.vars.find(&v).expect("mentioned variable");
-                    let watches = seeded.watching.watches(var);
-                    assert!(watches.contains(&$index));
+                    let mut watches = seeded.watching.watches(var).iter();
+                    assert!(watches.any(|watch| watch.eq == $index));
                 }
                 for v in $no {
                     let var = seeded.vars.find(&v).expect("mentioned variable");
-                    let watches = seeded.watching.watches(var);
-                    assert!(!watches.contains(&$index));
+                    let mut watches = seeded.watching.watches(var).iter();
+                    assert!(!watches.any(|watch| watch.eq == $index));
                 }
             };
         }
@@ -323,9 +326,9 @@ mod tests {
         for key in [a, b, out] {
             let var = seeded.vars.find(&key).expect("mentioned variable");
             for watch in seeded.watching.watches(var) {
-                match watch {
-                    EqWatchIndex::Linear(index) => assert!(*index < seeded.linear_eqs.len()),
-                    EqWatchIndex::Forward(index) => assert!(*index < seeded.forward_eqs.len()),
+                match watch.eq {
+                    EqWatchIndex::Linear(index) => assert!(index < seeded.linear_eqs.len()),
+                    EqWatchIndex::Forward(index) => assert!(index < seeded.forward_eqs.len()),
                 }
             }
         }

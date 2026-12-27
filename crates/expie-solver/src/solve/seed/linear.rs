@@ -8,13 +8,16 @@ use crate::{
     DenseKey, LinearEq, LinearEqTerm, Tolerance,
     solve::{
         seed::{SeedScratch, SeededSystem},
-        watch_map::EqWatchIndex,
+        watch_map::{EqWatchIndex, Watch},
     },
 };
 
 /// A [`LinearEq`] that has been [seeded].
 ///
-/// Carries an index (relative to the source [`System`]) for identification.
+/// Carries an index (relative to the source [`System`]) plus the working
+/// residual and number of remaining unknowns used during propagation.
+///
+/// Known terms are folded into [`Self::residual`] incrementally.
 ///
 /// [`System`]: crate::System
 /// [seeded]: super
@@ -32,8 +35,11 @@ pub(in crate::solve) struct SeededLinearEq<V> {
     ///
     /// [`classify`]: SeededSystem::classify
     pub(in crate::solve) terms: Range<usize>,
-    /// A known value the terms must sum up to.
-    pub(in crate::solve) const_term: V,
+    /// Constant term minus the contributions of the terms folded so far.
+    pub(in crate::solve) residual: V,
+    /// Number of terms with a relevant coefficient that are not folded into
+    /// [`Self::residual`] yet.
+    pub(in crate::solve) unknowns: u32,
 }
 
 impl<K, V> SeededSystem<K, V> {
@@ -44,7 +50,7 @@ impl<K, V> SeededSystem<K, V> {
     pub(super) fn seed_linear_eq(
         &mut self,
         linear_eq: LinearEq<K, V>,
-        scratch: &mut SeedScratch,
+        scratch: &mut SeedScratch<V>,
         tolerance: Tolerance<V>,
     ) where
         K: DenseKey,
@@ -52,18 +58,17 @@ impl<K, V> SeededSystem<K, V> {
     {
         let eq_index = self.alloc_eq_index();
         let eq = EqWatchIndex::Linear(self.linear_eqs.len());
-        let LinearEq { terms, const_term } = linear_eq;
+        let LinearEq {
+            terms,
+            const_term: residual,
+        } = linear_eq;
         let terms = self.push_terms(terms, scratch);
-        for term in &mut self.terms[terms.clone()] {
-            term.coeff = tolerance.coeff_or_zero(term.coeff);
-            if !term.coeff.is_zero() {
-                scratch.watches.push((term.target, eq));
-            }
-        }
+        let unknowns = self.watch_terms(terms.clone(), eq, scratch, tolerance);
         self.linear_eqs.push(SeededLinearEq {
             eq_index,
             terms,
-            const_term,
+            residual,
+            unknowns,
         });
     }
 
@@ -73,7 +78,7 @@ impl<K, V> SeededSystem<K, V> {
     fn push_terms(
         &mut self,
         terms: Vec<LinearEqTerm<K, V>>,
-        scratch: &mut SeedScratch,
+        scratch: &mut SeedScratch<V>,
     ) -> Range<usize>
     where
         K: DenseKey,
@@ -98,5 +103,33 @@ impl<K, V> SeededSystem<K, V> {
             }
         }
         start..self.terms.len()
+    }
+
+    /// Register an equation as dependent on the variables of its terms.
+    ///
+    /// Only terms with a relevant coefficient take part in propagation. The
+    /// coefficients of all other terms are set to zero.
+    ///
+    /// Returns the number of terms with a relevant coefficient.
+    fn watch_terms(
+        &mut self,
+        terms: Range<usize>,
+        eq: EqWatchIndex,
+        scratch: &mut SeedScratch<V>,
+        tolerance: Tolerance<V>,
+    ) -> u32
+    where
+        V: Real,
+    {
+        let mut relevant = 0;
+        for term in &mut self.terms[terms] {
+            term.coeff = tolerance.coeff_or_zero(term.coeff);
+            if !term.coeff.is_zero() {
+                relevant += 1;
+                let coeff = term.coeff;
+                scratch.watches.push((term.target, Watch { eq, coeff }));
+            }
+        }
+        relevant
     }
 }

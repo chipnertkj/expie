@@ -27,6 +27,14 @@ pub enum LinearPropagateError<V> {
     },
 }
 
+impl<V: Real> SeededLinearEq<V> {
+    /// Fold the contribution of a newly bound unknown into the residual.
+    pub(in crate::solve::propagate) fn fold(&mut self, contribution: V) {
+        self.residual = self.residual - contribution;
+        self.unknowns -= 1;
+    }
+}
+
 impl<K, V> SeededSystem<K, V> {
     /// Unit-propagate a linear equation or check its residual.
     ///
@@ -43,18 +51,24 @@ impl<K, V> SeededSystem<K, V> {
         V: Real,
     {
         let eq = &self.linear_eqs[watch_index];
-        let eq_index = eq.eq_index;
-        let (residual, unknowns) = self.fold_known(eq);
-        match *unknowns.as_slice() {
+        let SeededLinearEq {
+            eq_index,
+            residual,
+            unknowns,
+            ..
+        } = *eq;
+        match unknowns {
             // This equation is fully known, so the residual must be close to 0.
-            [] if tolerance.relevant_residual(residual) => {
+            0 if tolerance.relevant_residual(residual) => {
                 Err(LinearPropagateError::Unsatisfied { eq_index, residual })
             }
             // Exactly one unknown remains.
             // The equation uniquely determines its value, so we can bind it
             // directly.
-            [LinearEqTerm { target, coeff }] => {
-                self.bind_derived(target, residual / coeff, eq_index);
+            1 => {
+                if let Some(LinearEqTerm { target, coeff }) = self.last_unknown(eq) {
+                    self.bind_derived(target, residual / coeff, eq_index);
+                }
                 Ok(())
             }
             // With multiple unknowns, the equation does not uniquely determine
@@ -67,22 +81,17 @@ impl<K, V> SeededSystem<K, V> {
         }
     }
 
-    /// Subtract the contributions of known terms from the constant term.
+    /// Find the relevant term of an equation whose variable is not bound.
     ///
-    /// Returns the residual and the terms whose values are unknown.
-    fn fold_known(&self, eq: &SeededLinearEq<V>) -> (V, Vec<LinearEqTerm<VarId, V>>)
+    /// Returns [`None`] when every such variable is already bound. The equation
+    /// is then woken later, by the variable that is not folded yet.
+    fn last_unknown(&self, eq: &SeededLinearEq<V>) -> Option<LinearEqTerm<VarId, V>>
     where
         V: Real,
     {
-        let mut residual = eq.const_term;
-        let mut unknowns = Vec::new();
-        for term in &self.terms[eq.terms.clone()] {
-            match self.vars.value(term.target) {
-                Some(&value) => residual = residual - term.coeff * value,
-                None if term.coeff.is_zero() => {}
-                None => unknowns.push(term.clone()),
-            }
-        }
-        (residual, unknowns)
+        self.terms[eq.terms.clone()]
+            .iter()
+            .find(|term| !term.coeff.is_zero() && self.vars.value(term.target).is_none())
+            .cloned()
     }
 }

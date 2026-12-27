@@ -4,7 +4,11 @@ use num_traits::real::Real;
 
 use crate::{
     Tolerance,
-    solve::{seed::SeededSystem, var_table::VarId, watch_map::EqWatchIndex},
+    solve::{
+        seed::SeededSystem,
+        var_table::VarId,
+        watch_map::{EqWatchIndex, Watch},
+    },
 };
 
 mod forward;
@@ -57,13 +61,20 @@ impl<K, V> SeededSystem<K, V> {
         K: Clone,
         V: Real,
     {
-        let origin = self.vars.binding(var).expect("woken by a bind").origin;
+        let binding = *self.vars.binding(var).expect("woken by a bind");
         for i in 0..self.watching.watches(var).len() {
-            match self.watching.watches(var)[i] {
-                // The equation that produced this bind is already satisfied by
-                // it.
-                EqWatchIndex::Linear(index) if self.linear_eqs[index].eq_index == origin => {}
-                EqWatchIndex::Linear(index) => self.propagate_linear_eq(index, tolerance)?,
+            let Watch { eq, coeff } = self.watching.watches(var)[i];
+            match eq {
+                EqWatchIndex::Linear(index) => {
+                    let eq = &mut self.linear_eqs[index];
+                    // The equation that produced this bind is already
+                    // satisfied by it.
+                    if eq.eq_index == binding.origin {
+                        continue;
+                    }
+                    eq.fold(coeff * binding.value);
+                    self.propagate_linear_eq(index, tolerance)?;
+                }
                 EqWatchIndex::Forward(index) => self.propagate_forward_eq(index, tolerance)?,
             }
         }

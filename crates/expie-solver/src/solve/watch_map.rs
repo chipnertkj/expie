@@ -29,6 +29,19 @@ pub(in crate::solve) enum EqWatchIndex {
     Forward(usize),
 }
 
+/// An equation that depends on a variable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::solve) struct Watch<V> {
+    /// The dependent equation's watch index.
+    pub(in crate::solve) eq: EqWatchIndex,
+    /// The coefficient of the variable in the equation.
+    ///
+    /// The value is always 1 for [`ForwardEq`]s.
+    ///
+    /// [`ForwardEq`]: crate::ForwardEq
+    pub(in crate::solve) coeff: V,
+}
+
 /// Position of a variable's watches in [`WatchMap::watches`].
 #[derive(Debug, Clone, Copy, Default)]
 struct WatchGroup {
@@ -40,15 +53,24 @@ struct WatchGroup {
 
 /// A map between variables and the equations that depend on them.
 // PERF: One contiguous list avoids allocating a `Vec` for each variable.
-#[derive(Debug, Default)]
-pub(in crate::solve) struct WatchMap {
+#[derive(Debug)]
+pub(in crate::solve) struct WatchMap<V> {
     /// Group of each variable.
     groups: Vec<WatchGroup>,
     /// Watches of all variables, grouped by variable.
-    watches: Vec<EqWatchIndex>,
+    watches: Vec<Watch<V>>,
 }
 
-impl WatchMap {
+impl<V> Default for WatchMap<V> {
+    fn default() -> Self {
+        Self {
+            groups: Vec::new(),
+            watches: Vec::new(),
+        }
+    }
+}
+
+impl<V> WatchMap<V> {
     /// Group `entries` by variable, preserving the order of entries within each
     /// group.
     ///
@@ -59,7 +81,10 @@ impl WatchMap {
     /// Panics when the index of a variable in `entries` is not less than
     /// `var_count`.
     #[must_use = "constructor"]
-    pub(in crate::solve) fn new(var_count: usize, entries: &[(VarId, EqWatchIndex)]) -> Self {
+    pub(in crate::solve) fn new(var_count: usize, entries: &[(VarId, Watch<V>)]) -> Self
+    where
+        V: Copy,
+    {
         let Some(&(_, filler)) = entries.first() else {
             return Self::default();
         };
@@ -76,7 +101,7 @@ impl WatchMap {
 
     /// Place one empty group for each variable, leaving enough space after the
     /// start of each group for the watches of the variable.
-    fn empty_groups(var_count: usize, entries: &[(VarId, EqWatchIndex)]) -> Vec<WatchGroup> {
+    fn empty_groups(var_count: usize, entries: &[(VarId, Watch<V>)]) -> Vec<WatchGroup> {
         // Count the watches of each variable.
         let mut groups = vec![WatchGroup::default(); var_count];
         for (var, _) in entries {
@@ -98,7 +123,7 @@ impl WatchMap {
     /// Returns an empty slice if the variable is not associated with any
     /// equations.
     #[must_use = "getter"]
-    pub(in crate::solve) fn watches(&self, var: VarId) -> &[EqWatchIndex] {
+    pub(in crate::solve) fn watches(&self, var: VarId) -> &[Watch<V>] {
         let Some(&WatchGroup { start, len }) = self.groups.get(var.index()) else {
             return &[];
         };
