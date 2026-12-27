@@ -47,7 +47,7 @@ impl<K, V> SeededSystem<K, V> {
         let Some((target, expected)) = self.eval_forward(&forward_eq.inner) else {
             return Ok(());
         };
-        match self.var_map.get(&target) {
+        match self.vars.get(&target) {
             None => {
                 self.bind_derived(target, expected, eq_index);
                 Ok(())
@@ -74,8 +74,8 @@ impl<K, V> SeededSystem<K, V> {
         V: Real,
     {
         let [target, lhs, rhs] = forward_eq.vars();
-        let left = *self.var_map.get(lhs)?;
-        let right = *self.var_map.get(rhs)?;
+        let left = *self.vars.get(lhs)?;
+        let right = *self.vars.get(rhs)?;
         let value = match forward_eq {
             ForwardEq::AbsDiff(abs_diff) => ((left - right) * abs_diff.coeff).abs(),
             ForwardEq::Min(_) => left.min(right),

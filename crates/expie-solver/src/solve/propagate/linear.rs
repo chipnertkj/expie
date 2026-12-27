@@ -7,7 +7,7 @@ use num_traits::real::Real;
 use crate::{
     LinearEqTerm, Tolerance,
     solve::{
-        VarMap,
+        VarTable,
         seed::{SeededLinearEq, SeededSystem},
     },
 };
@@ -32,12 +32,12 @@ pub enum LinearPropagateError<V> {
 impl<K, V> SeededLinearEq<K, V> {
     /// Fold any unknowns that have become bound since the last wake into the
     /// residual, dropping them from [`Self::unknowns`].
-    pub(in crate::solve::propagate) fn absorb_bound(&mut self, var_map: &VarMap<K, V>)
+    pub(in crate::solve::propagate) fn absorb_bound(&mut self, vars: &VarTable<K, V>)
     where
         K: Eq + Hash,
         V: Real,
     {
-        self.unknowns.retain(|t| match var_map.get(&t.target) {
+        self.unknowns.retain(|t| match vars.get(&t.target) {
             Some(&value) => {
                 self.residual = self.residual - t.coeff * value;
                 false
@@ -63,7 +63,7 @@ impl<K, V> SeededSystem<K, V> {
         V: Real,
     {
         let eq = &mut self.linear_eqs[watch_index];
-        eq.absorb_bound(&self.var_map);
+        eq.absorb_bound(&self.vars);
         let eq_index = eq.eq_index;
         let residual = eq.residual;
         match eq.unknowns.as_slice() {

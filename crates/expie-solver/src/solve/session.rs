@@ -76,12 +76,12 @@ impl<K, V> SolveSession<K, V> {
     where
         K: Eq + Hash,
     {
-        self.seeded.var_map.get(var)
+        self.seeded.vars.get(var)
     }
 
     /// Iterate over all variable-value tuples in the session.
     pub fn iter(&self) -> impl Iterator<Item = (&K, &V)> {
-        self.seeded.var_map.iter()
+        self.seeded.vars.iter()
     }
 
     /// Report undetermined variables among those referenced by constraints.

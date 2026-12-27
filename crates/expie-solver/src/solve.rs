@@ -13,16 +13,16 @@ mod classify;
 mod propagate;
 mod seed;
 mod session;
-mod var_map;
+mod var_table;
 mod watch_map;
 
-use self::var_map::VarMap;
+use self::var_table::VarTable;
 pub use self::{
     classify::{ClassifyError, Undetermined},
     propagate::{ForwardPropagateError, LinearPropagateError, PropagateError},
     seed::SeedError,
     session::SolveSession,
-    var_map::BindError,
+    var_table::BindError,
 };
 
 /// An error encountered during a [`System::solve`] operation.
@@ -46,8 +46,8 @@ pub type SolverOutput<K, V> = Result<Solution<K, V>, SolveError<K, V>>;
 /// A solution to a [`System`], mapping system variables to computed values.
 #[derive(Debug, Clone)]
 pub struct Solution<K, V> {
-    /// The variable-value map backing the solution.
-    var_map: VarMap<K, V>,
+    /// The variable table backing the solution.
+    vars: VarTable<K, V>,
 }
 
 impl<K, V> Solution<K, V> {
@@ -56,12 +56,12 @@ impl<K, V> Solution<K, V> {
     where
         K: Eq + Hash,
     {
-        self.var_map.get(var)
+        self.vars.get(var)
     }
 
     /// Iterate over all variable-value tuple pairs in the solution.
     pub fn iter(&self) -> impl Iterator<Item = (&K, &V)> {
-        self.var_map.iter()
+        self.vars.iter()
     }
 }
 
@@ -70,7 +70,7 @@ impl<K, V> IntoIterator for Solution<K, V> {
     type Item = (K, V);
     type IntoIter = std::vec::IntoIter<(K, V)>;
     fn into_iter(self) -> Self::IntoIter {
-        self.var_map.into_iter()
+        self.vars.into_iter()
     }
 }
 

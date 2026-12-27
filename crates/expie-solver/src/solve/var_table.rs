@@ -31,15 +31,15 @@ pub(in crate::solve) struct Binding<V> {
 ///
 /// [`System`]: crate::System
 #[derive(Debug, Clone)]
-pub(in crate::solve) struct VarMap<K, V> {
+pub(in crate::solve) struct VarTable<K, V> {
     /// The underlying hashmap.
     // PERF: Hashmap is fine for expected use cases. If key hashing dominates in perf
     // analysis, consider using dense IDs over K.
     inner: HashMap<K, Binding<V>>,
 }
 
-impl<K, V> VarMap<K, V> {
-    /// Creates a new, empty [`VarMap`].
+impl<K, V> VarTable<K, V> {
+    /// Creates a new, empty [`VarTable`].
     #[must_use = "constructor"]
     pub(in crate::solve) fn new() -> Self {
         Self {
@@ -48,13 +48,13 @@ impl<K, V> VarMap<K, V> {
     }
 }
 
-impl<K, V> Default for VarMap<K, V> {
+impl<K, V> Default for VarTable<K, V> {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl<K, V> VarMap<K, V> {
+impl<K, V> VarTable<K, V> {
     /// Returns the binding of a given variable.
     #[must_use = "getter"]
     pub fn binding<'a>(&'a self, var: &'_ K) -> Option<&'a Binding<V>>
@@ -74,7 +74,7 @@ impl<K, V> VarMap<K, V> {
     }
 
     /// Returns an iterator over the variable-value tuple pairs in the
-    /// [`VarMap`].
+    /// [`VarTable`].
     pub fn iter(&self) -> impl Iterator<Item = (&K, &V)> {
         self.inner
             .iter()
@@ -111,7 +111,7 @@ impl<K, V> VarMap<K, V> {
     }
 }
 
-impl<K, V> IntoIterator for VarMap<K, V> {
+impl<K, V> IntoIterator for VarTable<K, V> {
     type Item = (K, V);
     type IntoIter = std::vec::IntoIter<(K, V)>;
 

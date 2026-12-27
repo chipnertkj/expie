@@ -37,7 +37,7 @@ impl<K, V> SeededSystem<K, V> {
     {
         // Seeding does not fold known values, so we fold them here.
         for eq in &mut self.linear_eqs {
-            eq.absorb_bound(&self.var_map);
+            eq.absorb_bound(&self.vars);
         }
         let mut work = self.initial_work();
         while !work.is_empty() {
@@ -75,7 +75,7 @@ impl<K, V> SeededSystem<K, V> {
         K: Eq + Hash,
     {
         for var in self.bind_log.pending_wake() {
-            let binder = self.var_map.binding(var).map(|binding| binding.origin);
+            let binder = self.vars.binding(var).map(|binding| binding.origin);
             work.extend(
                 self.watching
                     .watches(var)
@@ -110,7 +110,7 @@ impl<K, V> SeededSystem<K, V> {
         V: Clone,
     {
         assert!(
-            self.var_map.bind(var.clone(), value, eq_index).is_ok(),
+            self.vars.bind(var.clone(), value, eq_index).is_ok(),
             "attempted to rebind var while propagating eq `{eq_index}`"
         );
         self.bind_log.record(var);

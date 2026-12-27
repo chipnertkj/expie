@@ -73,7 +73,7 @@ impl<K, V> SeededSystem<K, V> {
         let mut undetermined: Vec<_> = self
             .recorded
             .keys()
-            .filter(|k| self.var_map.get(k).is_none())
+            .filter(|k| self.vars.get(k).is_none())
             .map(|k| Undetermined {
                 target: k.clone(),
                 eqs: self.associated_eqs(k),

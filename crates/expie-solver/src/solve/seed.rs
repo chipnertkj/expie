@@ -23,7 +23,7 @@ use num_traits::real::Real;
 
 use crate::{
     Constraint, Seed, Tolerance,
-    solve::{BindError, Solution, VarMap, bind_log::BindLog, watch_map::WatchMap},
+    solve::{BindError, Solution, VarTable, bind_log::BindLog, watch_map::WatchMap},
 };
 
 mod forward;
@@ -89,7 +89,7 @@ pub(in crate::solve) struct SeededSystem<K, V> {
     ///
     /// This is initialized during seeding with known constants via
     /// [`Constraint::Seed`].
-    pub(in crate::solve) var_map: VarMap<K, V>,
+    pub(in crate::solve) vars: VarTable<K, V>,
     /// A map between all variables and the equations that reference them.
     pub(in crate::solve) recorded: WatchMap<K>,
     /// A map between variables and the equations that depend on them.
@@ -125,7 +125,7 @@ impl<K, V> SeededSystem<K, V> {
     #[must_use = "constructor"]
     fn new() -> Self {
         Self {
-            var_map: VarMap::new(),
+            vars: VarTable::new(),
             recorded: WatchMap::new(),
             linear_eqs: Vec::new(),
             forward_eqs: Vec::new(),
@@ -135,11 +135,11 @@ impl<K, V> SeededSystem<K, V> {
         }
     }
 
-    /// Consumes the [`SeededSystem`] and wraps the current [`VarMap`] in a
+    /// Consumes the [`SeededSystem`] and wraps the current [`VarTable`] in a
     /// [`Solution`].
     pub(in crate::solve) fn finish(self) -> Solution<K, V> {
-        let var_map = self.var_map;
-        Solution { var_map }
+        let Self { vars, .. } = self;
+        Solution { vars }
     }
 
     /// Seeds the [`SeededSystem`] with a list of [`Constraint`]s.
@@ -214,7 +214,7 @@ impl<K, V> SeededSystem<K, V> {
             value,
             provenance,
         } = seed;
-        match self.var_map.bind(target.clone(), value, eq_index) {
+        match self.vars.bind(target.clone(), value, eq_index) {
             // First bind.
             Ok(()) => {
                 self.bind_log.record(target);
