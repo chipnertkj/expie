@@ -1,6 +1,6 @@
 //! Known values of layout variables.
 
-use expie_solver::{DenseKey as _, Seed, Tolerance};
+use expie_solver::{DenseKey as _, LinearEq, Seed, Tolerance};
 
 use crate::{LayoutVar, primitive::Float};
 
@@ -67,6 +67,40 @@ impl Values {
             Ok(Applied::Satisfied)
         } else {
             Err(Contradiction)
+        }
+    }
+
+    /// Compute the last unknown variable of `eq`. If all variables are known,
+    /// check that the known values satisfy `eq`.
+    ///
+    /// # Errors
+    /// If the known values do not satisfy `eq`.
+    fn apply_linear<'id>(
+        &mut self,
+        eq: &LinearEq<LayoutVar<'id>, Float>,
+        tolerance: Tolerance<Float>,
+    ) -> Result<Applied<'id>, Contradiction> {
+        // What remains of the constant term after subtracting all known terms.
+        let mut remainder = eq.const_term;
+        let mut unknown_term = None;
+        for term in eq.terms() {
+            if !tolerance.relevant_coeff(term.coeff) {
+                continue;
+            }
+            match self.value(&term.target) {
+                Some(value) => remainder = term.coeff.mul_add(-value, remainder),
+                None if unknown_term.is_none() => unknown_term = Some(term),
+                // This is the second unknown variable.
+                None => return Ok(Applied::Blocked),
+            }
+        }
+        match unknown_term {
+            Some(term) => {
+                self.set(&term.target, remainder / term.coeff);
+                Ok(Applied::Determined(term.target))
+            }
+            None if tolerance.relevant_residual(remainder) => Err(Contradiction),
+            None => Ok(Applied::Satisfied),
         }
     }
 }
