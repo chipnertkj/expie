@@ -2,7 +2,7 @@
 
 use std::hash::Hash;
 
-use crate::solve::seed::SeededSystem;
+use crate::{DenseKey, solve::seed::SeededSystem};
 
 /// An error indicating that a variable's value cannot be determined.
 #[derive(thiserror::Error, Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -46,7 +46,7 @@ impl<K, V> SeededSystem<K, V> {
     /// Returns the indices of the constraints that reference a given variable.
     fn associated_eqs(&self, key: &K) -> Vec<usize>
     where
-        K: Eq + Hash,
+        K: DenseKey + Hash,
     {
         let mut eqs: Vec<_> = self
             .recorded
@@ -68,7 +68,7 @@ impl<K, V> SeededSystem<K, V> {
     /// The returned variables are sorted using [`slice::sort_unstable`].
     pub(in crate::solve) fn classify(&self) -> Result<(), ClassifyError<K>>
     where
-        K: Hash + Clone + Ord,
+        K: DenseKey + Hash + Ord,
     {
         let mut undetermined: Vec<_> = self
             .recorded

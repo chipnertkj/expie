@@ -5,7 +5,7 @@ use std::hash::Hash;
 use num_traits::real::Real;
 
 use crate::{
-    LinearEqTerm, Tolerance,
+    DenseKey, LinearEqTerm, Tolerance,
     solve::{
         VarTable,
         seed::{SeededLinearEq, SeededSystem},
@@ -34,7 +34,7 @@ impl<K, V> SeededLinearEq<K, V> {
     /// residual, dropping them from [`Self::unknowns`].
     pub(in crate::solve::propagate) fn absorb_bound(&mut self, vars: &VarTable<K, V>)
     where
-        K: Eq + Hash,
+        K: DenseKey,
         V: Real,
     {
         self.unknowns.retain(|t| match vars.get(&t.target) {
@@ -59,7 +59,7 @@ impl<K, V> SeededSystem<K, V> {
         tolerance: Tolerance<V>,
     ) -> Result<(), LinearPropagateError<V>>
     where
-        K: Eq + Hash + Clone,
+        K: DenseKey + Hash,
         V: Real,
     {
         let eq = &mut self.linear_eqs[watch_index];

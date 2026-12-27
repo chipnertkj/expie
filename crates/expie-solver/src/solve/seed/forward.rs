@@ -3,7 +3,7 @@
 use std::hash::Hash;
 
 use crate::{
-    ForwardEq,
+    DenseKey, ForwardEq,
     solve::{seed::SeededSystem, watch_map::EqWatchIndex},
 };
 
@@ -30,7 +30,7 @@ impl<K, V> SeededSystem<K, V> {
     /// This constraint becomes registered as dependent on its input variables.
     pub(super) fn seed_forward_eq(&mut self, inner: ForwardEq<K, V>)
     where
-        K: Eq + Hash + Clone,
+        K: DenseKey + Hash,
     {
         let eq_index = self.alloc_eq_index();
         let eq = EqWatchIndex::Forward(self.forward_eqs.len());

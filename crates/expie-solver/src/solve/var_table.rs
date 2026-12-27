@@ -1,8 +1,10 @@
-//! Variable-to-value mapping.
+//! Dense variable storage.
 
-use std::{collections::HashMap, hash::Hash};
+use crate::DenseKey;
 
-/// An error indicating that a variable is already bound to a different value.
+/// An error indicating that a variable is already bound.
+///
+/// See [`VarTable::bind`].
 #[derive(thiserror::Error, Debug, Clone, Copy, PartialEq, Eq)]
 #[error("variable `{target:?}` is already bound to `{has}`, tried binding to `{tried}`")]
 pub struct BindError<K, V> {
@@ -12,6 +14,22 @@ pub struct BindError<K, V> {
     pub has: V,
     /// The value used in the attempted re-bind.
     pub tried: V,
+}
+
+/// Position of a variable in a [`VarTable`].
+///
+/// Positions are allocated consecutively, in the order variables are first
+/// mentioned.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::solve) struct VarId(usize);
+
+impl VarId {
+    /// Get the position as an index.
+    #[must_use = "getter"]
+    pub(in crate::solve) const fn index(self) -> usize {
+        let Self(index) = self;
+        index
+    }
 }
 
 /// The value of a bound variable.
@@ -30,58 +48,92 @@ pub(in crate::solve) struct Binding<V> {
 /// A structure mapping variables in a [`System`] to values.
 ///
 /// [`System`]: crate::System
+// PERF: Uses contiguous tables instead of hash maps.
+// Hashing the key on every lookup dominates solve time!
 #[derive(Debug, Clone)]
 pub(in crate::solve) struct VarTable<K, V> {
-    /// The underlying hashmap.
-    // PERF: Hashmap is fine for expected use cases. If key hashing dominates in perf
-    // analysis, consider using dense IDs over K.
-    inner: HashMap<K, Binding<V>>,
-}
-
-impl<K, V> VarTable<K, V> {
-    /// Creates a new, empty [`VarTable`].
-    #[must_use = "constructor"]
-    pub(in crate::solve) fn new() -> Self {
-        Self {
-            inner: HashMap::new(),
-        }
-    }
+    /// Maps [`DenseKey::index`] to the variable.
+    /// [`None`] if the variable has not been mentioned yet.
+    ids: Vec<Option<VarId>>,
+    /// Key mapped to each variable.
+    keys: Vec<K>,
+    /// Binding of each variable.
+    /// [`None`] if the value of the variable is unknown.
+    bindings: Vec<Option<Binding<V>>>,
 }
 
 impl<K, V> Default for VarTable<K, V> {
     fn default() -> Self {
-        Self::new()
+        Self {
+            ids: Vec::new(),
+            keys: Vec::new(),
+            bindings: Vec::new(),
+        }
     }
 }
 
 impl<K, V> VarTable<K, V> {
-    /// Returns the binding of a given variable.
-    #[must_use = "getter"]
-    pub fn binding<'a>(&'a self, var: &'_ K) -> Option<&'a Binding<V>>
+    /// Get the variable mapped to `key`.
+    /// If this is the first mention of `key`, the key is pushed to the table.
+    pub(in crate::solve) fn mention(&mut self, key: K) -> VarId
     where
-        K: Eq + Hash,
+        K: DenseKey,
     {
-        self.inner.get(var)
+        let index = key.index();
+        // Ensure index is in bounds by resizing `ids`.
+        if index >= self.ids.len() {
+            self.ids.resize(index + 1, None);
+        }
+        // Get or insert the variable for `key`.
+        *self.ids[index].get_or_insert_with(|| {
+            // Allocate new id.
+            let id = VarId(self.keys.len());
+            self.keys.push(key);
+            self.bindings.push(None);
+            id
+        })
     }
 
-    /// Returns the value assigned to a given variable.
+    /// Get the variable mapped to `key`.
+    ///
+    /// Returns [`None`] if the key has not been mentioned yet.
     #[must_use = "getter"]
-    pub fn get<'a>(&'a self, var: &'_ K) -> Option<&'a V>
+    pub(in crate::solve) fn find(&self, key: &K) -> Option<VarId>
     where
-        K: Eq + Hash,
+        K: DenseKey,
     {
+        self.ids.get(key.index()).copied().flatten()
+    }
+
+    /// Get the binding of a variable.
+    ///
+    /// Returns [`None`] if the value of the variable is unknown.
+    #[must_use = "getter"]
+    pub(in crate::solve) fn binding(&self, var: VarId) -> Option<&Binding<V>> {
+        self.bindings[var.index()].as_ref()
+    }
+
+    /// Get the value assigned to a variable.
+    ///
+    /// Returns [`None`] if the value of the variable is unknown.
+    #[must_use = "getter"]
+    pub(in crate::solve) fn value(&self, var: VarId) -> Option<&V> {
         self.binding(var).map(|binding| &binding.value)
     }
 
-    /// Returns an iterator over the variable-value tuple pairs in the
-    /// [`VarTable`].
-    pub fn iter(&self) -> impl Iterator<Item = (&K, &V)> {
-        self.inner
-            .iter()
-            .map(|(var, binding)| (var, &binding.value))
+    /// Get the value assigned to the variable mapped to `key`.
+    ///
+    /// Returns [`None`] if the value of the variable is unknown, or if the key
+    /// has not been mentioned yet.
+    #[must_use = "getter"]
+    pub(in crate::solve) fn get(&self, key: &K) -> Option<&V>
+    where
+        K: DenseKey,
+    {
+        self.value(self.find(key)?)
     }
 
-    /// Binds a value to a variable.
+    /// Bind a value to a variable that is *not bound yet*.
     ///
     /// `origin` is the index of the [`Constraint`] in the source [`System`]
     /// that determined the value.
@@ -90,35 +142,57 @@ impl<K, V> VarTable<K, V> {
     /// [`System`]: crate::System
     ///
     /// # Errors
+    /// - [`BindError`] when the variable is already bound, even if the values
+    ///   are equal.
     ///
-    /// If the variable is already bound to a different value, an error is
-    /// returned.
-    pub fn bind(&mut self, var: K, value: V, origin: usize) -> Result<(), BindError<K, V>>
+    /// [`Ok`] always means that the variable was newly bound, so the
+    /// caller can record each variable in the [`BindLog`] only once.
+    /// The caller decides whether [`BindError::has`] conflicts with `value`.
+    ///
+    /// [`BindLog`]: crate::solve::bind_log::BindLog
+    pub(in crate::solve) fn bind(
+        &mut self,
+        var: VarId,
+        value: V,
+        origin: usize,
+    ) -> Result<(), BindError<K, V>>
     where
-        K: Eq + Hash,
+        K: Clone,
         V: Clone,
     {
-        if let Some(existing) = self.get(&var) {
+        let slot = &mut self.bindings[var.index()];
+        if let Some(existing) = slot {
             Err(BindError {
-                target: var,
-                has: existing.clone(),
+                target: self.keys[var.index()].clone(),
+                has: existing.value.clone(),
                 tried: value,
             })
         } else {
-            self.inner.insert(var, Binding { value, origin });
+            *slot = Some(Binding { value, origin });
             Ok(())
         }
     }
+
+    /// Iterate over the key-value pairs of every variable currently bound.
+    pub(in crate::solve) fn iter(&self) -> impl Iterator<Item = (&K, &V)> {
+        self.keys
+            .iter()
+            .zip(&self.bindings)
+            .filter_map(|(key, binding)| Some((key, &binding.as_ref()?.value)))
+    }
 }
 
+/// Convert a [`VarTable`] into an iterator over the key-value pairs of every
+/// variable currently bound.
 impl<K, V> IntoIterator for VarTable<K, V> {
     type Item = (K, V);
     type IntoIter = std::vec::IntoIter<(K, V)>;
 
     fn into_iter(self) -> Self::IntoIter {
-        self.inner
+        self.keys
             .into_iter()
-            .map(|(var, binding)| (var, binding.value))
+            .zip(self.bindings)
+            .filter_map(|(key, binding)| Some((key, binding?.value)))
             .collect::<Vec<_>>()
             .into_iter()
     }

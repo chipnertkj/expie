@@ -5,7 +5,7 @@ use std::hash::Hash;
 use num_traits::real::Real;
 
 use crate::{
-    ForwardEq, Tolerance,
+    DenseKey, ForwardEq, Tolerance,
     solve::{BindError, seed::SeededSystem},
 };
 
@@ -39,7 +39,7 @@ impl<K, V> SeededSystem<K, V> {
         tolerance: Tolerance<V>,
     ) -> Result<(), ForwardPropagateError<K, V>>
     where
-        K: Eq + Hash + Clone,
+        K: DenseKey + Hash,
         V: Real,
     {
         let forward_eq = &self.forward_eqs[watch_index];
@@ -70,7 +70,7 @@ impl<K, V> SeededSystem<K, V> {
     /// Returns [`None`] if there are unknown inputs remaining.
     fn eval_forward(&self, forward_eq: &ForwardEq<K, V>) -> Option<(K, V)>
     where
-        K: Eq + Hash + Clone,
+        K: DenseKey,
         V: Real,
     {
         let [target, lhs, rhs] = forward_eq.vars();

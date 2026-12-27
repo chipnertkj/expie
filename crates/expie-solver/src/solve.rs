@@ -54,7 +54,7 @@ impl<K, V> Solution<K, V> {
     /// Get the value of a variable in the solution.
     pub fn get(&self, var: &K) -> Option<&V>
     where
-        K: Eq + Hash,
+        K: DenseKey,
     {
         self.vars.get(var)
     }

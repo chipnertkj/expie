@@ -22,7 +22,7 @@ use std::hash::Hash;
 use num_traits::real::Real;
 
 use crate::{
-    Constraint, Seed, Tolerance,
+    Constraint, DenseKey, Seed, Tolerance,
     solve::{BindError, Solution, VarTable, bind_log::BindLog, watch_map::WatchMap},
 };
 
@@ -125,7 +125,7 @@ impl<K, V> SeededSystem<K, V> {
     #[must_use = "constructor"]
     fn new() -> Self {
         Self {
-            vars: VarTable::new(),
+            vars: VarTable::default(),
             recorded: WatchMap::new(),
             linear_eqs: Vec::new(),
             forward_eqs: Vec::new(),
@@ -152,7 +152,7 @@ impl<K, V> SeededSystem<K, V> {
     ) -> SeedResult<Self, K, V>
     where
         I: IntoIterator<Item = Constraint<K, V>>,
-        K: Eq + Hash + Clone,
+        K: DenseKey + Hash,
         V: Real,
     {
         let mut seeded = Self::new();
@@ -176,7 +176,7 @@ impl<K, V> SeededSystem<K, V> {
         tolerance: Tolerance<V>,
     ) -> SeedResult<(), K, V>
     where
-        K: Eq + Hash + Clone,
+        K: DenseKey + Hash,
         V: Real,
     {
         match constraint {
@@ -205,7 +205,7 @@ impl<K, V> SeededSystem<K, V> {
         tolerance: Tolerance<V>,
     ) -> SeedResult<(), K, V>
     where
-        K: Eq + Hash + Clone,
+        K: DenseKey + Hash,
         V: Real,
     {
         let eq_index = self.alloc_eq_index();
@@ -214,7 +214,8 @@ impl<K, V> SeededSystem<K, V> {
             value,
             provenance,
         } = seed;
-        match self.vars.bind(target.clone(), value, eq_index) {
+        let var = self.vars.mention(target.clone());
+        match self.vars.bind(var, value, eq_index) {
             // First bind.
             Ok(()) => {
                 self.bind_log.record(target);

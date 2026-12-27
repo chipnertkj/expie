@@ -5,7 +5,7 @@ use std::{collections::HashMap, hash::Hash};
 use num_traits::real::Real;
 
 use crate::{
-    LinearEq, LinearEqTerm, Tolerance,
+    DenseKey, LinearEq, LinearEqTerm, Tolerance,
     solve::{seed::SeededSystem, watch_map::EqWatchIndex},
 };
 
@@ -37,7 +37,7 @@ impl<K, V> SeededSystem<K, V> {
     /// [`LinearEqTerm`]s' target variables.
     pub(super) fn seed_linear_eq(&mut self, linear_eq: LinearEq<K, V>, tolerance: Tolerance<V>)
     where
-        K: Eq + Hash + Clone,
+        K: DenseKey + Hash,
         V: Real,
     {
         let eq_index = self.alloc_eq_index();
