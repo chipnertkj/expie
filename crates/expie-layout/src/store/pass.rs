@@ -57,6 +57,9 @@ pub trait LayoutPass<'id> {
     /// Push a [`LengthBind`] onto the [`LayoutStore`].
     fn push_length_bind(&mut self, length_bind: LengthBind<'id>);
     /// Allocate a node-local layout variable for intermediate equations.
+    ///
+    /// # Panics
+    /// If the number of local variables exceeds [`u32::MAX`].
     fn alloc_local(&mut self, node: NodeId<'id>, hint: &'static str) -> LayoutVar<'id>;
 }
 
@@ -98,7 +101,8 @@ impl<'id> LayoutPass<'id> for LayoutStore<'id> {
     }
 
     fn alloc_local(&mut self, node: NodeId<'id>, hint: &'static str) -> LayoutVar<'id> {
-        let identity = self.local_hints.len();
+        let identity = u32::try_from(self.local_hints.len())
+            .expect("number of local variables exceeds `u32::MAX`");
         self.local_hints.push(hint);
         LayoutVar::new(node, LocalSlot::new(identity))
     }

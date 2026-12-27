@@ -112,7 +112,7 @@ impl DenseKey for LayoutVar<'_> {
                 let node = self.node.erased().raw_value() * ProtocolSlot::COUNT;
                 2 * (node + slot.index())
             }
-            LayoutSlot::Local(slot) => 2 * slot.identity() + 1,
+            LayoutSlot::Local(slot) => 2 * slot.identity() as usize + 1,
         }
     }
 }
