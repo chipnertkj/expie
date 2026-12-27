@@ -66,7 +66,7 @@ pub enum ResolveLengthError {
 ///
 /// [`Term`]: expie_elab::Term
 /// [`LayoutHost`]: crate::host::LayoutHost
-/// [`Layout`]: crate::geom::Layout
+/// [`Layout`]: crate::primitive::Layout
 #[derive(Debug, Default)]
 pub struct LayoutStore<'id> {
     /// A collection of constraints encoding a [`System`].
@@ -142,8 +142,8 @@ impl<'id> LayoutStore<'id> {
     /// - polls every queued job once ([`Poll::Ready`] jobs are dropped,
     ///   [`Poll::Pending`] jobs stay queued)
     ///
-    /// Stops when the job queue is empty, or when a round leaves pending jobs
-    /// with no known or job progress.
+    /// Stops when the job queue is empty, or when a round ends with no resolved
+    /// length binds or finished jobs.
     ///
     /// # Errors
     /// - [`RunDeferredError::Seed`] when the initial session seed conflicts.
@@ -205,8 +205,7 @@ impl<'id> LayoutStore<'id> {
     /// coordinate.
     ///
     /// For each length bind:
-    /// 1. Read pending slot mapped to the length bind target from the values
-    ///    known so far.
+    /// 1. Read the value of the pending slot.
     /// 2. If the coordinate exists, seed the target variable with the computed
     ///    value.
     ///

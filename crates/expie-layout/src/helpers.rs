@@ -22,7 +22,6 @@ pub use self::{
 /// Return an iterator over the layout children of `node`.
 ///
 /// Borrows both `cx` and `hierarchy`.
-/// Consider other helpers if you need access to either during iteration!
 pub fn layout_children<'id>(
     cx: &impl LayoutPass<'id>,
     hierarchy: &Hierarchy<'id>,
@@ -31,7 +30,7 @@ pub fn layout_children<'id>(
     hierarchy.children_of(node).filter(|&c| cx.is_layout(c))
 }
 
-/// Figure out how many children we're working with.
+/// Count the layout children of node.
 ///
 /// If there is only one child, return it in the result.
 /// Otherwise, return the detected arity.

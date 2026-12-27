@@ -9,35 +9,39 @@ use crate::{
     primitive::{AaSize, Aabb, Axis, CrossAlign, Extent, Float, Length, LinearDirection},
 };
 
-/// Lowering state for packing the children of one node along an axis.
+/// Lowering state for packing the layout children of one node along an axis.
 #[derive(derive_more::Debug)]
 pub struct LinearPack<'id, 'pass, P> {
     /// Layout pass context.
     cx: &'pass mut P,
     /// Hierarchy for this pass.
     hierarchy: &'pass Hierarchy<'id>,
-    /// Owner node whose children are packed.
+    /// Owner node whose layout children are packed.
     node: NodeId<'id>,
-    /// Packing axis used for children.
-    /// The children are packed along this axis.
+    /// Axis along which the layout children are packed.
     axis: Axis,
     /// Travel direction along the packing axis.
-    /// If reversed, so will be the order of children.
+    /// [`LinearDirection::Backward`] packs the layout children from last to
+    /// first.
     direction: LinearDirection,
-    /// Bound gap length, present when the node has two or more children.
+    /// Bound gap length, present when the node has two or more layout children.
     gap: Option<LayoutVar<'id>>,
     /// Placement of each child on the packing cross-axis.
     cross_align: CrossAlign,
+    /// Layout children of the owner node, in allocation order.
+    // PERF: Collected once in [`Self::begin`].
+    // Walking the hierarchy for each child can make packing quadratic!
+    children: Vec<NodeId<'id>>,
 }
 
 impl<'id, 'pass, P> LinearPack<'id, 'pass, P>
 where
     P: LayoutPass<'id>,
 {
-    /// Prepares state required for a linear pack of the children of `node`
-    /// along an axis.
+    /// Prepares state required for a linear pack of the layout children of
+    /// `node` along an axis.
     ///
-    /// When `node` has two or more children, `gap` is bound as a shared
+    /// When `node` has two or more layout children, `gap` is bound as a shared
     /// local variable (`pack-gap`) on `node`.
     #[must_use = "constructor"]
     pub fn begin(
@@ -47,8 +51,8 @@ where
         gap: impl Into<Length<'id>>,
         gap_provenance: SeedProvenance,
     ) -> Self {
-        let child_count = helpers::layout_children(cx, hierarchy, node).count();
-        let gap = bind_shared_gap(cx, node, child_count, gap, gap_provenance);
+        let children: Vec<_> = helpers::layout_children(cx, hierarchy, node).collect();
+        let gap = bind_shared_gap(cx, node, children.len(), gap, gap_provenance);
         Self {
             cx,
             hierarchy,
@@ -57,6 +61,7 @@ where
             direction: LinearDirection::default(),
             gap,
             cross_align: CrossAlign::default(),
+            children,
         }
     }
 
@@ -91,14 +96,14 @@ where
     ///    configured [`CrossAlign`] against the owner give-AABB.
     #[must_use = "explicitly ignore this if done"]
     pub fn pack(mut self) -> Self {
-        let n = helpers::layout_children(self.cx, self.hierarchy, self.node).count();
+        let n = self.children.len();
         if n == 0 {
             return self;
         }
         // Place the first child in travel order at the owner give-AABB origin.
         let first = self.track_at(0);
         self.place_first(first);
-        // `gap` is bound when the owner has two or more children.
+        // `gap` is bound when the owner has two or more layout children.
         let Some(gap) = self.gap else {
             return self;
         };
@@ -113,9 +118,10 @@ where
         self
     }
 
-    /// Size `target` from the take-AABB sizes of the owner node's children.
+    /// Size `target` from the take-AABB sizes of the owner node's layout
+    /// children.
     ///
-    /// Behavior depends on child count `n`:
+    /// Behavior depends on layout child count `n`:
     /// - `n > 1`: the length of `target` on the packing axis is the sum of
     ///   child take-AABB lengths on that axis, plus `gap` between neighbors.
     ///   The length of `target` on the packing cross-axis is the largest child
@@ -124,7 +130,7 @@ where
     /// - `n = 0`: `target` size is zero.
     #[must_use = "explicitly ignore this if done"]
     pub fn hug(mut self, target: Aabb<LayoutVar<'id>>) -> Self {
-        match helpers::layout_children(self.cx, self.hierarchy, self.node).count() {
+        match self.children.len() {
             0 => self.hug_empty(target),
             1 => self.hug_single(target, self.track_at(0)),
             _ => self.hug_folded(target),
@@ -179,7 +185,7 @@ where
         self.cx.extend_constraints(eqs);
     }
 
-    /// Size `target` for an owner with two or more children.
+    /// Size `target` for an owner with two or more layout children.
     ///
     /// The packing-axis length of `target` is the sum of child take-AABB
     /// lengths on that axis, plus `gap` between neighbors. The packing
@@ -202,10 +208,10 @@ where
     /// between neighbors.
     ///
     /// # Panics
-    /// Panics when the owner node has no children,
+    /// Panics when the owner node has no layout children,
     /// as then [`Self::track_at`] has no child at travel-order index 0.
     fn fold_main(&mut self, gap: LayoutVar<'id>) -> LayoutVar<'id> {
-        let n = helpers::layout_children(self.cx, self.hierarchy, self.node).count();
+        let n = self.children.len();
         // Start with the take-AABB length of the first child.
         let first = self.track_at(0);
         let mut main = helpers::take_size_along(first, self.axis);
@@ -223,16 +229,13 @@ where
     /// Layout child at travel-order index `i`.
     ///
     /// # Panics
-    /// Panics when `i` is not less than the number of layout children.
+    /// Panics when `i` is out of bounds for [`Self::children`].
     fn track_at(&self, i: usize) -> NodeId<'id> {
-        let n = helpers::layout_children(self.cx, self.hierarchy, self.node).count();
         let index = match self.direction {
             LinearDirection::Forward => i,
-            LinearDirection::Backward => n - 1 - i,
+            LinearDirection::Backward => self.children.len() - 1 - i,
         };
-        helpers::layout_children(self.cx, self.hierarchy, self.node)
-            .nth(index)
-            .expect("index bounded by layout child count")
+        self.children[index]
     }
 
     /// Constrain `target` length on the packing axis to the `main` variable,

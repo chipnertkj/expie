@@ -158,7 +158,9 @@ impl<'id> JobCx<'id, '_> {
         self.store.is_layout(node)
     }
 
-    /// Value of `var` from the session.
+    /// Value of `var` from the progressive solve session.
+    ///
+    /// Returns [`Poll::Pending`] if the value is not known yet.
     #[must_use = "getter"]
     pub fn query_value(&self, var: LayoutVar<'id>) -> Poll<Float> {
         self.session
@@ -204,7 +206,7 @@ impl<'id> JobCx<'id, '_> {
 }
 
 impl<'id> LayoutStore<'id> {
-    /// Create a new [`JobCx`] for a given job.
+    /// Create a new [`JobCx`] for polling deferred layout jobs.
     #[must_use = "constructor"]
     pub(crate) const fn job_cx<'pass>(
         &'pass mut self,

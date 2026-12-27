@@ -26,7 +26,7 @@ pub struct HugChildrenJob<'id> {
 }
 
 impl<'id> HugChildrenJob<'id> {
-    /// Create a job that hugs `target` to the children of `node`.
+    /// Create a job that hugs `target` to the layout children of `node`.
     #[must_use = "constructor"]
     pub const fn new(node: NodeId<'id>, target: Aabb<LayoutVar<'id>>) -> Self {
         Self { node, target }
@@ -43,7 +43,8 @@ impl<'id> LayoutJob<'id> for HugChildrenJob<'id> {
 
 /// Attempt to compute an AABB that hugs every layout child's take-AABB.
 ///
-/// Returns [`Poll::Pending`] if any child's take-AABBs aren't known yet.
+/// Returns [`Poll::Pending`] if the take-AABB of any layout child is not known
+/// yet.
 fn attempt_hug_takes<'id>(cx: &JobCx<'id, '_>, node: NodeId<'id>) -> Poll<Aabb<Float>> {
     let mut hugged = None;
     // Walk immediate children in allocation order.
