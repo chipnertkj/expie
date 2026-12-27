@@ -155,3 +155,73 @@ impl Values {
         self.apply_seed(&computed, tolerance)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use expie_solver::{AbsDiff, Constraint, LinearEq, LinearEqTerm, Max, Min, Seed, Tolerance};
+
+    use super::{Applied, Contradiction, Values};
+    use crate::{primitive::Float, var::with_vars};
+
+    /// An authorative seed has to match the known value exactly. A computed
+    /// seed has to match the known value within the tolerance.
+    #[test]
+    fn compares_seeds() {
+        with_vars(|[var]| {
+            let mut values = Values::default();
+            let mut apply = |seed| values.apply_seed(&seed, Tolerance::default());
+            let close = 10. + Tolerance::<Float>::DEFAULT_RESIDUAL / 2.;
+            let determined = Ok(Applied::Determined(var));
+            assert_eq!(apply(Seed::authorative(var, 10.)), determined);
+            assert_eq!(apply(Seed::computed(var, close)), Ok(Applied::Satisfied));
+            assert_eq!(apply(Seed::authorative(var, close)), Err(Contradiction));
+            assert_eq!(apply(Seed::computed(var, 11.)), Err(Contradiction));
+        });
+    }
+
+    /// An equation determines its last unknown variable. Once all variables are
+    /// known, the equation is compared with the known values.
+    #[test]
+    fn applies_linear_equation() {
+        with_vars(|[a, b, irrelevant]| {
+            // 2a - b + 0 * irrelevant = 4
+            let terms = [
+                LinearEqTerm::scaled(a, 2.),
+                -LinearEqTerm::new(b),
+                LinearEqTerm::scaled(irrelevant, 0.),
+            ];
+            let eq = LinearEq::new(4., terms);
+            let apply = |values: &mut Values| values.apply_linear(&eq, Tolerance::default());
+            let mut values = Values::default();
+            assert_eq!(apply(&mut values), Ok(Applied::Blocked));
+            values.set(&b, 6.);
+            assert_eq!(apply(&mut values), Ok(Applied::Determined(a)));
+            assert_eq!(values.value(&a), Some(5.));
+            assert_eq!(apply(&mut values), Ok(Applied::Satisfied));
+            values.set(&b, 7.);
+            assert_eq!(apply(&mut values), Err(Contradiction));
+        });
+    }
+
+    /// The target is computed from the other two variables. The other two
+    /// variables are never computed from the target.
+    #[test]
+    fn applies_forward_constraints() {
+        with_vars(|[target, lhs, rhs]| {
+            let constraints: [(Constraint<_, _>, _); _] = [
+                (AbsDiff::scaled(target, 2., lhs, rhs).into(), 8.),
+                (Min::new(target, lhs, rhs).into(), 3.),
+                (Max::new(target, lhs, rhs).into(), 7.),
+            ];
+            for (constraint, expected) in constraints {
+                let apply = |values: &mut Values| values.apply(&constraint, Tolerance::default());
+                let mut values = Values::default();
+                values.set(&target, expected);
+                values.set(&lhs, 3.);
+                assert_eq!(apply(&mut values), Ok(Applied::Blocked));
+                values.set(&rhs, 7.);
+                assert_eq!(apply(&mut values), Ok(Applied::Satisfied));
+            }
+        });
+    }
+}

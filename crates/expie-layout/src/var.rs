@@ -140,3 +140,19 @@ pub enum LayoutSlot {
     #[display("local")]
     Local(LocalSlot),
 }
+
+/// Call `test` with distinct variables.
+#[cfg(test)]
+pub(crate) fn with_vars<const N: usize>(test: impl for<'id> FnOnce([LayoutVar<'id>; N])) {
+    use expie_elab::{NoEffects, trait_prelude::*};
+
+    use crate::{LayoutHost, LayoutPass as _};
+
+    LayoutHost::default().scope(|mut pass, mut effects: NoEffects| {
+        pass.cx(&mut effects, |mut cx| {
+            cx.register(None, |cx, node| {
+                test(std::array::from_fn(|_| cx.alloc_local(node, "var")));
+            });
+        });
+    });
+}
