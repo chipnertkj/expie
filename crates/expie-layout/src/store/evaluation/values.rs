@@ -1,6 +1,8 @@
 //! Known values of layout variables.
 
-use expie_solver::{DenseKey as _, LinearEq, Seed, Tolerance};
+use expie_solver::{
+    AbsDiff, Constraint, DenseKey as _, LinearEq, Max, Min, Seed, SeedProvenance, Tolerance,
+};
 
 use crate::{LayoutVar, primitive::Float};
 
@@ -44,6 +46,35 @@ impl Values {
             self.values.resize(index + 1, None);
         }
         self.values[index] = Some(value);
+    }
+
+    /// Apply `constraint`, unless too many of its variables are not known.
+    ///
+    /// # Errors
+    /// If `constraint` contradicts the known values.
+    pub(super) fn apply<'id>(
+        &mut self,
+        constraint: &Constraint<LayoutVar<'id>, Float>,
+        tolerance: Tolerance<Float>,
+    ) -> Result<Applied<'id>, Contradiction> {
+        match constraint {
+            Constraint::Seed(seed) => self.apply_seed(seed, tolerance),
+            Constraint::LinearEq(eq) => self.apply_linear(eq, tolerance),
+            Constraint::AbsDiff(AbsDiff {
+                target,
+                lhs,
+                rhs,
+                coeff,
+            }) => self.apply_forward(target, lhs, rhs, tolerance, |lhs, rhs| {
+                ((lhs - rhs) * coeff).abs()
+            }),
+            Constraint::Min(Min { target, lhs, rhs }) => {
+                self.apply_forward(target, lhs, rhs, tolerance, Float::min)
+            }
+            Constraint::Max(Max { target, lhs, rhs }) => {
+                self.apply_forward(target, lhs, rhs, tolerance, Float::max)
+            }
+        }
     }
 
     /// Set the value of the seeded variable. If the value is already known,
@@ -102,5 +133,25 @@ impl Values {
             None if tolerance.relevant_residual(remainder) => Err(Contradiction),
             None => Ok(Applied::Satisfied),
         }
+    }
+
+    /// Compute `target` from `lhs` and `rhs`. If `target` is already known,
+    /// compare the known value with the computed value.
+    ///
+    /// # Errors
+    /// If the computed value does not agree with the known value of `target`.
+    fn apply_forward<'id>(
+        &mut self,
+        target: &LayoutVar<'id>,
+        lhs: &LayoutVar<'id>,
+        rhs: &LayoutVar<'id>,
+        tolerance: Tolerance<Float>,
+        compute: impl FnOnce(Float, Float) -> Float,
+    ) -> Result<Applied<'id>, Contradiction> {
+        let (Some(lhs), Some(rhs)) = (self.value(lhs), self.value(rhs)) else {
+            return Ok(Applied::Blocked);
+        };
+        let computed = Seed::new(*target, compute(lhs, rhs), SeedProvenance::Computed);
+        self.apply_seed(&computed, tolerance)
     }
 }
