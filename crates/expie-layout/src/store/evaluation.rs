@@ -145,3 +145,34 @@ impl<'id> Evaluation<'id> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use expie_solver::{LinearEq, Seed, Tolerance};
+
+    use super::{Contradiction, Evaluation};
+    use crate::var::with_vars;
+
+    /// Constraints that are added before the constraints they depend on are
+    /// still evaluated, even if they depend on a seed that is pushed later.
+    #[test]
+    fn evaluates_in_any_order() {
+        with_vars(|[a, b, c, d]| {
+            let tolerance = Tolerance::default();
+            let mut evaluation = Evaluation::new(vec![
+                LinearEq::eq_sum(d, [c, b]).into(),
+                LinearEq::eq_sum(c, [a, b]).into(),
+                Seed::authorative(a, 1.).into(),
+            ]);
+            assert_eq!(evaluation.start(tolerance), Ok(()));
+            assert!(!evaluation.is_complete());
+            let seed = Seed::computed(b, 2.);
+            assert_eq!(evaluation.push_seed(seed, tolerance), Ok(()));
+            assert!(evaluation.is_complete());
+            assert_eq!(evaluation.value(&c), Some(3.));
+            assert_eq!(evaluation.value(&d), Some(5.));
+            let seed = Seed::computed(d, 6.);
+            assert_eq!(evaluation.push_seed(seed, tolerance), Err(Contradiction));
+        });
+    }
+}
