@@ -1,6 +1,6 @@
 ﻿//! Common operations for lowering layout terms.
 
-use expie_elab::{Hierarchy, NodeId};
+use expie_elab::{Hierarchy, NodeId, primitive::ArityOrTarget};
 use expie_solver::{LinearEq, LinearEqTerm, Max, Seed, SeedProvenance};
 
 use crate::{
@@ -18,6 +18,77 @@ pub use self::{
     hug::{HugChildrenJob, hug_children},
     linear::LinearPack,
 };
+
+/// Return an iterator over the layout children of `node`.
+///
+/// Borrows both `cx` and `hierarchy`.
+/// Consider other helpers if you need access to either during iteration!
+pub fn layout_children<'id>(
+    cx: &impl LayoutPass<'id>,
+    hierarchy: &Hierarchy<'id>,
+    node: NodeId<'id>,
+) -> impl Iterator<Item = NodeId<'id>> {
+    hierarchy.children_of(node).filter(|&c| cx.is_layout(c))
+}
+
+/// Figure out how many children we're working with.
+///
+/// If there is only one child, return it in the result.
+/// Otherwise, return the detected arity.
+pub fn layout_child_targets<'id>(
+    cx: &impl LayoutPass<'id>,
+    hierarchy: &Hierarchy<'id>,
+    node: NodeId<'id>,
+) -> ArityOrTarget<NodeId<'id>> {
+    layout_children(cx, hierarchy, node).into()
+}
+
+/// Call `f` for each layout child of `node`.
+pub fn with_layout_children<'id, P>(
+    cx: &mut P,
+    hierarchy: &Hierarchy<'id>,
+    node: NodeId<'id>,
+    mut f: impl FnMut(&mut P, NodeId<'id>),
+) where
+    P: LayoutPass<'id>,
+{
+    for child in hierarchy.children_of(node) {
+        if cx.is_layout(child) {
+            f(cx, child);
+        }
+    }
+}
+
+/// Call `f` only for the layout parent of `node`.
+///
+/// # Returns
+/// - `false` if there is no parent.
+/// - `false` if the parent is not a layout node.
+/// - `true` if parent is a layout node (so `f` was called).
+pub fn with_layout_parent<'id, P>(
+    cx: &mut P,
+    hierarchy: &Hierarchy<'id>,
+    node: NodeId<'id>,
+    mut f: impl FnMut(&mut P, NodeId<'id>),
+) -> bool
+where
+    P: LayoutPass<'id>,
+{
+    match hierarchy.parent_of(node) {
+        Some(parent) if cx.is_layout(parent) => f(cx, parent),
+        _ => return false,
+    }
+    true
+}
+
+/// Return the first layout child of `node`.
+pub fn first_layout_child<'id>(
+    cx: &impl LayoutPass<'id>,
+    hierarchy: &Hierarchy<'id>,
+    node: NodeId<'id>,
+) -> Option<NodeId<'id>> {
+    hierarchy.children_of(node).find(|&c| cx.is_layout(c))
+}
 
 /// Bind lengths for the take-aabb size of a given node.
 pub fn bind_take_to_size<'id>(
@@ -75,8 +146,8 @@ pub fn bind_aabb<'id>(
 /// Equality constraints which enforce that the take-aabb of a node equals its
 /// give-aabb.
 pub fn bind_give_to_take<'id>(cx: &mut impl LayoutPass<'id>, node: NodeId<'id>) {
-    let pairs = LayoutVar::aabb_take(node).merge(LayoutVar::aabb_give(node), LinearEq::between);
-    cx.extend_constraints(pairs);
+    let eqs = LayoutVar::aabb_take(node).merge(LayoutVar::aabb_give(node), LinearEq::between);
+    cx.extend_constraints(eqs);
 }
 
 /// Equality constraints which enforce that the origin of a node's layout
@@ -86,14 +157,11 @@ pub fn pin_children_to_give<'id>(
     hierarchy: &Hierarchy<'id>,
     node: NodeId<'id>,
 ) {
-    for child in hierarchy.children_of(node) {
-        if !cx.is_layout(child) {
-            continue;
-        }
-        let constraints = LayoutVar::position_give(node)
+    with_layout_children(cx, hierarchy, node, |cx, child| {
+        let eqs = LayoutVar::position_give(node)
             .merge(LayoutVar::position_take(child), LinearEq::between);
-        cx.extend_constraints(constraints);
-    }
+        cx.extend_constraints(eqs);
+    });
 }
 
 /// Make `node`'s take AABB equal its parent's give AABB.
@@ -107,16 +175,10 @@ pub fn fill_parent_give<'id>(
     hierarchy: &Hierarchy<'id>,
     node: NodeId<'id>,
 ) -> bool {
-    let Some(parent) = hierarchy.parent_of(node) else {
-        return false;
-    };
-    if !cx.is_layout(parent) {
-        return false;
-    }
-    let constraints =
-        LayoutVar::aabb_take(node).merge(LayoutVar::aabb_give(parent), LinearEq::between);
-    cx.extend_constraints(constraints);
-    true
+    with_layout_parent(cx, hierarchy, node, |cx, parent| {
+        let eqs = LayoutVar::aabb_take(node).merge(LayoutVar::aabb_give(parent), LinearEq::between);
+        cx.extend_constraints(eqs);
+    })
 }
 
 /// Bind `edges` and constrain `inner` as `outer` inset by those edges:
@@ -173,13 +235,10 @@ pub fn align_children<'id>(
 ) {
     let offset_vars = aa_offset("align-xoffset", "align-yoffset").map(|s| cx.alloc_local(node, s));
     let _: AaOffset<()> = offset.merge(offset_vars, |l, t| bind_length(cx, l, t, provenance));
-    for child in hierarchy.children_of(node) {
-        if !cx.is_layout(child) {
-            continue;
-        }
+    with_layout_children(cx, hierarchy, node, |cx, child| {
         let constraints = child_align(node, child, origin, target, offset_vars);
         cx.extend_constraints(constraints);
-    }
+    });
 }
 
 /// Equality constraints which place `child_id` by matching its take-AABB
@@ -229,28 +288,27 @@ pub fn take_size_along(node: NodeId<'_>, axis: Axis) -> LayoutVar<'_> {
     axis.of(LayoutVar::size_take(node).into_axes())
 }
 
-/// Constrain the maximum take-AABB length of the layout children along `axis`.
+/// Return a variable constrained to the maximum take-AABB size of the layout
+/// children, along `axis`.
 ///
-/// Returns the child's size directly for a single layout child and [`None`]
-/// when no child participates in layout.
-#[must_use = "use the resulting size variable"]
+/// Returns [`None`] when no child participates in layout.
+#[must_use = "output of solver operation"]
 pub fn max_child_take_size<'id>(
     cx: &mut impl LayoutPass<'id>,
     hierarchy: &Hierarchy<'id>,
     node: NodeId<'id>,
     axis: Axis,
 ) -> Option<LayoutVar<'id>> {
-    let mut children = hierarchy.children_of(node);
-    let first = children.find(|&child| cx.is_layout(child))?;
-    let mut largest = take_size_along(first, axis);
-    for child in children {
-        if cx.is_layout(child) {
+    let mut largest = None;
+    with_layout_children(cx, hierarchy, node, |cx, child| {
+        let size = take_size_along(child, axis);
+        largest = Some(largest.map_or(size, |previous| {
             let next = cx.alloc_local(node, "max-child-take-size");
-            cx.push_constraint(Max::new(next, largest, take_size_along(child, axis)));
-            largest = next;
-        }
-    }
-    Some(largest)
+            cx.push_constraint(Max::new(next, previous, size));
+            next
+        }));
+    });
+    largest
 }
 
 /// Give-AABB extent of `node` along `axis`.
@@ -263,4 +321,14 @@ pub fn give_extent(node: NodeId<'_>, axis: Axis) -> Extent<LayoutVar<'_>> {
 #[must_use = "constructor"]
 pub fn take_extent(node: NodeId<'_>, axis: Axis) -> Extent<LayoutVar<'_>> {
     axis.of(LayoutVar::aabb_take(node).extents())
+}
+
+/// Grow `acc` AABB's area so it also covers the `next` AABB.
+pub fn extend_aabb(acc: Aabb<Float>, next: Aabb<Float>) -> Aabb<Float> {
+    let origin = acc.origin.merge(next.origin, Float::min);
+    let far_acc = acc.size.merge(acc.origin.into_axes(), std::ops::Add::add);
+    let far_next = next.size.merge(next.origin.into_axes(), std::ops::Add::add);
+    let far = far_acc.merge(far_next, Float::max);
+    let size = far - origin.into_axes();
+    Aabb::from_parts(origin, size)
 }

@@ -4,6 +4,7 @@ mod effect;
 mod host;
 mod identity;
 mod pass;
+pub mod primitive;
 mod term;
 
 pub use self::{

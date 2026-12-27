@@ -47,10 +47,7 @@ where
         gap: impl Into<Length<'id>>,
         gap_provenance: SeedProvenance,
     ) -> Self {
-        let child_count = hierarchy
-            .children_of(node)
-            .filter(|&child| cx.is_layout(child))
-            .count();
+        let child_count = helpers::layout_children(cx, hierarchy, node).count();
         let gap = bind_shared_gap(cx, node, child_count, gap, gap_provenance);
         Self {
             cx,
@@ -94,7 +91,7 @@ where
     ///    configured [`CrossAlign`] against the owner give-AABB.
     #[must_use = "explicitly ignore this if done"]
     pub fn pack(mut self) -> Self {
-        let n = self.track_node_count();
+        let n = helpers::layout_children(self.cx, self.hierarchy, self.node).count();
         if n == 0 {
             return self;
         }
@@ -127,7 +124,7 @@ where
     /// - `n = 0`: `target` size is zero.
     #[must_use = "explicitly ignore this if done"]
     pub fn hug(mut self, target: Aabb<LayoutVar<'id>>) -> Self {
-        match self.track_node_count() {
+        match helpers::layout_children(self.cx, self.hierarchy, self.node).count() {
             0 => self.hug_empty(target),
             1 => self.hug_single(target, self.track_at(0)),
             _ => self.hug_folded(target),
@@ -208,58 +205,34 @@ where
     /// Panics when the owner node has no children,
     /// as then [`Self::track_at`] has no child at travel-order index 0.
     fn fold_main(&mut self, gap: LayoutVar<'id>) -> LayoutVar<'id> {
-        let n = self.track_node_count();
-        // `track_at(0)` panics when the owner node has no children.
+        let n = helpers::layout_children(self.cx, self.hierarchy, self.node).count();
+        // Start with the take-AABB length of the first child.
         let first = self.track_at(0);
-        // Start with the take-AABB size length on the main axis, for the first
-        // child.
         let mut main = helpers::take_size_along(first, self.axis);
-        // Add each later child take-AABB length plus gap.
+        // Add the take-AABB length of each later child, plus gap.
         for i in 1..n {
-            let child = self.track_at(i);
+            let length = helpers::take_size_along(self.track_at(i), self.axis);
             let next = self.cx.alloc_local(self.node, "linear-main-hug");
-            let eq = LinearEq::eq_sum(
-                next,
-                [main, gap, helpers::take_size_along(child, self.axis)],
-            );
+            let eq = LinearEq::eq_sum(next, [main, gap, length]);
             self.cx.push_constraint(eq);
             main = next;
         }
         main
     }
 
-    /// Number of layout children on the owner node.
-    fn track_node_count(&self) -> usize {
-        self.hierarchy
-            .children_of(self.node)
-            .filter(|&child| self.cx.is_layout(child))
-            .count()
-    }
-
     /// Layout child at travel-order index `i`.
     ///
     /// # Panics
-    /// When `i` is outside the `0..self.track_node_count()` range.
+    /// Panics when `i` is not less than the number of layout children.
     fn track_at(&self, i: usize) -> NodeId<'id> {
-        let n = self.track_node_count();
+        let n = helpers::layout_children(self.cx, self.hierarchy, self.node).count();
         let index = match self.direction {
             LinearDirection::Forward => i,
             LinearDirection::Backward => n - 1 - i,
         };
-        let mut seen = 0;
-        let mut layout_child = None;
-        // Index among immediate children that participate in layout.
-        for child in self.hierarchy.children_of(self.node) {
-            if !self.cx.is_layout(child) {
-                continue;
-            }
-            if seen == index {
-                layout_child = Some(child);
-                break;
-            }
-            seen += 1;
-        }
-        layout_child.expect("index bounded by layout child count")
+        helpers::layout_children(self.cx, self.hierarchy, self.node)
+            .nth(index)
+            .expect("index bounded by layout child count")
     }
 
     /// Constrain `target` length on the packing axis to the `main` variable,
