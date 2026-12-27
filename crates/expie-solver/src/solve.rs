@@ -6,7 +6,6 @@ use std::hash::Hash;
 
 use num_traits::real::Real;
 
-use self::var_map::{TrackedVarMap, VarMap};
 use crate::{Constraint, DenseKey, System, Tolerance};
 
 mod bind_log;
@@ -17,6 +16,7 @@ mod session;
 mod var_map;
 mod watch_map;
 
+use self::var_map::VarMap;
 pub use self::{
     classify::{ClassifyError, Undetermined},
     propagate::{ForwardPropagateError, LinearPropagateError, PropagateError},
@@ -59,12 +59,13 @@ impl<K, V> Solution<K, V> {
         self.var_map.get(var)
     }
 
-    /// Iterate over all variable-value tuples in the solution.
+    /// Iterate over all variable-value tuple pairs in the solution.
     pub fn iter(&self) -> impl Iterator<Item = (&K, &V)> {
         self.var_map.iter()
     }
 }
 
+/// Implement [`IntoIterator`] for [`Solution`] over variable-value tuple pairs.
 impl<K, V> IntoIterator for Solution<K, V> {
     type Item = (K, V);
     type IntoIter = std::vec::IntoIter<(K, V)>;

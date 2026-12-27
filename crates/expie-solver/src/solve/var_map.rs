@@ -1,8 +1,6 @@
 //! Variable-to-value mapping.
 
-use std::{collections::HashMap, hash::Hash, marker::PhantomData};
-
-use crate::solve::bind_log::BindLog;
+use std::{collections::HashMap, hash::Hash};
 
 /// An error indicating that a variable is already bound to a different value.
 #[derive(thiserror::Error, Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,18 +38,6 @@ pub(in crate::solve) struct VarMap<K, V> {
     inner: HashMap<K, Binding<V>>,
 }
 
-impl<K, V> AsMut<Self> for VarMap<K, V> {
-    fn as_mut(&mut self) -> &mut Self {
-        self
-    }
-}
-
-impl<K, V> AsRef<Self> for VarMap<K, V> {
-    fn as_ref(&self) -> &Self {
-        self
-    }
-}
-
 impl<K, V> VarMap<K, V> {
     /// Creates a new, empty [`VarMap`].
     #[must_use = "constructor"]
@@ -69,16 +55,6 @@ impl<K, V> Default for VarMap<K, V> {
 }
 
 impl<K, V> VarMap<K, V> {
-    /// Wraps `Self` in a [`TrackedVarMap`] that records binds into `log`.
-    #[must_use = "constructor"]
-    pub const fn track<'a>(&'a mut self, log: &'a mut BindLog<K>) -> TrackedVarMap<'a, K, V> {
-        TrackedVarMap {
-            inner: self,
-            log,
-            _marker: PhantomData,
-        }
-    }
-
     /// Returns the binding of a given variable.
     #[must_use = "getter"]
     pub fn binding<'a>(&'a self, var: &'_ K) -> Option<&'a Binding<V>>
@@ -145,62 +121,5 @@ impl<K, V> IntoIterator for VarMap<K, V> {
             .map(|(var, binding)| (var, binding.value))
             .collect::<Vec<_>>()
             .into_iter()
-    }
-}
-
-/// A wrapper type that records [`VarMap`] binds into a shared [`BindLog`].
-pub(in crate::solve) struct TrackedVarMap<'a, K, V> {
-    /// The underlying [`VarMap`].
-    pub(in crate::solve) inner: &'a mut VarMap<K, V>,
-    /// Shared bind log for wake work.
-    pub(in crate::solve) log: &'a mut BindLog<K>,
-    /// Needed for [`AsMut<VarMap<K, V>>`] impl.
-    _marker: PhantomData<V>,
-}
-
-impl<K, V> AsRef<VarMap<K, V>> for TrackedVarMap<'_, K, V> {
-    fn as_ref(&self) -> &VarMap<K, V> {
-        self.inner
-    }
-}
-
-impl<K, V> AsMut<VarMap<K, V>> for TrackedVarMap<'_, K, V> {
-    fn as_mut(&mut self) -> &mut VarMap<K, V> {
-        self.inner
-    }
-}
-
-impl<K, V> TrackedVarMap<'_, K, V> {
-    /// Returns the value assigned to a given variable.
-    #[must_use = "getter"]
-    pub fn get<'b>(&'b self, var: &'_ K) -> Option<&'b V>
-    where
-        K: Eq + Hash,
-    {
-        self.inner.get(var)
-    }
-
-    /// Shared bind log.
-    #[must_use = "getter"]
-    pub(in crate::solve) const fn log(&mut self) -> &mut BindLog<K> {
-        self.log
-    }
-
-    /// Binds a value to a variable and records the key in the bind log.
-    ///
-    /// See [`VarMap::bind`].
-    ///
-    /// # Errors
-    ///
-    /// If the variable is already bound to a different value, an error is
-    /// returned.
-    pub fn bind(&mut self, var: K, value: V, origin: usize) -> Result<(), BindError<K, V>>
-    where
-        K: Eq + Hash + Clone,
-        V: Clone,
-    {
-        self.inner.bind(var.clone(), value, origin)?;
-        self.log.record(var);
-        Ok(())
     }
 }
