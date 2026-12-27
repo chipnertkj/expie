@@ -136,8 +136,7 @@ impl<'id> LayoutStore<'id> {
     /// Starts by propagating the session.
     /// Each later round runs [`Self::propagate_known`] and [`Self::poll_jobs`].
     ///
-    /// Stops when the job queue is empty, or when a round ends with no resolved
-    /// length binds or finished jobs.
+    /// Stops when a round ends with no resolved length binds or finished jobs.
     ///
     /// # Errors
     /// - [`RunDeferredError::Solve`] when session propagation fails.
@@ -163,16 +162,13 @@ impl<'id> LayoutStore<'id> {
         loop {
             let known_progress = self.propagate_known(hierarchy, tolerance, &mut session)?;
             let job_progress = self.poll_jobs(hierarchy, tolerance, &mut session)?;
-            // If no jobs left, propagate any new known values that may have
-            // been resolved by jobs.
+            if known_progress || job_progress {
+                continue;
+            }
             if self.jobs.is_empty() {
-                self.propagate_known(hierarchy, tolerance, &mut session)?;
                 return Ok(session);
             }
-            // Stall if no delta. Pending jobs remain but nothing moved!
-            if !(known_progress || job_progress) {
-                return Err(RunDeferredError::Stalled);
-            }
+            return Err(RunDeferredError::Stalled);
         }
     }
 
