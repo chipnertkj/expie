@@ -121,7 +121,11 @@ pub(in crate::solve) struct SeededSystem<K, V> {
     /// [`SeedError::AlreadyBound::eq_index`] and increments afterward.
     next_eq_index: usize,
     /// Log of the variables bound by seeding and propagation.
-    pub(in crate::solve) bind_log: BindLog<VarId>,
+    pub(in crate::solve) bind_log: BindLog,
+    /// Whether [`propagate`] has already visited every linear equation once.
+    ///
+    /// [`propagate`]: crate::solve::propagate
+    pub(in crate::solve) visited_initial: bool,
 }
 
 /// State that is only needed during [`SeededSystem::seed`].
@@ -148,6 +152,7 @@ impl<K, V> SeededSystem<K, V> {
             watching: WatchMap::default(),
             next_eq_index: 0,
             bind_log: BindLog::default(),
+            visited_initial: false,
         }
     }
 

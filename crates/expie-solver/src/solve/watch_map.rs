@@ -17,7 +17,7 @@ use crate::solve::var_table::VarId;
 ///
 /// [`Constraint`]: crate::Constraint
 /// [`System`]: crate::System
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::solve) enum EqWatchIndex {
     /// An index into the [`SeededSystem::linear_eqs`] list.
     ///

@@ -1,39 +1,32 @@
-//! Append-only log of newly bound variable keys.
+//! Append-only log of newly bound variables.
 
-/// Ordered record of variable keys bound during seeding and propagation.
-#[derive(Debug, Clone)]
-pub(in crate::solve) struct BindLog<K> {
-    /// Bound keys in arrival order.
-    keys: Vec<K>,
-    /// Start index of keys not yet used for wake work.
+use crate::solve::var_table::VarId;
+
+/// Ordered record of variables bound during seeding and propagation.
+#[derive(Debug, Clone, Default)]
+pub(in crate::solve) struct BindLog {
+    /// Variables bound in arrival order.
+    vars: Vec<VarId>,
+    /// Index of the first variable not yet returned by [`Self::next_wake`].
     ///
-    /// Stays in `0..=keys.len()`.
+    /// Stays in `0..=vars.len()`.
     wake_cursor: usize,
 }
 
-impl<K> Default for BindLog<K> {
-    fn default() -> Self {
-        Self {
-            keys: Vec::new(),
-            wake_cursor: 0,
-        }
-    }
-}
-
-impl<K> BindLog<K> {
-    /// Append a newly bound key.
-    pub(in crate::solve) fn record(&mut self, key: K) {
-        self.keys.push(key);
+impl BindLog {
+    /// Record a newly bound variable.
+    pub(in crate::solve) fn record(&mut self, var: VarId) {
+        self.vars.push(var);
     }
 
-    /// Slice of keys from [`Self::wake_cursor`] to the end of the log.
-    #[must_use = "getter"]
-    pub(in crate::solve) fn pending_wake(&self) -> &[K] {
-        &self.keys[self.wake_cursor..]
-    }
-
-    /// Set [`Self::wake_cursor`] to the current length of the log.
-    pub(in crate::solve) const fn advance_wake(&mut self) {
-        self.wake_cursor = self.keys.len();
+    /// Get the next variable whose dependent equations should be woken.
+    ///
+    /// Each variable is returned once, in arrival order.
+    /// Returns [`None`] when every variable has been returned.
+    #[must_use = "advances the wake cursor"]
+    pub(in crate::solve) fn next_wake(&mut self) -> Option<VarId> {
+        let var = self.vars.get(self.wake_cursor).copied()?;
+        self.wake_cursor += 1;
+        Some(var)
     }
 }

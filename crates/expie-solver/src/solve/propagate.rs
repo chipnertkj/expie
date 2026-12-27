@@ -1,7 +1,5 @@
 //! Solver constraint propagation.
 
-use std::collections::HashSet;
-
 use num_traits::real::Real;
 
 use crate::{
@@ -27,6 +25,11 @@ pub enum PropagateError<K, V> {
 
 impl<K, V> SeededSystem<K, V> {
     /// Run the propagation algorithm until fixpoint.
+    ///
+    /// Each bound variable wakes the equations that depend on the variable.
+    ///
+    /// Calling this again after [`Self::push_seed`] only visits equations
+    /// affected by new binds.
     pub(in crate::solve) fn propagate(
         &mut self,
         tolerance: Tolerance<V>,
@@ -35,53 +38,36 @@ impl<K, V> SeededSystem<K, V> {
         K: Clone,
         V: Real,
     {
-        let mut work = self.all_eqs();
-        while !work.is_empty() {
-            for eq in std::mem::take(&mut work) {
-                match eq {
-                    EqWatchIndex::Linear(index) => self.propagate_linear_eq(index, tolerance)?,
-                    EqWatchIndex::Forward(index) => self.propagate_forward_eq(index, tolerance)?,
-                }
+        // Equations with at most one unknown can make progress right away.
+        // The rest must wait until a bind wakes them.
+        if !std::mem::replace(&mut self.visited_initial, true) {
+            for index in 0..self.linear_eqs.len() {
+                self.propagate_linear_eq(index, tolerance)?;
             }
-            self.prepare_work(&mut work);
+        }
+        while let Some(var) = self.bind_log.next_wake() {
+            self.wake(var, tolerance)?;
         }
         Ok(())
     }
 
-    /// Collect every equation.
-    fn all_eqs(&self) -> HashSet<EqWatchIndex> {
-        let linear = (0..self.linear_eqs.len()).map(EqWatchIndex::Linear);
-        let forward = (0..self.forward_eqs.len()).map(EqWatchIndex::Forward);
-        linear.chain(forward).collect()
-    }
-
-    /// Append new work from binds this batch, skipping the equation that
-    /// determined the value of each bound variable.
-    fn prepare_work(&mut self, work: &mut HashSet<EqWatchIndex>) {
-        for var in self.bind_log.pending_wake() {
-            let binder = self.vars.binding(*var).map(|binding| binding.origin);
-            work.extend(
-                self.watching
-                    .watches(*var)
-                    .iter()
-                    .copied()
-                    .filter(|&watch| Some(self.watch_to_eq_ix(watch)) != binder),
-            );
+    /// Propagate the bind of `var` to every equation that depends on `var`.
+    fn wake(&mut self, var: VarId, tolerance: Tolerance<V>) -> Result<(), PropagateError<K, V>>
+    where
+        K: Clone,
+        V: Real,
+    {
+        let origin = self.vars.binding(var).expect("woken by a bind").origin;
+        for i in 0..self.watching.watches(var).len() {
+            match self.watching.watches(var)[i] {
+                // The equation that produced this bind is already satisfied by
+                // it.
+                EqWatchIndex::Linear(index) if self.linear_eqs[index].eq_index == origin => {}
+                EqWatchIndex::Linear(index) => self.propagate_linear_eq(index, tolerance)?,
+                EqWatchIndex::Forward(index) => self.propagate_forward_eq(index, tolerance)?,
+            }
         }
-        self.bind_log.advance_wake();
-    }
-
-    /// Converts a [`EqWatchIndex`] to the absolute index of the corresponding
-    /// [`LinearEq`] or [`ForwardEq`] in the source [`System`].
-    ///
-    /// [`System`]: crate::System
-    /// [`LinearEq`]: crate::LinearEq
-    /// [`ForwardEq`]: crate::ForwardEq
-    pub(in crate::solve) fn watch_to_eq_ix(&self, watch: EqWatchIndex) -> usize {
-        match watch {
-            EqWatchIndex::Linear(index) => self.linear_eqs[index].eq_index,
-            EqWatchIndex::Forward(index) => self.forward_eqs[index].eq_index,
-        }
+        Ok(())
     }
 
     /// Bind a derived value and record the variable in the bind log.
