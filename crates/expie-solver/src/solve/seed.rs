@@ -255,22 +255,23 @@ impl<K, V> SeededSystem<K, V> {
         V: Real,
     {
         let mut seeded = Self::new();
-        constraints.into_iter().enumerate().try_for_each(|(i, c)| {
-            seeded.next_eq_index = i.saturating_add(1);
-            seeded.seed_constraint(c, i, tolerance)
-        })?;
+        for constraint in constraints {
+            seeded.seed_constraint(constraint, tolerance)?;
+        }
         Ok(seeded)
     }
 
+    /// Allocates the index for the next constraint.
+    const fn alloc_eq_index(&mut self) -> usize {
+        let eq_index = self.next_eq_index;
+        self.next_eq_index += 1;
+        eq_index
+    }
+
     /// Seeds a [`Constraint`] into the [`SeededSystem`].
-    /// The constraint is identified by an index (relative to the source
-    /// [`System`]).
-    ///
-    /// [`System`]: crate::System
     fn seed_constraint(
         &mut self,
         constraint: Constraint<K, V>,
-        eq_index: usize,
         tolerance: Tolerance<V>,
     ) -> SeedResult<(), K, V>
     where
@@ -278,34 +279,34 @@ impl<K, V> SeededSystem<K, V> {
         V: Real,
     {
         match constraint {
-            Constraint::Seed(seed) => return self.seed_value(seed, eq_index, tolerance),
-            Constraint::LinearEq(eq) => self.seed_linear_eq(eq, eq_index, tolerance),
-            Constraint::AbsDiff(eq) => self.seed_forward_eq(eq.into(), eq_index),
-            Constraint::Min(eq) => self.seed_forward_eq(eq.into(), eq_index),
-            Constraint::Max(eq) => self.seed_forward_eq(eq.into(), eq_index),
+            Constraint::Seed(seed) => return self.push_seed(seed, tolerance),
+            Constraint::LinearEq(eq) => self.seed_linear_eq(eq, tolerance),
+            Constraint::AbsDiff(eq) => self.seed_forward_eq(eq.into()),
+            Constraint::Min(eq) => self.seed_forward_eq(eq.into()),
+            Constraint::Max(eq) => self.seed_forward_eq(eq.into()),
         }
         Ok(())
     }
 
     /// Seeds a known value via [`Seed`] into the [`SeededSystem`].
-    /// The constraint is identified by an index (relative to the source
-    /// [`System`]).
     ///
-    /// [`System`]: crate::System
+    /// The seed is assigned the next constraint index.
+    /// Seeds pushed after [`seed`](Self::seed) continue from the last index of
+    /// the initial system.
     ///
     /// This function applies [`SeedProvenance`] rules to determine whether to
     /// allow the value to be bound to the variable, depending on tolerance and
     /// provenance kind.
-    pub(in crate::solve) fn seed_value(
+    pub(in crate::solve) fn push_seed(
         &mut self,
         seed: Seed<K, V>,
-        eq_index: usize,
         tolerance: Tolerance<V>,
     ) -> SeedResult<(), K, V>
     where
         K: Eq + Hash + Clone,
         V: Real,
     {
+        let eq_index = self.alloc_eq_index();
         let Seed {
             target,
             value,
@@ -336,42 +337,16 @@ impl<K, V> SeededSystem<K, V> {
         }
     }
 
-    /// Push an additional [`Seed`] after the initial [`seed`](Self::seed) pass.
+    /// Seeds a [`LinearEq`] into the [`SeededSystem`].
     ///
-    /// Assigns a fresh constraint index continuing from the initial system.
-    pub(in crate::solve) fn push_seed(
-        &mut self,
-        seed: Seed<K, V>,
-        tolerance: Tolerance<V>,
-    ) -> SeedResult<(), K, V>
+    /// This constraint becomes registered as dependent on the
+    /// [`LinearEqTerm`]s' target variables.
+    fn seed_linear_eq(&mut self, linear_eq: LinearEq<K, V>, tolerance: Tolerance<V>)
     where
         K: Eq + Hash + Clone,
         V: Real,
     {
-        let eq_index = self.next_eq_index;
-        self.next_eq_index = eq_index.saturating_add(1);
-        self.seed_value(seed, eq_index, tolerance)
-    }
-
-    /// Seeds a [`LinearEq`] into the [`SeededSystem`].
-    /// The equation is identified by an index (relative to the source
-    /// [`System`]).
-    ///
-    /// [`System`]: crate::System
-    ///
-    /// This constraint becomes registered as dependent on the
-    /// [`LinearEqTerm`]s' target variables.
-    ///
-    /// [`LinearEqTerm`]: crate::LinearEqTerm
-    fn seed_linear_eq(
-        &mut self,
-        linear_eq: LinearEq<K, V>,
-        eq_index: usize,
-        tolerance: Tolerance<V>,
-    ) where
-        K: Eq + Hash + Clone,
-        V: Real,
-    {
+        let eq_index = self.alloc_eq_index();
         let ix = EqWatchIndex::Linear(self.linear_eqs.len());
         self.watch_all(linear_eq.wake_on().cloned(), ix)
             .record_all(linear_eq.vars().cloned(), ix)
@@ -379,16 +354,13 @@ impl<K, V> SeededSystem<K, V> {
     }
 
     /// Seeds a [`ForwardEq`] into the [`SeededSystem`].
-    /// The equation is identified by an index (relative to the source
-    /// [`System`]).
     ///
     /// This constraint becomes registered as dependent on its input variables.
-    ///
-    /// [`System`]: crate::System
-    fn seed_forward_eq(&mut self, inner: ForwardEq<K, V>, eq_index: usize)
+    fn seed_forward_eq(&mut self, inner: ForwardEq<K, V>)
     where
         K: Eq + Hash + Clone,
     {
+        let eq_index = self.alloc_eq_index();
         let ix = EqWatchIndex::Forward(self.forward_eqs.len());
         let vars @ [_, lhs, rhs] = inner.vars();
         self.watch_all([lhs, rhs].map(Clone::clone), ix)
