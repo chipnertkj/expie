@@ -181,7 +181,7 @@ impl<'id> Evaluation<'id> {
 
 #[cfg(test)]
 mod tests {
-    use expie_solver::{LinearEq, Seed, Tolerance};
+    use expie_solver::{LinearEq, LinearEqTerm, Seed, Tolerance};
 
     use super::{Contradiction, Evaluation};
     use crate::var::with_vars;
@@ -206,6 +206,40 @@ mod tests {
             assert_eq!(evaluation.value(&d), Some(5.));
             let seed = Seed::computed(d, 6.);
             assert_eq!(evaluation.push_seed(seed, tolerance), Err(Contradiction));
+        });
+    }
+
+    /// Terms that mention the same unknown variable count as one term, or as no
+    /// term if they cancel out.
+    #[test]
+    fn combines_repeated_terms() {
+        with_vars(|[a, b, c]| {
+            let tolerance = Tolerance::default();
+            let term = LinearEqTerm::new;
+            let mut evaluation = Evaluation::new(vec![
+                // Determines `a`.
+                LinearEq::new(4., [term(a), term(a)]).into(),
+                // Determines `b`, although `c` is not known.
+                LinearEq::new(3., [term(c), term(b), -term(c)]).into(),
+                // Determines `c` once `a` and `b` are known.
+                LinearEq::new(9., [term(c), term(a), term(b), term(c)]).into(),
+            ]);
+            assert_eq!(evaluation.start(tolerance), Ok(()));
+            assert!(evaluation.is_complete());
+            assert_eq!(evaluation.value(&a), Some(2.));
+            assert_eq!(evaluation.value(&b), Some(3.));
+            assert_eq!(evaluation.value(&c), Some(2.));
+        });
+    }
+
+    /// An equation can still be a contradiction after all of its terms cancel
+    /// out.
+    #[test]
+    fn detects_contradiction_of_canceled_terms() {
+        with_vars(|[a]| {
+            let terms = [LinearEqTerm::new(a), -LinearEqTerm::new(a)];
+            let mut evaluation = Evaluation::new(vec![LinearEq::new(4., terms).into()]);
+            assert_eq!(evaluation.start(Tolerance::default()), Err(Contradiction));
         });
     }
 }
