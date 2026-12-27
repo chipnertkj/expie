@@ -1,8 +1,11 @@
 //! Direct evaluation of constraints.
 
-use expie_solver::{Constraint, Tolerance};
+use expie_solver::{AbsDiff, Constraint, Max, Min, Tolerance};
 
-use self::values::{Contradiction, Values};
+use self::{
+    values::{Applied, Contradiction, Values},
+    waiting::Waiting,
+};
 use crate::{LayoutVar, primitive::Float};
 
 mod values;
@@ -22,6 +25,8 @@ pub(crate) struct Evaluation<'id> {
     system: Vec<Constraint<LayoutVar<'id>, Float>>,
     /// Values that are known so far.
     values: Values,
+    /// Constraints that were not applied yet.
+    waiting: Waiting,
 }
 
 impl<'id> Evaluation<'id> {
@@ -33,6 +38,7 @@ impl<'id> Evaluation<'id> {
         Self {
             system,
             values: Values::default(),
+            waiting: Waiting::default(),
         }
     }
 
@@ -46,15 +52,82 @@ impl<'id> Evaluation<'id> {
                 self.values.apply(constraint, tolerance)?;
             }
         }
-        for constraint in &self.system {
-            self.values.apply(constraint, tolerance)?;
+        // PERF: A constraint can come before the constraints that determine its
+        // variables. Waiting needs a list for each unknown variable, so every
+        // blocked constraint is tried a second time. Only constraints that are
+        // still blocked after the second try have to wait.
+        let mut blocked = vec![];
+        for (index, constraint) in self.system.iter().enumerate() {
+            if self.values.apply(constraint, tolerance)? == Applied::Blocked {
+                blocked.push(index);
+            }
         }
-        Ok(())
+        // `evaluate` starts with the last constraint in the list. Reversing the
+        // list keeps the order of the system.
+        blocked.reverse();
+        self.evaluate(blocked, tolerance)
     }
 
     /// Get the value of `var`, if known.
     #[must_use = "getter"]
     pub(super) fn value(&self, var: &LayoutVar<'id>) -> Option<Float> {
         self.values.value(var)
+    }
+
+    /// Whether every constraint was applied.
+    ///
+    /// A variable may still be unknown if its coefficient is not relevant in
+    /// any of the constraints that mention the variable. See
+    /// [`Tolerance::relevant_coeff`].
+    #[must_use = "getter"]
+    pub(super) fn is_complete(&self) -> bool {
+        self.waiting.is_empty()
+    }
+
+    /// Apply the constraints at the indices in `ready` and the constraints that
+    /// depend on them, starting with the last index in `ready`. Blocked
+    /// constraints wait until they can be applied.
+    ///
+    /// # Errors
+    /// If the constraints contradict each other.
+    fn evaluate(
+        &mut self,
+        mut ready: Vec<usize>,
+        tolerance: Tolerance<Float>,
+    ) -> Result<(), Contradiction> {
+        while let Some(index) = ready.pop() {
+            match self.values.apply(&self.system[index], tolerance)? {
+                Applied::Blocked => self.wait(index, tolerance),
+                Applied::Satisfied => {}
+                Applied::Determined(var) => self.waiting.wake(&var, &mut ready),
+            }
+        }
+        Ok(())
+    }
+
+    /// Let the constraint at `index` wait until the constraint can be applied.
+    fn wait(&mut self, index: usize, tolerance: Tolerance<Float>) {
+        let is_unknown = |var: &&LayoutVar<'id>| self.values.value(var).is_none();
+        match &self.system[index] {
+            // The value of a seed does not depend on any variable.
+            Constraint::Seed(_) => {}
+            Constraint::LinearEq(eq) => {
+                let relevant = eq
+                    .terms
+                    .iter()
+                    .filter(|term| tolerance.relevant_coeff(term.coeff));
+                let unknown = relevant.map(|term| &term.target).filter(is_unknown);
+                // The equation determines the last unknown variable.
+                let missing = unknown.clone().count() - 1;
+                self.waiting.push(index, missing, unknown);
+            }
+            Constraint::AbsDiff(AbsDiff { lhs, rhs, .. })
+            | Constraint::Min(Min { lhs, rhs, .. })
+            | Constraint::Max(Max { lhs, rhs, .. }) => {
+                let unknown = [lhs, rhs].into_iter().filter(is_unknown);
+                let missing = unknown.clone().count();
+                self.waiting.push(index, missing, unknown);
+            }
+        }
     }
 }
