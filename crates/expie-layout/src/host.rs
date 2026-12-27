@@ -80,7 +80,7 @@ where {
         store
             .layout_nodes()
             .map(|node| {
-                let aabb = LayoutVar::aabb_take(node).map(|var| session.value(&var).copied());
+                let aabb = LayoutVar::aabb_take(node).map(|var| session.value(&var));
                 aabb.transpose().map(|aabb| (node, aabb)).ok_or_else(|| {
                     let node = node.erased();
                     DecodeError { node }.into()

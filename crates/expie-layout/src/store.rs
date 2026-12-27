@@ -14,8 +14,10 @@ use crate::{
 };
 
 mod pass;
+mod session;
 mod solve;
 
+pub(crate) use self::session::LayoutSession;
 pub use self::{
     pass::LayoutPass,
     solve::{ResolveLengthError, RunDeferredError},

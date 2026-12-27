@@ -4,7 +4,7 @@ use std::task::Poll;
 
 use expie_elab::{Hierarchy, NodeId};
 use expie_solver::{
-    Seed, SolveSession, Tolerance,
+    Seed, Tolerance,
     error::{PropagateError, SeedError},
 };
 
@@ -12,6 +12,7 @@ use crate::{
     ErasedLayoutVar, LayoutStore, LayoutVar, LengthBind,
     error::JobError,
     primitive::{Float, LengthPending},
+    store::LayoutSession,
     var::EraseLayoutKeys,
 };
 
@@ -83,7 +84,7 @@ impl<'id> LayoutStore<'id> {
         &mut self,
         hierarchy: &Hierarchy<'id>,
         tolerance: Tolerance<Float>,
-        session: &mut SolveSession<LayoutVar<'id>, Float>,
+        session: &mut LayoutSession<'id>,
     ) -> Result<bool, RunDeferredError> {
         let mut progressed = false;
         while self.resolve_length_binds(hierarchy, tolerance, session)? {
@@ -112,7 +113,7 @@ impl<'id> LayoutStore<'id> {
         &mut self,
         hierarchy: &Hierarchy<'id>,
         tolerance: Tolerance<Float>,
-        session: &mut SolveSession<LayoutVar<'id>, Float>,
+        session: &mut LayoutSession<'id>,
     ) -> Result<bool, RunDeferredError> {
         let queue: Vec<_> = self.jobs.drain().collect();
         let mut progressed = false;
@@ -135,7 +136,7 @@ impl<'id> LayoutStore<'id> {
         Ok(progressed)
     }
 
-    /// Seed a [`SolveSession`] from the stored system and run it to a deferred
+    /// Seed a [`LayoutSession`] from the stored system and run it to a deferred
     /// fixpoint, then return the session.
     ///
     /// Starts by propagating the session.
@@ -160,8 +161,8 @@ impl<'id> LayoutStore<'id> {
         &mut self,
         hierarchy: &Hierarchy<'id>,
         tolerance: Tolerance<Float>,
-    ) -> Result<SolveSession<LayoutVar<'id>, Float>, RunDeferredError> {
-        let mut session = SolveSession::new(std::mem::take(&mut self.system), tolerance)
+    ) -> Result<LayoutSession<'id>, RunDeferredError> {
+        let mut session = LayoutSession::new(std::mem::take(&mut self.system), tolerance)
             .map_err(EraseLayoutKeys::erased)?;
         session
             .propagate(tolerance)
@@ -206,7 +207,7 @@ impl<'id> LayoutStore<'id> {
         &mut self,
         hierarchy: &Hierarchy<'id>,
         tolerance: Tolerance<Float>,
-        session: &mut SolveSession<LayoutVar<'id>, Float>,
+        session: &mut LayoutSession<'id>,
     ) -> Result<bool, ResolveLengthError> {
         let mut progress = false;
         // Incremented only when impossible to resolve.
@@ -227,7 +228,7 @@ impl<'id> LayoutStore<'id> {
                 return Err(ResolveLengthError::NotLayout);
             }
             // Get known value or skip if unknown.
-            let Some(&known) = session.value(&LayoutVar::new(node, pending.slot)) else {
+            let Some(known) = session.value(&LayoutVar::new(node, pending.slot)) else {
                 skipped += 1;
                 continue;
             };

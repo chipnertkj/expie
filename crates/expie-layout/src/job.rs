@@ -3,11 +3,12 @@
 use std::{fmt::Debug, task::Poll};
 
 use expie_elab::{Hierarchy, NodeId};
-use expie_solver::{Seed, SeedProvenance, SolveSession, Tolerance};
+use expie_solver::{Seed, SeedProvenance, Tolerance};
 
 use crate::{
     LayoutStore, LayoutVar,
     primitive::{Aabb, Float},
+    store::LayoutSession,
     var::EraseLayoutKeys,
 };
 
@@ -133,7 +134,7 @@ pub struct JobCx<'id, 'pass> {
     /// Mutable layout state access.
     store: &'pass mut LayoutStore<'id>,
     /// Progressive solve session jobs may seed.
-    session: &'pass mut SolveSession<LayoutVar<'id>, Float>,
+    session: &'pass mut LayoutSession<'id>,
     /// Hierarchy for child discovery.
     hierarchy: &'pass Hierarchy<'id>,
     /// Floating-point tolerance for job computations.
@@ -168,11 +169,8 @@ impl<'id> JobCx<'id, '_> {
     ///
     /// Returns [`Poll::Pending`] if the value is not known yet.
     #[must_use = "getter"]
-    pub fn query_value(&self, var: LayoutVar<'id>) -> Poll<Float> {
-        self.session
-            .value(&var)
-            .copied()
-            .map_or(Poll::Pending, Poll::Ready)
+    pub fn query_value(&self, var: &LayoutVar<'id>) -> Poll<Float> {
+        self.session.value(var).map_or(Poll::Pending, Poll::Ready)
     }
 
     /// Query an AABB to convert it into known values.
@@ -180,7 +178,7 @@ impl<'id> JobCx<'id, '_> {
     /// Returns [`Poll::Pending`] if the AABB is not known yet.
     #[must_use = "getter"]
     pub fn query_aabb(&self, aabb: Aabb<LayoutVar<'id>>) -> Poll<Aabb<Float>> {
-        aabb.map(|var| self.session.value(&var).copied())
+        aabb.map(|var| self.session.value(&var))
             .transpose()
             .map_or(Poll::Pending, Poll::Ready)
     }
@@ -218,7 +216,7 @@ impl<'id> LayoutStore<'id> {
         &'pass mut self,
         tolerance: Tolerance<Float>,
         hierarchy: &'pass Hierarchy<'id>,
-        session: &'pass mut SolveSession<LayoutVar<'id>, Float>,
+        session: &'pass mut LayoutSession<'id>,
     ) -> JobCx<'id, 'pass> {
         JobCx {
             store: self,
