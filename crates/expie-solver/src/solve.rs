@@ -8,6 +8,7 @@ use crate::{Constraint, DenseKey, System, Tolerance};
 
 mod bind_log;
 mod classify;
+mod packed_index;
 mod propagate;
 mod seed;
 mod session;

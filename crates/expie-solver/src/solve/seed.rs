@@ -24,6 +24,7 @@ use crate::{
     solve::{
         BindError, Solution, VarTable,
         bind_log::BindLog,
+        packed_index::PackedIndex,
         var_table::VarId,
         watch_map::{Watch, WatchMap},
     },
@@ -189,8 +190,8 @@ impl<K, V> SeededSystem<K, V> {
     }
 
     /// Allocates the index for the next constraint.
-    const fn alloc_eq_index(&mut self) -> usize {
-        let eq_index = self.next_eq_index;
+    fn alloc_eq_index(&mut self) -> PackedIndex {
+        let eq_index = PackedIndex::new(self.next_eq_index);
         self.next_eq_index += 1;
         eq_index
     }
@@ -251,7 +252,10 @@ impl<K, V> SeededSystem<K, V> {
             // The variable is already bound, but the seed does not contradict
             // the existing value.
             Err(BindError { has, .. }) if provenance.agrees(value, has, tolerance) => Ok(()),
-            Err(source) => Err(SeedError::AlreadyBound { source, eq_index }),
+            Err(source) => {
+                let eq_index = eq_index.raw();
+                Err(SeedError::AlreadyBound { source, eq_index })
+            }
         }
     }
 }
@@ -260,7 +264,7 @@ impl<K, V> SeededSystem<K, V> {
 mod tests {
     use crate::{
         AbsDiff, Constraint, LinearEq, LinearEqTerm, Max, Min, Seed, Tolerance,
-        solve::{seed::SeededSystem, watch_map::EqWatchIndex},
+        solve::{packed_index::PackedIndex, seed::SeededSystem, watch_map::EqWatchIndex},
     };
 
     // Regression test.
@@ -304,10 +308,11 @@ mod tests {
             };
         }
 
-        assert_watch!([s], ![lhs, rhs, target], EqWatchIndex::Linear(0)); // linear eq
-        assert_watch!([lhs, rhs], ![s, target], EqWatchIndex::Forward(0)); // abs diff
-        assert_watch!([lhs, rhs], ![s, target], EqWatchIndex::Forward(1)); // min
-        assert_watch!([lhs, rhs], ![s, target], EqWatchIndex::Forward(2)); // max
+        let [linear, first, second, third] = [0, 0, 1, 2].map(PackedIndex::new);
+        assert_watch!([s], ![lhs, rhs, target], EqWatchIndex::Linear(linear)); // linear eq
+        assert_watch!([lhs, rhs], ![s, target], EqWatchIndex::Forward(first)); // abs diff
+        assert_watch!([lhs, rhs], ![s, target], EqWatchIndex::Forward(second)); // min
+        assert_watch!([lhs, rhs], ![s, target], EqWatchIndex::Forward(third)); // max
     }
 
     // Regression test.
@@ -327,8 +332,8 @@ mod tests {
             let var = seeded.vars.find(&key).expect("mentioned variable");
             for watch in seeded.watching.watches(var) {
                 match watch.eq {
-                    EqWatchIndex::Linear(index) => assert!(index < seeded.linear_eqs.len()),
-                    EqWatchIndex::Forward(index) => assert!(index < seeded.forward_eqs.len()),
+                    EqWatchIndex::Linear(index) => assert!(index.raw() < seeded.linear_eqs.len()),
+                    EqWatchIndex::Forward(index) => assert!(index.raw() < seeded.forward_eqs.len()),
                 }
             }
         }

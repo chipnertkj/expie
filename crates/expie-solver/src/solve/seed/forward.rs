@@ -5,6 +5,7 @@ use num_traits::real::Real;
 use crate::{
     DenseKey, ForwardEq,
     solve::{
+        packed_index::PackedIndex,
         seed::{SeedScratch, SeededSystem},
         var_table::VarId,
         watch_map::{EqWatchIndex, Watch},
@@ -25,7 +26,7 @@ pub(in crate::solve) struct SeededForwardEq<V> {
     /// The index of the [`ForwardEq`] in the source [`System`].
     ///
     /// [`System`]: crate::System
-    pub(in crate::solve) eq_index: usize,
+    pub(in crate::solve) eq_index: PackedIndex,
 }
 
 impl<K, V> SeededSystem<K, V> {
@@ -41,7 +42,7 @@ impl<K, V> SeededSystem<K, V> {
         V: Real,
     {
         let eq_index = self.alloc_eq_index();
-        let eq = EqWatchIndex::Forward(self.forward_eqs.len());
+        let eq = EqWatchIndex::Forward(PackedIndex::new(self.forward_eqs.len()));
         let inner = forward_eq.map_vars(|key| self.vars.mention(key));
         let [_, &lhs, &rhs] = inner.vars();
         let coeff = V::one();

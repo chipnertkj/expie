@@ -57,7 +57,7 @@ impl<K, V> SeededSystem<K, V> {
                     has,
                     tried: expected,
                 },
-                eq_index,
+                eq_index: eq_index.raw(),
             }),
         }
     }

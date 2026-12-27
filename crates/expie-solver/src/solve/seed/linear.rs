@@ -7,6 +7,7 @@ use num_traits::real::Real;
 use crate::{
     DenseKey, LinearEq, LinearEqTerm, Tolerance,
     solve::{
+        packed_index::PackedIndex,
         seed::{SeedScratch, SeededSystem},
         watch_map::{EqWatchIndex, Watch},
     },
@@ -26,20 +27,30 @@ pub(in crate::solve) struct SeededLinearEq<V> {
     /// The index of the [`LinearEq`] in the source [`System`].
     ///
     /// [`System`]: crate::System
-    pub(in crate::solve) eq_index: usize,
-    /// Range of the equation's terms in [`SeededSystem::terms`].
+    pub(in crate::solve) eq_index: PackedIndex,
+    /// Start of the equation's terms in [`SeededSystem::terms`].
     ///
     /// Like terms are combined.
     /// Terms with an irrelevant coefficient stay in the list with a coefficient
     /// of zero, so that [`classify`] can report their variables.
     ///
     /// [`classify`]: SeededSystem::classify
-    pub(in crate::solve) terms: Range<usize>,
+    terms_start: PackedIndex,
+    /// End of the equation's terms in [`SeededSystem::terms`].
+    terms_end: PackedIndex,
     /// Constant term minus the contributions of the terms folded so far.
     pub(in crate::solve) residual: V,
     /// Number of terms with a relevant coefficient that are not folded into
     /// [`Self::residual`] yet.
     pub(in crate::solve) unknowns: u32,
+}
+
+impl<V> SeededLinearEq<V> {
+    /// Range of the equation's terms in [`SeededSystem::terms`].
+    #[must_use = "getter"]
+    pub(in crate::solve) const fn terms(&self) -> Range<usize> {
+        self.terms_start.raw()..self.terms_end.raw()
+    }
 }
 
 impl<K, V> SeededSystem<K, V> {
@@ -57,7 +68,7 @@ impl<K, V> SeededSystem<K, V> {
         V: Real,
     {
         let eq_index = self.alloc_eq_index();
-        let eq = EqWatchIndex::Linear(self.linear_eqs.len());
+        let eq = EqWatchIndex::Linear(PackedIndex::new(self.linear_eqs.len()));
         let LinearEq {
             terms,
             const_term: residual,
@@ -66,7 +77,8 @@ impl<K, V> SeededSystem<K, V> {
         let unknowns = self.watch_terms(terms.clone(), eq, scratch, tolerance);
         self.linear_eqs.push(SeededLinearEq {
             eq_index,
-            terms,
+            terms_start: PackedIndex::new(terms.start),
+            terms_end: PackedIndex::new(terms.end),
             residual,
             unknowns,
         });

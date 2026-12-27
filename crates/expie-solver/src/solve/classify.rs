@@ -80,13 +80,13 @@ impl<K, V> SeededSystem<K, V> {
             }
         };
         for eq in &self.linear_eqs {
-            for term in &self.terms[eq.terms.clone()] {
-                reference(term.target, eq.eq_index);
+            for term in &self.terms[eq.terms()] {
+                reference(term.target, eq.eq_index.raw());
             }
         }
         for eq in &self.forward_eqs {
             for &var in eq.inner.vars() {
-                reference(var, eq.eq_index);
+                reference(var, eq.eq_index.raw());
             }
         }
         for eqs in &mut eqs {

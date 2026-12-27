@@ -60,6 +60,7 @@ impl<K, V> SeededSystem<K, V> {
         match unknowns {
             // This equation is fully known, so the residual must be close to 0.
             0 if tolerance.relevant_residual(residual) => {
+                let eq_index = eq_index.raw();
                 Err(LinearPropagateError::Unsatisfied { eq_index, residual })
             }
             // Exactly one unknown remains.
@@ -89,7 +90,7 @@ impl<K, V> SeededSystem<K, V> {
     where
         V: Real,
     {
-        self.terms[eq.terms.clone()]
+        self.terms[eq.terms()]
             .iter()
             .find(|term| !term.coeff.is_zero() && self.vars.value(term.target).is_none())
             .cloned()

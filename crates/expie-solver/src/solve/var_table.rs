@@ -1,6 +1,6 @@
 //! Dense variable storage.
 
-use crate::DenseKey;
+use crate::{DenseKey, solve::packed_index::PackedIndex};
 
 /// An error indicating that a variable is already bound.
 ///
@@ -21,14 +21,14 @@ pub struct BindError<K, V> {
 /// Positions are allocated consecutively, in the order variables are first
 /// mentioned.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::solve) struct VarId(usize);
+pub(in crate::solve) struct VarId(PackedIndex);
 
 impl VarId {
     /// Get the position as an index.
     #[must_use = "getter"]
     pub(in crate::solve) const fn index(self) -> usize {
-        let Self(index) = self;
-        index
+        let Self(packed) = self;
+        packed.raw()
     }
 }
 
@@ -42,7 +42,7 @@ pub(in crate::solve) struct Binding<V> {
     ///
     /// [`Constraint`]: crate::Constraint
     /// [`System`]: crate::System
-    pub(in crate::solve) origin: usize,
+    pub(in crate::solve) origin: PackedIndex,
 }
 
 /// A structure mapping variables in a [`System`] to values.
@@ -81,6 +81,10 @@ impl<K, V> VarTable<K, V> {
 
     /// Get the variable mapped to `key`.
     /// If this is the first mention of `key`, the key is pushed to the table.
+    ///
+    /// # Panics
+    /// Panics when the number of variables exceeds the range of a
+    /// [`PackedIndex`].
     pub(in crate::solve) fn mention(&mut self, key: K) -> VarId
     where
         K: DenseKey,
@@ -93,7 +97,7 @@ impl<K, V> VarTable<K, V> {
         // Get or insert the variable for `key`.
         *self.ids[index].get_or_insert_with(|| {
             // Allocate new id.
-            let id = VarId(self.keys.len());
+            let id = VarId(PackedIndex::new(self.keys.len()));
             self.keys.push(key);
             self.bindings.push(None);
             id
@@ -166,7 +170,7 @@ impl<K, V> VarTable<K, V> {
         &mut self,
         var: VarId,
         value: V,
-        origin: usize,
+        origin: PackedIndex,
     ) -> Result<(), BindError<K, V>>
     where
         K: Clone,
@@ -197,7 +201,7 @@ impl<K, V> VarTable<K, V> {
             .iter()
             .enumerate()
             .filter(|(_, binding)| binding.is_none())
-            .map(|(index, _)| VarId(index))
+            .map(|(index, _)| VarId(PackedIndex::new(index)))
     }
 
     /// Iterate over the key-value pairs of every variable currently bound.
