@@ -257,11 +257,11 @@ where
         let child = helpers::take_extent(child, self.axis.cross());
         delegate_match!(match self.cross_align {
             CrossAlign::{
-                Start: cross_start,
-                Center: cross_center,
-                End: cross_end,
+                Start: align_start,
+                Center: align_center,
+                End: align_end,
             } => self.cx.push_constraint($assoc_ts(child, parent)),
-            CrossAlign::Stretch => self.cx.extend_constraints(cross_stretch(child, parent)),
+            CrossAlign::Stretch => self.cx.extend_constraints(align_stretch(child, parent)),
         })
     }
 }
@@ -281,18 +281,16 @@ fn bind_shared_gap<'id>(
     })
 }
 
-/// Constrain the child take-AABB start on the packing cross-axis to match the
-/// owner give-AABB start on that axis.
-fn cross_start<'id>(
+/// Constrain the start of `child` to equal the start of `parent`.
+fn align_start<'id>(
     child: Extent<LayoutVar<'id>>,
     parent: Extent<LayoutVar<'id>>,
 ) -> LinearEq<LayoutVar<'id>, Float> {
     LinearEq::between(child.start, parent.start)
 }
 
-/// Constrain the child take-AABB to be centered on the owner give-AABB length
-/// on the packing cross-axis.
-fn cross_center<'id>(
+/// Constrain the center of `child` to equal the center of `parent`.
+fn align_center<'id>(
     child: Extent<LayoutVar<'id>>,
     parent: Extent<LayoutVar<'id>>,
 ) -> LinearEq<LayoutVar<'id>, Float> {
@@ -304,9 +302,8 @@ fn cross_center<'id>(
     ])
 }
 
-/// Constrain the child take-AABB far edge on the packing cross-axis to match
-/// the owner give-AABB far edge on that axis.
-fn cross_end<'id>(
+/// Constrain the far edge of `child` to equal the far edge of `parent`.
+fn align_end<'id>(
     child: Extent<LayoutVar<'id>>,
     parent: Extent<LayoutVar<'id>>,
 ) -> LinearEq<LayoutVar<'id>, Float> {
@@ -318,9 +315,9 @@ fn cross_end<'id>(
     ])
 }
 
-/// Constrain the child take-AABB start and length on the packing cross-axis to
-/// match the owner give-AABB extent on that axis.
-fn cross_stretch<'id>(
+/// Constrain the start and length of `child` to equal the start and length of
+/// `parent`.
+fn align_stretch<'id>(
     child: Extent<LayoutVar<'id>>,
     parent: Extent<LayoutVar<'id>>,
 ) -> [LinearEq<LayoutVar<'id>, Float>; 2] {
