@@ -90,8 +90,6 @@ pub(in crate::solve) struct SeededSystem<K, V> {
     /// This is initialized during seeding with known constants via
     /// [`Constraint::Seed`].
     pub(in crate::solve) vars: VarTable<K, V>,
-    /// A map between all variables and the equations that reference them.
-    pub(in crate::solve) recorded: WatchMap<VarId>,
     /// A map between variables and the equations that depend on them.
     pub(in crate::solve) watching: WatchMap<VarId>,
     /// Terms of all [`Self::linear_eqs`], grouped by equation.
@@ -139,7 +137,6 @@ impl<K, V> SeededSystem<K, V> {
     fn new() -> Self {
         Self {
             vars: VarTable::default(),
-            recorded: WatchMap::new(),
             terms: Vec::new(),
             linear_eqs: Vec::new(),
             forward_eqs: Vec::new(),

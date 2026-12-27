@@ -55,7 +55,6 @@ impl<K, V> SeededSystem<K, V> {
         let LinearEq { terms, const_term } = linear_eq;
         let terms = self.push_terms(terms, scratch);
         for term in &mut self.terms[terms.clone()] {
-            self.recorded.mention(term.target, eq);
             term.coeff = tolerance.coeff_or_zero(term.coeff);
             if !term.coeff.is_zero() {
                 self.watching.mention(term.target, eq);

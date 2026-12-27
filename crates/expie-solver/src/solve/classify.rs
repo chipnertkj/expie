@@ -41,19 +41,6 @@ pub enum ClassifyError<K> {
 }
 
 impl<K, V> SeededSystem<K, V> {
-    /// Returns the indices of the constraints that reference a given variable.
-    fn associated_eqs(&self, var: VarId) -> Vec<usize> {
-        let mut eqs: Vec<_> = self
-            .recorded
-            .watches(&var)
-            .iter()
-            .map(|&w| self.watch_to_eq_ix(w))
-            .collect();
-        eqs.sort_unstable();
-        eqs.dedup();
-        eqs
-    }
-
     /// Filters variables referenced by constraints to only those without a
     /// value bound.
     ///
@@ -65,20 +52,47 @@ impl<K, V> SeededSystem<K, V> {
     where
         K: Clone + Ord,
     {
+        if self.vars.is_bound() {
+            return Ok(());
+        }
+        let mut eqs = self.eqs_by_unbound_var();
         let mut undetermined: Vec<_> = self
-            .recorded
-            .keys()
-            .filter(|&&var| self.vars.value(var).is_none())
-            .map(|&var| Undetermined {
-                target: self.vars.key(var).clone(),
-                eqs: self.associated_eqs(var),
+            .vars
+            .unbound()
+            .map(|var| {
+                let eqs = std::mem::take(&mut eqs[var.index()]);
+                Undetermined::new(self.vars.key(var).clone(), eqs)
             })
             .collect();
-        if undetermined.is_empty() {
-            Ok(())
-        } else {
-            undetermined.sort_unstable();
-            Err(ClassifyError::Stalled { undetermined })
+        undetermined.sort_unstable();
+        Err(ClassifyError::Stalled { undetermined })
+    }
+
+    /// Collect the sorted indices of the constraints that reference each
+    /// variable, by [`VarId::index`].
+    ///
+    /// The list of a variable is empty if the variable is bound.
+    fn eqs_by_unbound_var(&self) -> Vec<Vec<usize>> {
+        let mut eqs = vec![Vec::new(); self.vars.len()];
+        let mut reference = |var: VarId, eq_index| {
+            if self.vars.value(var).is_none() {
+                eqs[var.index()].push(eq_index);
+            }
+        };
+        for eq in &self.linear_eqs {
+            for term in &self.terms[eq.terms.clone()] {
+                reference(term.target, eq.eq_index);
+            }
         }
+        for eq in &self.forward_eqs {
+            for &var in eq.inner.vars() {
+                reference(var, eq.eq_index);
+            }
+        }
+        for eqs in &mut eqs {
+            eqs.sort_unstable();
+            eqs.dedup();
+        }
+        eqs
     }
 }

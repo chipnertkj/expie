@@ -33,12 +33,9 @@ impl<K, V> SeededSystem<K, V> {
         let eq_index = self.alloc_eq_index();
         let eq = EqWatchIndex::Forward(self.forward_eqs.len());
         let inner = forward_eq.map_vars(|key| self.vars.mention(key));
-        let vars @ [_, &lhs, &rhs] = inner.vars();
+        let [_, &lhs, &rhs] = inner.vars();
         for var in [lhs, rhs] {
             self.watching.mention(var, eq);
-        }
-        for &var in vars {
-            self.recorded.mention(var, eq);
         }
         self.forward_eqs.push(SeededForwardEq { inner, eq_index });
     }

@@ -70,10 +70,4 @@ impl<K> WatchMap<K> {
     {
         self.inner.get(var).map_or_default(Vec::as_slice)
     }
-
-    /// Returns all variables that are associated with any of the recorded
-    /// equations.
-    pub(in crate::solve) fn keys(&self) -> impl Iterator<Item = &K> {
-        self.inner.keys()
-    }
 }

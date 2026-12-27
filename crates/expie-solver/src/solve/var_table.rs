@@ -185,6 +185,21 @@ impl<K, V> VarTable<K, V> {
         }
     }
 
+    /// Whether every variable mentioned so far is bound.
+    #[must_use = "getter"]
+    pub(in crate::solve) fn is_bound(&self) -> bool {
+        self.bindings.iter().all(Option::is_some)
+    }
+
+    /// Iterate over the variables which are currently unbound.
+    pub(in crate::solve) fn unbound(&self) -> impl Iterator<Item = VarId> {
+        self.bindings
+            .iter()
+            .enumerate()
+            .filter(|(_, binding)| binding.is_none())
+            .map(|(index, _)| VarId(index))
+    }
+
     /// Iterate over the key-value pairs of every variable currently bound.
     pub(in crate::solve) fn iter(&self) -> impl Iterator<Item = (&K, &V)> {
         self.keys
