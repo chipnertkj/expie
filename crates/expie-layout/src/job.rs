@@ -116,6 +116,12 @@ impl<'id> JobQueue<'id> {
     pub(crate) fn drain(&mut self) -> impl Iterator<Item = QueuedJob<'id>> {
         self.jobs.drain(..)
     }
+
+    /// Whether no jobs are queued.
+    #[must_use = "getter"]
+    pub(crate) const fn is_empty(&self) -> bool {
+        self.jobs.is_empty()
+    }
 }
 
 /// Context for deferred layout jobs.

@@ -95,13 +95,51 @@ impl<'id> LayoutStore<'id> {
         Ok(progressed)
     }
 
+    /// Poll every queued job once, then propagate the seeds that were pushed by
+    /// the polled jobs.
+    ///
+    /// After polling, [`Poll::Ready`] jobs are dropped.
+    /// [`Poll::Pending`] jobs stay queued for the next round.
+    ///
+    /// # Returns
+    /// - `true` if at least one job finished.
+    /// - `false` if every job is still pending (algorithm is fixpoint stalled).
+    ///
+    /// # Errors
+    /// - [`RunDeferredError::Job`] when a job fails.
+    /// - [`RunDeferredError::Propagate`] when session propagation fails.
+    fn poll_jobs(
+        &mut self,
+        hierarchy: &Hierarchy<'id>,
+        tolerance: Tolerance<Float>,
+        session: &mut SolveSession<LayoutVar<'id>, Float>,
+    ) -> Result<bool, RunDeferredError> {
+        let queue: Vec<_> = self.jobs.drain().collect();
+        let mut progressed = false;
+        let mut pending = vec![];
+        // Poll jobs while tracking delta.
+        for mut job in queue {
+            let mut cx = self.job_cx(tolerance, hierarchy, session);
+            match job.poll(&mut cx)? {
+                Poll::Ready(()) => progressed = true,
+                Poll::Pending => pending.push(job),
+            }
+        }
+        self.jobs.extend_queued(pending);
+        // Jobs may have pushed seeds. Propagate them!
+        if progressed {
+            session
+                .propagate(tolerance)
+                .map_err(EraseLayoutKeys::erased)?;
+        }
+        Ok(progressed)
+    }
+
     /// Seed a [`SolveSession`] from the stored system and run it to a deferred
     /// fixpoint, then return the session.
     ///
-    /// Starts by propagating the session. Each later round:
-    /// - runs [`Self::propagate_known`]
-    /// - polls every queued job once ([`Poll::Ready`] jobs are dropped,
-    ///   [`Poll::Pending`] jobs stay queued)
+    /// Starts by propagating the session.
+    /// Each later round runs [`Self::propagate_known`] and [`Self::poll_jobs`].
     ///
     /// Stops when the job queue is empty, or when a round ends with no resolved
     /// length binds or finished jobs.
@@ -130,31 +168,13 @@ impl<'id> LayoutStore<'id> {
             .map_err(EraseLayoutKeys::erased)?;
         loop {
             let known_progress = self.propagate_known(hierarchy, tolerance, &mut session)?;
-            let queue: Vec<_> = self.jobs.drain().collect();
-            // Poll jobs while tracking delta.
-            let mut job_progress = false;
-            let mut pending = vec![];
-            for mut job in queue {
-                let mut cx = self.job_cx(tolerance, hierarchy, &mut session);
-                match job.poll(&mut cx)? {
-                    Poll::Ready(()) => job_progress = true,
-                    Poll::Pending => pending.push(job),
-                }
-            }
-            // Jobs may have pushed seeds. Propagate them!
-            if job_progress {
-                session
-                    .propagate(tolerance)
-                    .map_err(EraseLayoutKeys::erased)?;
-            }
+            let job_progress = self.poll_jobs(hierarchy, tolerance, &mut session)?;
             // If no jobs left, propagate any new known values that may have
             // been resolved by jobs.
-            if pending.is_empty() {
-                while self.propagate_known(hierarchy, tolerance, &mut session)? {}
+            if self.jobs.is_empty() {
+                self.propagate_known(hierarchy, tolerance, &mut session)?;
                 return Ok(session);
             }
-            // Add back any remaining jobs onto the queue.
-            self.jobs.extend_queued(pending);
             // Stall if no delta. Pending jobs remain but nothing moved!
             if !(known_progress || job_progress) {
                 return Err(RunDeferredError::Stalled);
