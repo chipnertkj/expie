@@ -11,6 +11,7 @@ macro_rules! impl_primitive {
         impl<$gen_ty> $ty<$gen_ty> {
             /// Apply a mapping function to all fields of the primitive.
             /// This consumes the value of each field and maps it to a new value.
+            #[must_use = "conversion"]
             pub fn map<R, F: FnMut($gen_ty) -> R>(self, mut f: F) -> $ty<R> {
                 $ty {
                     $($field: f(self.$field),)*
@@ -18,6 +19,7 @@ macro_rules! impl_primitive {
             }
 
             /// Merge two primitives, applying a mapping function to the fields.
+            #[must_use = "conversion"]
             pub fn merge<R, O, F: FnMut($gen_ty, R) -> O>(self, other: impl Into<$ty<R>>, mut f: F) -> $ty<O> {
                 let other = other.into();
                 $ty {
@@ -28,16 +30,18 @@ macro_rules! impl_primitive {
 
         impl<$gen_ty> $ty<Option<$gen_ty>> {
             /// Conditionally return the primitive if all fields are [`Some`].
+            #[must_use = "conversion"]
             pub fn transpose(self) -> Option<$ty<$gen_ty>> {
                 Some($ty { $($field: self.$field?),* })
             }
         }
     };
-    // Forward the mapping function to all fields of the primitive.
+    // Implement various mapping and conversion operations.
     (@via [$($field:ident),* $(,)?] for $ty:ident<$gen_ty:ident>) => {
         impl<$gen_ty> $ty<$gen_ty> {
             /// Apply a mapping function to all fields of the primitive.
             /// This consumes the value of each field and maps it to a new value.
+            #[must_use = "conversion"]
             pub fn map<R, F: FnMut($gen_ty) -> R>(self, mut f: F) -> $ty<R> {
                 $ty {
                     $($field: self.$field.map(&mut f),)*
@@ -45,15 +49,23 @@ macro_rules! impl_primitive {
             }
 
             /// Merge two primitives by applying a mapping function to the fields of both.
+            #[must_use = "conversion"]
             pub fn merge<R, O, F: FnMut($gen_ty, R) -> O>(self, other: $ty<R>, mut f: F) -> $ty<O> {
                 $ty {
                     $($field: self.$field.merge(other.$field, &mut f),)*
                 }
             }
+
+            /// Zip two primitives by mapping their fields into a tuple pair.
+            #[must_use = "conversion"]
+            pub fn zip<R>(self, other: $ty<R>) -> $ty<( $gen_ty, R)> {
+                self.merge(other, |a, b| (a, b))
+            }
         }
 
         impl<$gen_ty> $ty<Option<$gen_ty>> {
             /// Conditionally return the primitive if all fields are [`Some`].
+            #[must_use = "conversion"]
             pub fn transpose(self) -> Option<$ty<$gen_ty>> {
                 Some($ty { $($field: self.$field.transpose()?),* })
             }

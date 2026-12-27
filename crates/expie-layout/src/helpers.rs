@@ -141,9 +141,7 @@ pub fn inset_aabb<'id>(
     }
     .map(|s| cx.alloc_local(owner, s));
     // Bind edge lengths as variables.
-    edges.merge(edge_vars, |length, sink| {
-        bind_length(cx, length, sink, provenance);
-    });
+    let _: AaEdges<()> = edges.merge(edge_vars, |l, t| bind_length(cx, l, t, provenance));
     // Build constraints for each edge of the inner AABB.
     let AaEdges {
         left,
@@ -173,9 +171,7 @@ pub fn align_children<'id>(
     provenance: SeedProvenance,
 ) {
     let offset_vars = aa_offset("align-xoffset", "align-yoffset").map(|s| cx.alloc_local(node, s));
-    offset.merge(offset_vars, |length, sink| {
-        bind_length(cx, length, sink, provenance);
-    });
+    let _: AaOffset<()> = offset.merge(offset_vars, |l, t| bind_length(cx, l, t, provenance));
     for child in hierarchy.children_of(node) {
         if !cx.is_layout(child) {
             continue;
