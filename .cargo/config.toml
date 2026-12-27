@@ -3,4 +3,5 @@ rustdocflags = ["--document-private-items"]
 
 [alias]
 t = "nextest r --status-level fail"
+bench-layout = "bench -p expie-layout --bench layout --"
 bench-solver = "bench -p expie-solver --bench propagate --"
