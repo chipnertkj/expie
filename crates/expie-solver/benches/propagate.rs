@@ -1,8 +1,8 @@
 //! Propagation / solve benchmarks across system-shape profiles.
 //!
 //! ```text
-//! cargo bench -p expie-solver --bench propagate -- --save-baseline before
-//! cargo bench -p expie-solver --bench propagate -- --baseline before
+//! cargo bench-solver --save-baseline NAME
+//! cargo bench-solver --baseline NAME
 //! ```
 
 mod fixtures;
