@@ -45,10 +45,14 @@ pub struct LayoutStore<'id> {
     scene_metrics: SceneMetrics,
     /// Recorded length binds to resolve.
     length_binds: Vec<LengthBind<'id>>,
-    /// Next identity for [`LocalSlot`] allocations during lowering.
+    /// Human-readable diagnostic hint of each local variable. The identity of a
+    /// [`LocalSlot`] is the index of the hint.
     ///
     /// [`LocalSlot`]: crate::LocalSlot
-    next_local: usize,
+    // PERF: Hints are not stored in `LocalSlot`, because every constraint
+    // contains copies of its variables. A hint in each copy would make all
+    // constraints larger.
+    local_hints: Vec<&'static str>,
     /// Layout participation declarations.
     participation: HashSet<NodeId<'id>>,
 }

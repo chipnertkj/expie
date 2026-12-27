@@ -98,9 +98,9 @@ impl<'id> LayoutPass<'id> for LayoutStore<'id> {
     }
 
     fn alloc_local(&mut self, node: NodeId<'id>, hint: &'static str) -> LayoutVar<'id> {
-        let identity = self.next_local;
-        self.next_local += 1;
-        LayoutVar::new(node, LocalSlot::new(identity, hint))
+        let identity = self.local_hints.len();
+        self.local_hints.push(hint);
+        LayoutVar::new(node, LocalSlot::new(identity))
     }
 }
 
