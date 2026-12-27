@@ -153,7 +153,7 @@ where
 /// Blanket implementation of [`Term`] for every [`ErasedTerm`] [`Box`].
 impl<'id, H, D, E, T> Term<'id, H, D, E> for Box<T>
 where
-    T: ErasedTerm<'id, H, D, E>,
+    T: ErasedTerm<'id, H, D, E> + ?Sized,
 {
     fn lower(self, cx: &mut PassCx<'id, '_, '_, H, D, E>)
     where
