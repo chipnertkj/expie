@@ -1,6 +1,7 @@
 #![doc = include_str!("../README.md")]
 
 mod constraint;
+mod key;
 mod solve;
 mod system;
 mod tolerance;
@@ -8,6 +9,7 @@ mod tolerance;
 pub(crate) use self::constraint::ForwardEq;
 pub use self::{
     constraint::{AbsDiff, Constraint, LinearEq, LinearEqTerm, Max, Min, Seed, SeedProvenance},
+    key::DenseKey,
     solve::{Solution, SolveSession, SolverOutput, Undetermined},
     system::System,
     tolerance::Tolerance,
@@ -37,13 +39,14 @@ pub mod error {
 /// ```
 /// # use std::assert_matches;
 /// # use expie_solver::{assert_solution, Tolerance, System as _, Seed};
-/// let a = "a";
-/// let b = "b";
+/// let a = 1;
+/// let b = 2;
 /// let seed_a = Seed::authorative(a, 1.).constraint();
 /// let seed_b = Seed::authorative(b, 2.).constraint();
 /// let tolerance = Tolerance::default();
 /// let solution = [seed_a, seed_b].solve(tolerance);
 /// assert_solution!(solution, &[a, b], [Some(1.), Some(2.)]);
+/// ```
 #[macro_export]
 macro_rules! assert_solution {
     ($solution:expr, $vars:expr, $values:pat) => {

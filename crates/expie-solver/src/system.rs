@@ -13,6 +13,10 @@ use crate::{SolverOutput, Tolerance};
 /// Variables are labels `K` derived from constraints, that uniquely identify an
 /// algebraic term – each must resolve to some value `V`. Constraints are
 /// generic over both `K` and `V`, and model the relationships between them.
+///
+/// The provided implementation requires labels to be [`DenseKey`]s.
+///
+/// [`DenseKey`]: crate::DenseKey
 pub trait System<K, V> {
     /// Attempts to assign a value to every variable constrained by the system.
     /// Returns a [`SolverOutput`] containing the solution if successful.

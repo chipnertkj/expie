@@ -1,6 +1,7 @@
 //! Layout variable protocol.
 
 use expie_elab::{ErasedNodeId, NodeId};
+use expie_solver::DenseKey;
 
 use crate::primitive::{AaOffset, AaSize, Aabb};
 
@@ -99,6 +100,20 @@ impl<'id> LayoutVar<'id> {
     #[must_use = "constructor"]
     pub fn aabb_give(node: NodeId<'id>) -> Aabb<Self> {
         ProtocolSlot::aabb_give().map(|slot| Self::new(node, slot))
+    }
+}
+
+/// Protocol variables use even indices and local variables use odd indices,
+/// since the number of either is not known until lowering is done.
+impl DenseKey for LayoutVar<'_> {
+    fn index(&self) -> usize {
+        match self.slot {
+            LayoutSlot::Protocol(slot) => {
+                let node = self.node.erased().raw_value() * ProtocolSlot::COUNT;
+                2 * (node + slot.index())
+            }
+            LayoutSlot::Local(slot) => 2 * slot.identity() + 1,
+        }
     }
 }
 

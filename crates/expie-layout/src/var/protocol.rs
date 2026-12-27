@@ -23,6 +23,18 @@ pub enum ProtocolSlot {
 }
 
 impl ProtocolSlot {
+    /// Number of distinct protocol slots.
+    pub(in crate::var) const COUNT: usize = AabbSlot::COUNT * 2; // includes take and give
+
+    /// Position of this slot among all protocol slots.
+    #[must_use = "getter"]
+    pub(in crate::var) const fn index(self) -> usize {
+        match self {
+            Self::Take(slot) => slot.index(),
+            Self::Give(slot) => slot.index() + AabbSlot::COUNT,
+        }
+    }
+
     /// Create an [`AaOffset`] of slots for [`Take`].
     ///
     /// [`Take`]: Self::Take
@@ -90,6 +102,20 @@ pub enum AabbSlot {
 }
 
 impl AabbSlot {
+    /// Number of distinct AABB slots.
+    const COUNT: usize = 4; // x, y, width, height
+
+    /// Position of this slot among all AABB slots.
+    #[must_use = "getter"]
+    const fn index(self) -> usize {
+        match self {
+            Self::X => 0,
+            Self::Y => 1,
+            Self::Width => 2,
+            Self::Height => 3,
+        }
+    }
+
     /// Create an [`AaOffset`] containing corresponding [`AabbSlot`]
     /// coordinates.
     #[must_use = "constructor"]

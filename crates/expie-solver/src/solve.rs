@@ -7,7 +7,7 @@ use std::hash::Hash;
 use num_traits::real::Real;
 
 use self::var_map::{TrackedVarMap, VarMap};
-use crate::{Constraint, System, Tolerance};
+use crate::{Constraint, DenseKey, System, Tolerance};
 
 mod bind_log;
 mod classify;
@@ -76,7 +76,7 @@ impl<K, V> IntoIterator for Solution<K, V> {
 impl<I, K, V> System<K, V> for I
 where
     I: IntoIterator<Item = Constraint<K, V>>,
-    K: Hash + Clone + Ord,
+    K: DenseKey + Hash + Ord,
     V: Real,
 {
     fn solve(self, tolerance: Tolerance<V>) -> SolverOutput<K, V> {

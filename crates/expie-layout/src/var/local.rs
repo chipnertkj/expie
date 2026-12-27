@@ -18,6 +18,12 @@ impl LocalSlot {
     pub const fn new(identity: usize, hint: &'static str) -> Self {
         Self { identity, hint }
     }
+
+    /// Get the unique identity of the slot.
+    #[must_use = "getter"]
+    pub(in crate::var) const fn identity(self) -> usize {
+        self.identity
+    }
 }
 
 /// Must match [`std::hash::Hash`] / [`Ord`] impls.

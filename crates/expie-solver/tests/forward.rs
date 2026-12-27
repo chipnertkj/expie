@@ -9,9 +9,9 @@ use expie_solver::{
 
 #[test]
 fn abs_diff_binds() {
-    let a = "a";
-    let b = "b";
-    let out = "out";
+    let a = 0;
+    let b = 1;
+    let out = 2;
     // a = 10
     let seed_a = Seed::authorative(a, 10.);
     // b = 40
@@ -30,10 +30,10 @@ fn abs_diff_binds() {
 
 #[test]
 fn min_max_bind() {
-    let a = "a";
-    let b = "b";
-    let mn = "mn";
-    let mx = "mx";
+    let a = 0;
+    let b = 1;
+    let mn = 2;
+    let mx = 3;
     // a = 40
     let seed_a = Seed::authorative(a, 40.);
     // b = 10
@@ -55,9 +55,9 @@ fn min_max_bind() {
 
 #[test]
 fn forward_inconsistent_with_seeded_target() {
-    let a = "a";
-    let b = "b";
-    let out = "out";
+    let a = 0;
+    let b = 1;
+    let out = 2;
     // a = 10
     let seed_a = Seed::authorative(a, 10.);
     // b = 40
@@ -80,7 +80,7 @@ fn forward_inconsistent_with_seeded_target() {
             ForwardPropagateError::Inconsistent {
                 eq_index: 3,
                 source: BindError {
-                    target: "out",
+                    target: 2,
                     has: 0.,
                     tried: 30.,
                 },
@@ -91,9 +91,9 @@ fn forward_inconsistent_with_seeded_target() {
 
 #[test]
 fn wake_linear_then_forward() {
-    let a = "a";
-    let b = "b";
-    let out = "out";
+    let a = 0;
+    let b = 1;
+    let out = 2;
     // a = 2
     let seed_a = Seed::authorative(a, 2.);
     // 5 = a + b => 3 = b

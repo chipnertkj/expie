@@ -9,7 +9,7 @@ use expie_solver::{
 
 #[test]
 fn double_seed_conflict() {
-    let x = "x";
+    let x = 0;
     // x = -1
     let seed_1 = Seed::authorative(x, -1.);
     // x = 1 != x
@@ -21,7 +21,7 @@ fn double_seed_conflict() {
         Err(SolveError::Seed(SeedError::AlreadyBound {
             eq_index: 1,
             source: BindError {
-                target: "x",
+                target: 0,
                 has: -1.,
                 tried: 1.,
             },
