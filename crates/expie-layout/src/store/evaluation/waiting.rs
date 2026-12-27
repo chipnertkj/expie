@@ -80,3 +80,29 @@ impl Waiting {
             .all(|constraint| constraint.missing == 0)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Waiting;
+    use crate::var::with_vars;
+
+    /// A constraint becomes ready exactly once, after enough of its variables
+    /// are known.
+    #[test]
+    fn wakes_once() {
+        with_vars(|[a, b, c]| {
+            let mut waiting = Waiting::default();
+            waiting.push(7, 2, [&a, &b, &c]);
+            waiting.push(8, 1, [&b]);
+            let mut ready = vec![];
+            waiting.wake(&a, &mut ready);
+            assert_eq!(ready, []);
+            assert!(!waiting.is_empty());
+            waiting.wake(&b, &mut ready);
+            assert_eq!(ready, [7, 8]);
+            assert!(waiting.is_empty());
+            waiting.wake(&c, &mut ready);
+            assert_eq!(ready, [7, 8]);
+        });
+    }
+}
