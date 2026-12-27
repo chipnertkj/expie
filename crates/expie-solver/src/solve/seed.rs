@@ -17,18 +17,19 @@
 //!
 //! [`SeedProvenance::Computed`]: crate::SeedProvenance::Computed
 
-use std::{collections::HashMap, hash::Hash};
+use std::hash::Hash;
 
 use num_traits::real::Real;
 
 use crate::{
-    Constraint, ForwardEq, LinearEq, LinearEqTerm, Seed, Tolerance,
-    solve::{
-        BindError, Solution, VarMap,
-        bind_log::BindLog,
-        watch_map::{EqWatchIndex, WatchMap},
-    },
+    Constraint, Seed, Tolerance,
+    solve::{BindError, Solution, VarMap, bind_log::BindLog, watch_map::WatchMap},
 };
+
+mod forward;
+mod linear;
+
+pub(in crate::solve) use self::{forward::SeededForwardEq, linear::SeededLinearEq};
 
 /// Error types that may occur during [seeding].
 ///
@@ -97,11 +98,17 @@ pub(in crate::solve) struct SeededSystem<K, V> {
     ///
     /// This list must only ever be pushed to.
     /// Removal / re-ordering would invalidate [`EqWatchIndex`]s.
+    ///
+    /// [`LinearEq`]: crate::LinearEq
+    /// [`EqWatchIndex`]: crate::solve::watch_map::EqWatchIndex
     pub(in crate::solve) linear_eqs: Vec<SeededLinearEq<K, V>>,
     /// A list of [`ForwardEq`]s that have been seeded.
     ///
     /// This list must only ever be pushed to.
     /// Removal / re-ordering would invalidate [`EqWatchIndex`]s.
+    ///
+    /// [`ForwardEq`]: crate::ForwardEq
+    /// [`EqWatchIndex`]: crate::solve::watch_map::EqWatchIndex
     pub(in crate::solve) forward_eqs: Vec<SeededForwardEq<K, V>>,
     /// Running constraint index for [`Self::push_seed`].
     ///
@@ -111,42 +118,6 @@ pub(in crate::solve) struct SeededSystem<K, V> {
     next_eq_index: usize,
     /// Keys bound by seeding and propagation since the last drain.
     pub(in crate::solve) bind_log: BindLog<K>,
-}
-
-/// A [`LinearEq`] that has been [seeded].
-///
-/// Carries an index (relative to the source [`System`]) plus the working
-/// residual and remaining unknowns used during propagation. Known terms are
-/// folded into [`Self::residual`] incrementally instead of rebuilding the
-/// equation on every wake.
-///
-/// [`System`]: crate::System
-/// [seeded]: self
-#[derive(derive_more::Debug)]
-pub(in crate::solve) struct SeededLinearEq<K, V> {
-    /// The index of the [`LinearEq`] in the source [`System`].
-    ///
-    /// [`System`]: crate::System
-    pub(in crate::solve) eq_index: usize,
-    /// Constant term minus contributions from variables bound so far.
-    pub(in crate::solve) residual: V,
-    /// Terms whose targets are still unbound.
-    pub(in crate::solve) unknowns: Vec<LinearEqTerm<K, V>>,
-}
-
-/// A [`ForwardEq`] that has been [seeded].
-/// It carries an index (relative to the source [`System`]) for identification.
-///
-/// [`System`]: crate::System
-/// [seeded]: self
-#[derive(derive_more::Debug)]
-pub(in crate::solve) struct SeededForwardEq<K, V> {
-    /// The [`ForwardEq`] that has been seeded.
-    pub(in crate::solve) inner: ForwardEq<K, V>,
-    /// The index of the [`ForwardEq`] in the source [`System`].
-    ///
-    /// [`System`]: crate::System
-    pub(in crate::solve) eq_index: usize,
 }
 
 impl<K, V> SeededSystem<K, V> {
@@ -255,82 +226,13 @@ impl<K, V> SeededSystem<K, V> {
             Err(source) => Err(SeedError::AlreadyBound { source, eq_index }),
         }
     }
-
-    /// Seeds a [`LinearEq`] into the [`SeededSystem`].
-    ///
-    /// This constraint becomes registered as dependent on the
-    /// [`LinearEqTerm`]s' target variables.
-    fn seed_linear_eq(&mut self, linear_eq: LinearEq<K, V>, tolerance: Tolerance<V>)
-    where
-        K: Eq + Hash + Clone,
-        V: Real,
-    {
-        let eq_index = self.alloc_eq_index();
-        let eq = EqWatchIndex::Linear(self.linear_eqs.len());
-        for var in linear_eq.vars() {
-            self.watching.mention(var.clone(), eq);
-            self.recorded.mention(var.clone(), eq);
-        }
-        let LinearEq { terms, const_term } = linear_eq;
-        self.linear_eqs.push(SeededLinearEq {
-            eq_index,
-            residual: const_term,
-            unknowns: combine_like_terms(terms, tolerance),
-        });
-    }
-
-    /// Seeds a [`ForwardEq`] into the [`SeededSystem`].
-    ///
-    /// This constraint becomes registered as dependent on its input variables.
-    fn seed_forward_eq(&mut self, inner: ForwardEq<K, V>)
-    where
-        K: Eq + Hash + Clone,
-    {
-        let eq_index = self.alloc_eq_index();
-        let eq = EqWatchIndex::Forward(self.forward_eqs.len());
-        let vars @ [_, lhs, rhs] = inner.vars();
-        for var in [lhs, rhs] {
-            self.watching.mention(var.clone(), eq);
-        }
-        for var in vars {
-            self.recorded.mention(var.clone(), eq);
-        }
-        self.forward_eqs.push(SeededForwardEq { inner, eq_index });
-    }
-}
-
-/// Combine terms with the same target variable, leaving out terms whose
-/// combined coefficient is irrelevant.
-// PERF: Combining terms once while seeding is cheaper than combining terms on
-// every wake.
-fn combine_like_terms<K, V>(
-    terms: Vec<LinearEqTerm<K, V>>,
-    tolerance: Tolerance<V>,
-) -> Vec<LinearEqTerm<K, V>>
-where
-    K: Eq + Hash,
-    V: Real,
-{
-    let mut coefficients = HashMap::new();
-    for LinearEqTerm { target, coeff } in terms {
-        coefficients
-            .entry(target)
-            .and_modify(|sum| *sum = *sum + coeff)
-            .or_insert(coeff);
-    }
-    coefficients
-        .into_iter()
-        .filter(|&(_, coeff)| tolerance.relevant_coeff(coeff))
-        .map(|(target, coeff)| LinearEqTerm { target, coeff })
-        .collect()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::EqWatchIndex;
     use crate::{
         AbsDiff, Constraint, LinearEq, LinearEqTerm, Max, Min, Seed, Tolerance,
-        solve::seed::SeededSystem,
+        solve::{seed::SeededSystem, watch_map::EqWatchIndex},
     };
 
     // Regression test.
