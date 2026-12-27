@@ -243,3 +243,33 @@ fn array_single_child_ignores_gap() {
         assert_matches_aabb!(child => [0., 0., 80., 60.]);
     });
 }
+
+/// Test backward travel packs three children from the last to the first.
+#[test]
+fn array_backward_packs_three_children() {
+    LayoutHost::default().scope(|mut pass, mut effects: NoEffects| {
+        markers!(pass;
+            row => row_ref,
+            first => first_ref,
+            second => second_ref,
+            third => third_ref,
+        );
+        pass.cx(&mut effects, |mut cx| {
+            frame(240, 120)
+                .child(Array::horizontal().backward().gap(10).mark(row).child((
+                    frame(100, 40).mark(first),
+                    frame(50, 20).mark(second),
+                    frame(7, 20).mark(third),
+                )))
+                .lower(&mut cx);
+        });
+        let nodes =
+            [row_ref, first_ref, second_ref, third_ref].map(|m| pass.marked_node(m).expect("node"));
+        let layout = pass.finalize(effects).expect("layout");
+        let [row, first, second, third] = nodes.map(|id| layout.get(id));
+        assert_matches_aabb!(row => [0., 0., 177., 40.]);
+        assert_matches_aabb!(third => [0., 0., 7., 20.]);
+        assert_matches_aabb!(second => [17., 0., 50., 20.]);
+        assert_matches_aabb!(first => [77., 0., 100., 40.]);
+    });
+}
