@@ -10,6 +10,11 @@ mod fixtures;
 use criterion::{BatchSize, BenchmarkId, Criterion, criterion_group, criterion_main};
 use expie_solver::{System, Tolerance};
 use fixtures::profiles;
+use mimalloc::MiMalloc;
+
+/// Allocator that apps are expected to use.
+#[global_allocator]
+static GLOBAL: MiMalloc = MiMalloc;
 
 /// Problem sizes exercised for each profile.
 const SIZES: [usize; 3] = [64, 256, 1024];
