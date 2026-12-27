@@ -1,12 +1,12 @@
 //! Solver constraint propagation.
 
-use std::{collections::HashSet, hash::Hash};
+use std::collections::HashSet;
 
 use num_traits::real::Real;
 
 use crate::{
-    DenseKey, Tolerance,
-    solve::{seed::SeededSystem, watch_map::EqWatchIndex},
+    Tolerance,
+    solve::{seed::SeededSystem, var_table::VarId, watch_map::EqWatchIndex},
 };
 
 mod forward;
@@ -32,7 +32,7 @@ impl<K, V> SeededSystem<K, V> {
         tolerance: Tolerance<V>,
     ) -> Result<(), PropagateError<K, V>>
     where
-        K: DenseKey + Hash,
+        K: Clone,
         V: Real,
     {
         // Seeding does not fold known values, so we fold them here.
@@ -70,16 +70,9 @@ impl<K, V> SeededSystem<K, V> {
 
     /// Append new work from binds this batch, skipping the equation that
     /// determined the value of each bound variable.
-    fn prepare_work(&mut self, work: &mut HashSet<EqWatchIndex>)
-    where
-        K: DenseKey + Hash,
-    {
+    fn prepare_work(&mut self, work: &mut HashSet<EqWatchIndex>) {
         for var in self.bind_log.pending_wake() {
-            let binder = self
-                .vars
-                .find(var)
-                .and_then(|id| self.vars.binding(id))
-                .map(|binding| binding.origin);
+            let binder = self.vars.binding(*var).map(|binding| binding.origin);
             work.extend(
                 self.watching
                     .watches(var)
@@ -108,14 +101,13 @@ impl<K, V> SeededSystem<K, V> {
     ///
     /// # Panics
     /// Panics when `var` is already bound.
-    fn bind_derived(&mut self, var: K, value: V, eq_index: usize)
+    fn bind_derived(&mut self, var: VarId, value: V, eq_index: usize)
     where
-        K: DenseKey + Hash,
+        K: Clone,
         V: Clone,
     {
-        let id = self.vars.mention(var.clone());
         assert!(
-            self.vars.bind(id, value, eq_index).is_ok(),
+            self.vars.bind(var, value, eq_index).is_ok(),
             "attempted to rebind var while propagating eq `{eq_index}`"
         );
         self.bind_log.record(var);

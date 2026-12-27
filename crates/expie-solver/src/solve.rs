@@ -2,8 +2,6 @@
 //!
 //! See [`System::solve`] for more information.
 
-use std::hash::Hash;
-
 use num_traits::real::Real;
 
 use crate::{Constraint, DenseKey, System, Tolerance};
@@ -77,7 +75,7 @@ impl<K, V> IntoIterator for Solution<K, V> {
 impl<I, K, V> System<K, V> for I
 where
     I: IntoIterator<Item = Constraint<K, V>>,
-    K: DenseKey + Hash + Ord,
+    K: DenseKey + Ord,
     V: Real,
 {
     fn solve(self, tolerance: Tolerance<V>) -> SolverOutput<K, V> {

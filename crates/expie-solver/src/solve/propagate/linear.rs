@@ -1,11 +1,9 @@
 //! Constraint propagation for linear equations.
 
-use std::hash::Hash;
-
 use num_traits::real::Real;
 
 use crate::{
-    DenseKey, LinearEqTerm, Tolerance,
+    LinearEqTerm, Tolerance,
     solve::{
         VarTable,
         seed::{SeededLinearEq, SeededSystem},
@@ -29,15 +27,11 @@ pub enum LinearPropagateError<V> {
     },
 }
 
-impl<K, V> SeededLinearEq<K, V> {
+impl<V: Real> SeededLinearEq<V> {
     /// Fold any unknowns that have become bound since the last wake into the
     /// residual, dropping them from [`Self::unknowns`].
-    pub(in crate::solve::propagate) fn absorb_bound(&mut self, vars: &VarTable<K, V>)
-    where
-        K: DenseKey,
-        V: Real,
-    {
-        self.unknowns.retain(|t| match vars.get(&t.target) {
+    pub(in crate::solve::propagate) fn absorb_bound<K>(&mut self, vars: &VarTable<K, V>) {
+        self.unknowns.retain(|t| match vars.value(t.target) {
             Some(&value) => {
                 self.residual = self.residual - t.coeff * value;
                 false
@@ -59,7 +53,7 @@ impl<K, V> SeededSystem<K, V> {
         tolerance: Tolerance<V>,
     ) -> Result<(), LinearPropagateError<V>>
     where
-        K: DenseKey + Hash,
+        K: Clone,
         V: Real,
     {
         let eq = &mut self.linear_eqs[watch_index];
@@ -75,9 +69,8 @@ impl<K, V> SeededSystem<K, V> {
             // In this case, after absorption, exactly one unknown remains.
             // The equation uniquely determines its value, so we can bind it
             // directly.
-            [LinearEqTerm { target, coeff }] => {
-                let target = target.clone();
-                let value = residual / *coeff;
+            &[LinearEqTerm { target, coeff }] => {
+                let value = residual / coeff;
                 // The bound unknown is no longer open. Drop it and zero the
                 // residual contribution so a later wake is a no-op.
                 eq.unknowns.clear();

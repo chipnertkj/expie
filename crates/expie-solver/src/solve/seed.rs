@@ -17,13 +17,13 @@
 //!
 //! [`SeedProvenance::Computed`]: crate::SeedProvenance::Computed
 
-use std::hash::Hash;
-
 use num_traits::real::Real;
 
 use crate::{
     Constraint, DenseKey, Seed, Tolerance,
-    solve::{BindError, Solution, VarTable, bind_log::BindLog, watch_map::WatchMap},
+    solve::{
+        BindError, Solution, VarTable, bind_log::BindLog, var_table::VarId, watch_map::WatchMap,
+    },
 };
 
 mod forward;
@@ -91,9 +91,9 @@ pub(in crate::solve) struct SeededSystem<K, V> {
     /// [`Constraint::Seed`].
     pub(in crate::solve) vars: VarTable<K, V>,
     /// A map between all variables and the equations that reference them.
-    pub(in crate::solve) recorded: WatchMap<K>,
+    pub(in crate::solve) recorded: WatchMap<VarId>,
     /// A map between variables and the equations that depend on them.
-    pub(in crate::solve) watching: WatchMap<K>,
+    pub(in crate::solve) watching: WatchMap<VarId>,
     /// A list of [`LinearEq`]s that have been seeded.
     ///
     /// This list must only ever be pushed to.
@@ -101,7 +101,7 @@ pub(in crate::solve) struct SeededSystem<K, V> {
     ///
     /// [`LinearEq`]: crate::LinearEq
     /// [`EqWatchIndex`]: crate::solve::watch_map::EqWatchIndex
-    pub(in crate::solve) linear_eqs: Vec<SeededLinearEq<K, V>>,
+    pub(in crate::solve) linear_eqs: Vec<SeededLinearEq<V>>,
     /// A list of [`ForwardEq`]s that have been seeded.
     ///
     /// This list must only ever be pushed to.
@@ -109,15 +109,15 @@ pub(in crate::solve) struct SeededSystem<K, V> {
     ///
     /// [`ForwardEq`]: crate::ForwardEq
     /// [`EqWatchIndex`]: crate::solve::watch_map::EqWatchIndex
-    pub(in crate::solve) forward_eqs: Vec<SeededForwardEq<K, V>>,
+    pub(in crate::solve) forward_eqs: Vec<SeededForwardEq<V>>,
     /// Running constraint index for [`Self::push_seed`].
     ///
     /// After [`seed`](Self::seed), this is the number of constraints that were
     /// seeded. [`Self::push_seed`] takes the current value as
     /// [`SeedError::AlreadyBound::eq_index`] and increments afterward.
     next_eq_index: usize,
-    /// Keys bound by seeding and propagation since the last drain.
-    pub(in crate::solve) bind_log: BindLog<K>,
+    /// Log of the variables bound by seeding and propagation.
+    pub(in crate::solve) bind_log: BindLog<VarId>,
 }
 
 impl<K, V> SeededSystem<K, V> {
@@ -152,7 +152,7 @@ impl<K, V> SeededSystem<K, V> {
     ) -> SeedResult<Self, K, V>
     where
         I: IntoIterator<Item = Constraint<K, V>>,
-        K: DenseKey + Hash,
+        K: DenseKey,
         V: Real,
     {
         let mut seeded = Self::new();
@@ -176,7 +176,7 @@ impl<K, V> SeededSystem<K, V> {
         tolerance: Tolerance<V>,
     ) -> SeedResult<(), K, V>
     where
-        K: DenseKey + Hash,
+        K: DenseKey,
         V: Real,
     {
         match constraint {
@@ -205,7 +205,7 @@ impl<K, V> SeededSystem<K, V> {
         tolerance: Tolerance<V>,
     ) -> SeedResult<(), K, V>
     where
-        K: DenseKey + Hash,
+        K: DenseKey,
         V: Real,
     {
         let eq_index = self.alloc_eq_index();
@@ -214,11 +214,11 @@ impl<K, V> SeededSystem<K, V> {
             value,
             provenance,
         } = seed;
-        let var = self.vars.mention(target.clone());
+        let var = self.vars.mention(target);
         match self.vars.bind(var, value, eq_index) {
             // First bind.
             Ok(()) => {
-                self.bind_log.record(target);
+                self.bind_log.record(var);
                 Ok(())
             }
             // The variable is already bound, but the seed does not contradict
@@ -265,11 +265,13 @@ mod tests {
         macro_rules! assert_watch {
             ($yes:expr, !$no:expr, $index:expr) => {
                 for v in $yes {
-                    let watches = seeded.watching.watches(&v);
+                    let var = seeded.vars.find(&v).expect("mentioned variable");
+                    let watches = seeded.watching.watches(&var);
                     assert!(watches.contains(&$index));
                 }
                 for v in $no {
-                    let watches = seeded.watching.watches(&v);
+                    let var = seeded.vars.find(&v).expect("mentioned variable");
+                    let watches = seeded.watching.watches(&var);
                     assert!(!watches.contains(&$index));
                 }
             };

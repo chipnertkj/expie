@@ -1,10 +1,8 @@
 //! Seeding of forward equations.
 
-use std::hash::Hash;
-
 use crate::{
     DenseKey, ForwardEq,
-    solve::{seed::SeededSystem, watch_map::EqWatchIndex},
+    solve::{seed::SeededSystem, var_table::VarId, watch_map::EqWatchIndex},
 };
 
 /// A [`ForwardEq`] that has been [seeded].
@@ -15,9 +13,9 @@ use crate::{
 ///
 /// [`System`]: crate::System
 #[derive(Debug)]
-pub(in crate::solve) struct SeededForwardEq<K, V> {
+pub(in crate::solve) struct SeededForwardEq<V> {
     /// The [`ForwardEq`] that has been seeded.
-    pub(in crate::solve) inner: ForwardEq<K, V>,
+    pub(in crate::solve) inner: ForwardEq<VarId, V>,
     /// The index of the [`ForwardEq`] in the source [`System`].
     ///
     /// [`System`]: crate::System
@@ -28,18 +26,19 @@ impl<K, V> SeededSystem<K, V> {
     /// Seeds a [`ForwardEq`] into the [`SeededSystem`].
     ///
     /// This constraint becomes registered as dependent on its input variables.
-    pub(super) fn seed_forward_eq(&mut self, inner: ForwardEq<K, V>)
+    pub(super) fn seed_forward_eq(&mut self, forward_eq: ForwardEq<K, V>)
     where
-        K: DenseKey + Hash,
+        K: DenseKey,
     {
         let eq_index = self.alloc_eq_index();
         let eq = EqWatchIndex::Forward(self.forward_eqs.len());
-        let vars @ [_, lhs, rhs] = inner.vars();
+        let inner = forward_eq.map_vars(|key| self.vars.mention(key));
+        let vars @ [_, &lhs, &rhs] = inner.vars();
         for var in [lhs, rhs] {
-            self.watching.mention(var.clone(), eq);
+            self.watching.mention(var, eq);
         }
-        for var in vars {
-            self.recorded.mention(var.clone(), eq);
+        for &var in vars {
+            self.recorded.mention(var, eq);
         }
         self.forward_eqs.push(SeededForwardEq { inner, eq_index });
     }

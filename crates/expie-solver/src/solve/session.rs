@@ -1,7 +1,5 @@
 //! Progressive solving session.
 
-use std::hash::Hash;
-
 use num_traits::real::Real;
 
 use crate::{
@@ -34,7 +32,7 @@ impl<K, V> SolveSession<K, V> {
     pub fn new<S>(system: S, tolerance: Tolerance<V>) -> Result<Self, SeedError<K, V>>
     where
         S: System<K, V> + IntoIterator<Item = Constraint<K, V>>,
-        K: DenseKey + Hash,
+        K: DenseKey,
         V: Real,
     {
         let seeded = SeededSystem::seed(system, tolerance)?;
@@ -48,7 +46,7 @@ impl<K, V> SolveSession<K, V> {
     ///   conflicts.
     pub fn propagate(&mut self, tolerance: Tolerance<V>) -> Result<(), PropagateError<K, V>>
     where
-        K: DenseKey + Hash,
+        K: DenseKey,
         V: Real,
     {
         self.seeded.propagate(tolerance)
@@ -64,7 +62,7 @@ impl<K, V> SolveSession<K, V> {
         tolerance: Tolerance<V>,
     ) -> Result<(), SeedError<K, V>>
     where
-        K: DenseKey + Hash,
+        K: DenseKey,
         V: Real,
     {
         self.seeded.push_seed(seed, tolerance)
@@ -90,7 +88,7 @@ impl<K, V> SolveSession<K, V> {
     /// - [`ClassifyError::Stalled`] when undetermined variables remain.
     pub fn classify(&self) -> Result<(), ClassifyError<K>>
     where
-        K: DenseKey + Hash + Ord,
+        K: Clone + Ord,
     {
         self.seeded.classify()
     }

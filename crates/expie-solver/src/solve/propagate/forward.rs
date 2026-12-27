@@ -1,12 +1,10 @@
 //! Constraint propagation for forward equations.
 
-use std::hash::Hash;
-
 use num_traits::real::Real;
 
 use crate::{
-    DenseKey, ForwardEq, Tolerance,
-    solve::{BindError, seed::SeededSystem},
+    ForwardEq, Tolerance,
+    solve::{BindError, seed::SeededSystem, var_table::VarId},
 };
 
 /// Error types that may occur during forward equation propagation.
@@ -39,7 +37,7 @@ impl<K, V> SeededSystem<K, V> {
         tolerance: Tolerance<V>,
     ) -> Result<(), ForwardPropagateError<K, V>>
     where
-        K: DenseKey + Hash,
+        K: Clone,
         V: Real,
     {
         let forward_eq = &self.forward_eqs[watch_index];
@@ -47,7 +45,7 @@ impl<K, V> SeededSystem<K, V> {
         let Some((target, expected)) = self.eval_forward(&forward_eq.inner) else {
             return Ok(());
         };
-        match self.vars.get(&target) {
+        match self.vars.value(target) {
             None => {
                 self.bind_derived(target, expected, eq_index);
                 Ok(())
@@ -55,7 +53,7 @@ impl<K, V> SeededSystem<K, V> {
             Some(&has) if tolerance.eq_residual(has, expected) => Ok(()),
             Some(&has) => Err(ForwardPropagateError::Inconsistent {
                 source: BindError {
-                    target,
+                    target: self.vars.key(target).clone(),
                     has,
                     tried: expected,
                 },
@@ -68,19 +66,18 @@ impl<K, V> SeededSystem<K, V> {
     /// of the equation.
     ///
     /// Returns [`None`] if there are unknown inputs remaining.
-    fn eval_forward(&self, forward_eq: &ForwardEq<K, V>) -> Option<(K, V)>
+    fn eval_forward(&self, forward_eq: &ForwardEq<VarId, V>) -> Option<(VarId, V)>
     where
-        K: DenseKey,
         V: Real,
     {
-        let [target, lhs, rhs] = forward_eq.vars();
-        let left = *self.vars.get(lhs)?;
-        let right = *self.vars.get(rhs)?;
+        let [&target, &lhs, &rhs] = forward_eq.vars();
+        let left = *self.vars.value(lhs)?;
+        let right = *self.vars.value(rhs)?;
         let value = match forward_eq {
             ForwardEq::AbsDiff(abs_diff) => ((left - right) * abs_diff.coeff).abs(),
             ForwardEq::Min(_) => left.min(right),
             ForwardEq::Max(_) => left.max(right),
         };
-        Some((target.clone(), value))
+        Some((target, value))
     }
 }

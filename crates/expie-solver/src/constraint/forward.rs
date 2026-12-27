@@ -22,6 +22,20 @@ pub(crate) enum ForwardEq<K, V> {
 }
 
 impl<K, V> ForwardEq<K, V> {
+    /// Apply a mapping function to every variable of the equation.
+    pub(crate) fn map_vars<T>(self, mut map: impl FnMut(K) -> T) -> ForwardEq<T, V> {
+        match self {
+            Self::AbsDiff(AbsDiff {
+                target,
+                lhs,
+                rhs,
+                coeff,
+            }) => AbsDiff::scaled(map(target), coeff, map(lhs), map(rhs)).into(),
+            Self::Min(Min { target, lhs, rhs }) => Min::new(map(target), map(lhs), map(rhs)).into(),
+            Self::Max(Max { target, lhs, rhs }) => Max::new(map(target), map(lhs), map(rhs)).into(),
+        }
+    }
+
     /// Get the target, left-hand side and right-hand side variables, in that
     /// order.
     pub(crate) const fn vars(&self) -> [&K; 3] {

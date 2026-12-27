@@ -1,12 +1,12 @@
 //! Seeding of linear equations.
 
-use std::{collections::HashMap, hash::Hash};
+use std::collections::HashMap;
 
 use num_traits::real::Real;
 
 use crate::{
     DenseKey, LinearEq, LinearEqTerm, Tolerance,
-    solve::{seed::SeededSystem, watch_map::EqWatchIndex},
+    solve::{seed::SeededSystem, var_table::VarId, watch_map::EqWatchIndex},
 };
 
 /// A [`LinearEq`] that has been [seeded].
@@ -19,7 +19,7 @@ use crate::{
 /// [`System`]: crate::System
 /// [seeded]: super
 #[derive(Debug)]
-pub(in crate::solve) struct SeededLinearEq<K, V> {
+pub(in crate::solve) struct SeededLinearEq<V> {
     /// The index of the [`LinearEq`] in the source [`System`].
     ///
     /// [`System`]: crate::System
@@ -27,7 +27,7 @@ pub(in crate::solve) struct SeededLinearEq<K, V> {
     /// Constant term minus contributions from variables bound so far.
     pub(in crate::solve) residual: V,
     /// Terms whose targets are still unbound.
-    pub(in crate::solve) unknowns: Vec<LinearEqTerm<K, V>>,
+    pub(in crate::solve) unknowns: Vec<LinearEqTerm<VarId, V>>,
 }
 
 impl<K, V> SeededSystem<K, V> {
@@ -37,16 +37,23 @@ impl<K, V> SeededSystem<K, V> {
     /// [`LinearEqTerm`]s' target variables.
     pub(super) fn seed_linear_eq(&mut self, linear_eq: LinearEq<K, V>, tolerance: Tolerance<V>)
     where
-        K: DenseKey + Hash,
+        K: DenseKey,
         V: Real,
     {
         let eq_index = self.alloc_eq_index();
         let eq = EqWatchIndex::Linear(self.linear_eqs.len());
-        for var in linear_eq.vars() {
-            self.watching.mention(var.clone(), eq);
-            self.recorded.mention(var.clone(), eq);
-        }
         let LinearEq { terms, const_term } = linear_eq;
+        let terms: Vec<_> = terms
+            .into_iter()
+            .map(|LinearEqTerm { target, coeff }| {
+                let target = self.vars.mention(target);
+                LinearEqTerm { target, coeff }
+            })
+            .collect();
+        for term in &terms {
+            self.watching.mention(term.target, eq);
+            self.recorded.mention(term.target, eq);
+        }
         self.linear_eqs.push(SeededLinearEq {
             eq_index,
             residual: const_term,
@@ -59,14 +66,10 @@ impl<K, V> SeededSystem<K, V> {
 /// combined coefficient is irrelevant.
 // PERF: Combining terms once while seeding is cheaper than combining terms on
 // every wake.
-fn combine_like_terms<K, V>(
-    terms: Vec<LinearEqTerm<K, V>>,
+fn combine_like_terms<V: Real>(
+    terms: Vec<LinearEqTerm<VarId, V>>,
     tolerance: Tolerance<V>,
-) -> Vec<LinearEqTerm<K, V>>
-where
-    K: Eq + Hash,
-    V: Real,
-{
+) -> Vec<LinearEqTerm<VarId, V>> {
     let mut coefficients = HashMap::new();
     for LinearEqTerm { target, coeff } in terms {
         coefficients

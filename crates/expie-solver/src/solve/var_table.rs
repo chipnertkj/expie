@@ -20,7 +20,7 @@ pub struct BindError<K, V> {
 ///
 /// Positions are allocated consecutively, in the order variables are first
 /// mentioned.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(in crate::solve) struct VarId(usize);
 
 impl VarId {
@@ -103,6 +103,12 @@ impl<K, V> VarTable<K, V> {
         K: DenseKey,
     {
         self.ids.get(key.index()).copied().flatten()
+    }
+
+    /// Get the key mapped to a variable.
+    #[must_use = "getter"]
+    pub(in crate::solve) fn key(&self, var: VarId) -> &K {
+        &self.keys[var.index()]
     }
 
     /// Get the binding of a variable.
