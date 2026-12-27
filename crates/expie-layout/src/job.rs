@@ -3,13 +3,36 @@
 use std::{fmt::Debug, task::Poll};
 
 use expie_elab::{Hierarchy, NodeId};
-use expie_solver::{Seed, SeedProvenance, SolveSession, Tolerance, error::SeedError};
+use expie_solver::{Seed, SeedProvenance, SolveSession, Tolerance};
 
 use crate::{
-    ErasedLayoutVar, LayoutStore, LayoutVar,
+    LayoutStore, LayoutVar,
     primitive::{Aabb, Float},
     var::EraseLayoutKeys,
 };
+
+/// Private module to limit re-export noise.
+pub(crate) mod error {
+    use expie_solver::error::SeedError;
+
+    use crate::{ErasedLayoutVar, primitive::Float};
+
+    /// Errors that can occur when running fixpoint on the [`JobQueue`].
+    ///
+    /// [`JobQueue`]: super::JobQueue
+    #[derive(Debug, Clone, thiserror::Error)]
+    pub enum JobError {
+        /// Conflicting seed while a job extended the session.
+        #[error("job conflicted with a session bind")]
+        Seed(#[from] SeedError<ErasedLayoutVar, Float>),
+        /// Custom error message.
+        // TODO: We could replace with nice diagnostic system.
+        #[error("{0}")]
+        Custom(String),
+    }
+}
+
+use self::error::JobError;
 
 /// Transpose a [`Poll<Result<T, E>>`] into a [`Result<Poll<T>, E>`].
 ///
@@ -21,17 +44,6 @@ pub fn transpose_poll_result<T, E>(from: Poll<Result<T, E>>) -> Result<Poll<T>, 
         Poll::Pending => Ok(Poll::Pending),
         Poll::Ready(Err(e)) => Err(e),
     }
-}
-
-/// Errors that can occur when running fixpoint on the [`JobQueue`].
-#[derive(Debug, Clone, thiserror::Error)]
-pub enum JobError {
-    /// Conflicting seed while a job extended the session.
-    #[error("job conflicted with a session bind")]
-    Seed(#[from] SeedError<ErasedLayoutVar, Float>),
-    /// Custom error message.
-    #[error("{0}")]
-    Custom(String),
 }
 
 /// A job that has been enqueued onto a [`JobQueue`].

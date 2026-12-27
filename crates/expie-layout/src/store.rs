@@ -12,7 +12,8 @@ use expie_solver::{
 
 use crate::{
     ErasedLayoutVar, LayoutVar, LocalSlot,
-    job::{JobError, JobQueue, LayoutJob},
+    error::JobError,
+    job::{JobQueue, LayoutJob},
     primitive::{Float, LengthPending, unit::SceneMetrics},
     var::EraseLayoutKeys,
 };
