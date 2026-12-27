@@ -1,6 +1,6 @@
 //! Direct evaluation of constraints.
 
-use expie_solver::{AbsDiff, Constraint, Max, Min, Seed, Tolerance};
+use expie_solver::{AbsDiff, Constraint, LinearEq, Max, Min, Seed, Tolerance};
 
 use self::{
     values::{Applied, Contradiction, Values},
@@ -62,6 +62,9 @@ impl<'id> Evaluation<'id> {
                 blocked.push(index);
             }
         }
+        for &index in &blocked {
+            self.combine_terms(index);
+        }
         // `evaluate` starts with the last constraint in the list. Reversing the
         // list keeps the order of the system.
         blocked.reverse();
@@ -77,8 +80,8 @@ impl<'id> Evaluation<'id> {
     /// Whether every constraint was applied.
     ///
     /// A variable may still be unknown if its coefficient is not relevant in
-    /// any of the constraints that mention the variable. See
-    /// [`Tolerance::relevant_coeff`].
+    /// any of the constraints that mention the variable, or if its terms cancel
+    /// out. See [`Tolerance::relevant_coeff`].
     #[must_use = "getter"]
     pub(super) fn is_complete(&self) -> bool {
         self.waiting.is_empty()
@@ -117,6 +120,36 @@ impl<'id> Evaluation<'id> {
             }
         }
         Ok(())
+    }
+
+    /// Combine the terms of the constraint at `index` that mention the same
+    /// variable. For example, `x + x = 4` becomes `2x = 4`.
+    ///
+    /// Without this, each of the terms counts as another unknown variable, and
+    /// the constraint waits even if `x` is the only unknown variable.
+    // PERF: Repeated terms only matter in blocked equations, so the terms of
+    // other equations are not combined.
+    fn combine_terms(&mut self, index: usize) {
+        // Only linear equations have terms.
+        let Constraint::LinearEq(LinearEq { terms, .. }) = &mut self.system[index] else {
+            return;
+        };
+        // PERF: If the variables are already in order without repeats, there is
+        // nothing to combine. Without this check, `solve/flex_rows/1024` takes
+        // ~4% longer.
+        if terms.is_sorted_by(|previous, next| previous.target < next.target) {
+            return;
+        }
+        // `dedup_by` only compares neighbors, so terms with the same variable
+        // have to be next to each other. The order of terms has no meaning.
+        terms.sort_unstable_by_key(|term| term.target);
+        terms.dedup_by(|removed, kept| {
+            let is_repeated = removed.target == kept.target;
+            if is_repeated {
+                kept.coeff += removed.coeff;
+            }
+            is_repeated
+        });
     }
 
     /// Let the constraint at `index` wait until the constraint can be applied.
