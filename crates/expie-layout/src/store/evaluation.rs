@@ -1,6 +1,6 @@
 //! Direct evaluation of constraints.
 
-use expie_solver::{AbsDiff, Constraint, Max, Min, Tolerance};
+use expie_solver::{AbsDiff, Constraint, Max, Min, Seed, Tolerance};
 
 use self::{
     values::{Applied, Contradiction, Values},
@@ -82,6 +82,20 @@ impl<'id> Evaluation<'id> {
     #[must_use = "getter"]
     pub(super) fn is_complete(&self) -> bool {
         self.waiting.is_empty()
+    }
+
+    /// Add a [`Seed`] and apply the constraints that waited for the seed.
+    ///
+    /// # Errors
+    /// If the seed or the constraints contradict the known values.
+    pub(super) fn push_seed(
+        &mut self,
+        seed: Seed<LayoutVar<'id>, Float>,
+        tolerance: Tolerance<Float>,
+    ) -> Result<(), Contradiction> {
+        let index = self.system.len();
+        self.system.push(seed.into());
+        self.evaluate(vec![index], tolerance)
     }
 
     /// Apply the constraints at the indices in `ready` and the constraints that
