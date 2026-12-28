@@ -161,6 +161,7 @@ impl<'id> LayoutStore<'id> {
         loop {
             let known_progress = self.propagate_known(hierarchy, tolerance, &mut session)?;
             let job_progress = self.poll_jobs(hierarchy, tolerance, &mut session)?;
+            // New values may resolve more length binds and pending jobs.
             if known_progress || job_progress {
                 continue;
             }

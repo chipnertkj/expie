@@ -68,6 +68,8 @@ impl<'id> LayoutSession<'id> {
     ) -> Result<(), SolveError<LayoutVar<'id>, Float>> {
         match self {
             Self::Evaluation(evaluation) => {
+                // The evaluation keeps the seed even if the seed leads to a
+                // contradiction, so the solver finds the same contradiction.
                 if evaluation.push_seed(seed, tolerance).is_err() {
                     self.use_solver(tolerance)?;
                 }
@@ -108,6 +110,8 @@ impl<'id> LayoutSession<'id> {
         let Self::Evaluation(evaluation) = self else {
             return Ok(false);
         };
+        // The evaluation is replaced below, so the constraints can be moved
+        // instead of cloned.
         let system = evaluation.take_system();
         *self = Self::Solver(SolveSession::new(system, tolerance)?);
         self.propagate(tolerance)?;
