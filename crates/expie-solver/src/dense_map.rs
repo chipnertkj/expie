@@ -61,3 +61,23 @@ impl<K: DenseKey, V> DenseMap<K, V> {
         &mut self.values[index]
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::DenseMap;
+
+    /// Accessing a key for modification also adds default values for all keys
+    /// with a lower index, but not for keys with a higher index.
+    #[test]
+    fn grows_up_to_modified_key() {
+        let mut map = DenseMap::<usize, i32>::default();
+        assert_eq!(map.get(&0), None);
+        *map.get_mut_or_default(&2) = 5;
+        assert_eq!(
+            [0, 1, 2, 3].map(|key| map.get(&key).copied()),
+            [Some(0), Some(0), Some(5), None]
+        );
+        *map.get_mut_or_default(&2) += 1;
+        assert_eq!(map.get(&2), Some(&6));
+    }
+}
