@@ -5,26 +5,38 @@ use expie_solver::{
     error::{ClassifyError, SolveError},
 };
 
-use crate::{LayoutVar, primitive::Float};
+use crate::{LayoutVar, primitive::Float, store::evaluation::Evaluation};
 
-/// A [`SolveSession`] for layout variables.
+/// Determines the values of layout variables.
+///
+/// A session starts as an [`Evaluation`]. If the evaluation finds a
+/// contradiction, or can not apply every constraint, a [`SolveSession`] solves
+/// the same constraints instead. All errors come from the [`SolveSession`].
+// PERF: This type is optimized for solvable layouts. An `Evaluation` is faster
+// than a `SolveSession`, but does not report which constraints contradict each
+// other or which variables are unknown. If the evaluation finds a contradiction
+// or can't apply every constraint, a `SolveSession` solves all constraints again
+// from the start to report the contradiction or the unknown variables.
 #[derive(Debug)]
-pub(crate) struct LayoutSession<'id> {
-    /// The inner solver session.
-    solver: SolveSession<LayoutVar<'id>, Float>,
+pub(crate) enum LayoutSession<'id> {
+    /// The constraints are evaluated directly.
+    Evaluation(Evaluation<'id>),
+    /// The constraints are solved by the solver.
+    Solver(SolveSession<LayoutVar<'id>, Float>),
 }
 
 impl<'id> LayoutSession<'id> {
     /// Create a session from the constraints in `system`.
     ///
     /// # Errors
-    /// See [`SolveSession::new`].
+    /// See [`Self::use_solver`].
     pub(super) fn new(
         system: Vec<Constraint<LayoutVar<'id>, Float>>,
         tolerance: Tolerance<Float>,
     ) -> Result<Self, SolveError<LayoutVar<'id>, Float>> {
-        let solver = SolveSession::new(system, tolerance)?;
-        Ok(Self { solver })
+        let mut session = Self::Evaluation(Evaluation::new(system));
+        session.use_solver(tolerance)?;
+        Ok(session)
     }
 
     /// Get the value of `var`, if known.
@@ -34,19 +46,31 @@ impl<'id> LayoutSession<'id> {
     #[inline]
     #[must_use = "getter"]
     pub(crate) fn value(&self, var: &LayoutVar<'id>) -> Option<Float> {
-        self.solver.value(var).copied()
+        match self {
+            Self::Evaluation(evaluation) => evaluation.value(var),
+            Self::Solver(solver) => solver.value(var).copied(),
+        }
     }
 
     /// Push an additional [`Seed`] into the session.
     ///
     /// # Errors
-    /// See [`SolveSession::push_seed`].
+    /// - [`SolveError::Seed`] when the seed conflicts with an existing bind.
+    /// - From [`Self::use_solver`].
     pub(crate) fn push_seed(
         &mut self,
         seed: Seed<LayoutVar<'id>, Float>,
         tolerance: Tolerance<Float>,
     ) -> Result<(), SolveError<LayoutVar<'id>, Float>> {
-        Ok(self.solver.push_seed(seed, tolerance)?)
+        match self {
+            Self::Evaluation(evaluation) => {
+                if evaluation.push_seed(seed, tolerance).is_err() {
+                    self.use_solver(tolerance)?;
+                }
+            }
+            Self::Solver(solver) => solver.push_seed(seed, tolerance)?,
+        }
+        Ok(())
     }
 
     /// Propagate constraints to fixpoint.
@@ -57,14 +81,51 @@ impl<'id> LayoutSession<'id> {
         &mut self,
         tolerance: Tolerance<Float>,
     ) -> Result<(), SolveError<LayoutVar<'id>, Float>> {
-        Ok(self.solver.propagate(tolerance)?)
+        match self {
+            // An evaluation propagates each seed as soon as it is pushed.
+            Self::Evaluation(_) => {}
+            Self::Solver(solver) => solver.propagate(tolerance)?,
+        }
+        Ok(())
+    }
+
+    /// Solve the constraints using a [`SolveSession`] from now on.
+    ///
+    /// # Returns
+    /// - `true` if the constraints were evaluated directly until now.
+    /// - `false` if the session already uses a [`SolveSession`].
+    ///
+    /// # Errors
+    /// See [`SolveSession::new`] and [`SolveSession::propagate`].
+    pub(super) fn use_solver(
+        &mut self,
+        tolerance: Tolerance<Float>,
+    ) -> Result<bool, SolveError<LayoutVar<'id>, Float>> {
+        let Self::Evaluation(evaluation) = self else {
+            return Ok(false);
+        };
+        let system = evaluation.take_system();
+        *self = Self::Solver(SolveSession::new(system, tolerance)?);
+        self.propagate(tolerance)?;
+        Ok(true)
     }
 
     /// Check that the value of every variable is known.
     ///
+    /// Must be called after [`LayoutStore::run_deferred`], which only returns
+    /// complete evaluations.
+    ///
+    /// [`LayoutStore::run_deferred`]: crate::LayoutStore::run_deferred
+    ///
     /// # Errors
     /// See [`SolveSession::classify`].
     pub(crate) fn classify(&self) -> Result<(), ClassifyError<LayoutVar<'id>>> {
-        self.solver.classify()
+        match self {
+            Self::Evaluation(evaluation) => {
+                debug_assert!(evaluation.is_complete(), "evaluation is not complete");
+                Ok(())
+            }
+            Self::Solver(solver) => solver.classify(),
+        }
     }
 }

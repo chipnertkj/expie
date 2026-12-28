@@ -133,8 +133,7 @@ impl<'id> LayoutStore<'id> {
     /// Seed a [`LayoutSession`] from the stored system and run it to a deferred
     /// fixpoint, then return the session.
     ///
-    /// Starts by propagating the session.
-    /// Each later round runs [`Self::propagate_known`] and [`Self::poll_jobs`].
+    /// Each round runs [`Self::propagate_known`] and [`Self::poll_jobs`].
     ///
     /// Stops when a round ends with no resolved length binds or finished jobs.
     ///
@@ -155,9 +154,6 @@ impl<'id> LayoutStore<'id> {
         tolerance: Tolerance<Float>,
     ) -> Result<LayoutSession<'id>, RunDeferredError> {
         let mut session = LayoutSession::new(std::mem::take(&mut self.system), tolerance)
-            .map_err(EraseLayoutKeys::erased)?;
-        session
-            .propagate(tolerance)
             .map_err(EraseLayoutKeys::erased)?;
         loop {
             let known_progress = self.propagate_known(hierarchy, tolerance, &mut session)?;

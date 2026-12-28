@@ -87,6 +87,12 @@ impl<'id> Evaluation<'id> {
         self.waiting.is_empty()
     }
 
+    /// Take all constraints out of the evaluation, including the seeds from
+    /// [`Self::push_seed`].
+    pub(super) fn take_system(&mut self) -> Vec<Constraint<LayoutVar<'id>, Float>> {
+        std::mem::take(&mut self.system)
+    }
+
     /// Add a [`Seed`] and apply the constraints that waited for the seed.
     ///
     /// # Errors
