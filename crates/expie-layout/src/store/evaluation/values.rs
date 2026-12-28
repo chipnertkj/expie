@@ -36,6 +36,8 @@ impl Values {
     /// Get the value of `var`, if known.
     #[must_use = "getter"]
     pub(super) fn value(&self, var: &LayoutVar<'_>) -> Option<Float> {
+        // The list only grows up to the highest index that was set. A variable
+        // past the end is unknown, just like a variable whose entry is `None`.
         self.values.get(var.index()).copied().flatten()
     }
 
@@ -115,6 +117,9 @@ impl Values {
         let mut remainder = eq.const_term;
         let mut unknown_term = None;
         for term in eq.terms() {
+            // The term is close to zero for any value of its variable. The term
+            // can not determine the variable either, since that would divide by
+            // the coefficient.
             if !tolerance.relevant_coeff(term.coeff) {
                 continue;
             }
@@ -126,10 +131,13 @@ impl Values {
             }
         }
         match unknown_term {
+            // All other terms were subtracted, so `coeff * target = remainder`.
             Some(term) => {
                 self.set(&term.target, remainder / term.coeff);
                 Ok(Applied::Determined(term.target))
             }
+            // The known terms have to add up to the constant term, so nothing
+            // may remain.
             None if tolerance.relevant_residual(remainder) => Err(Contradiction),
             None => Ok(Applied::Satisfied),
         }
@@ -151,6 +159,8 @@ impl Values {
         let (Some(lhs), Some(rhs)) = (self.value(lhs), self.value(rhs)) else {
             return Ok(Applied::Blocked);
         };
+        // The computed value is treated like a seed, since both either set an
+        // unknown variable or have to agree with the known value.
         let computed = Seed::new(*target, compute(lhs, rhs), SeedProvenance::Computed);
         self.apply_seed(&computed, tolerance)
     }
