@@ -55,8 +55,12 @@ impl Waiting {
     /// The indices of constraints that can be applied now are added to `ready`.
     pub(super) fn wake(&mut self, var: &LayoutVar<'_>, ready: &mut Vec<usize>) {
         let Some(positions) = self.waiting_for.get_mut(var.index()) else {
+            // The list only grows up to the highest index that is waited for,
+            // so no constraint waits for `var`.
             return;
         };
+        // A variable becomes known only once, so its list is not needed
+        // anymore.
         for position in std::mem::take(positions) {
             let constraint = &mut self.constraints[position];
             // An equation waits for all of its unknown variables, but is ready
