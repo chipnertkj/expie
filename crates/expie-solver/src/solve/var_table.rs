@@ -1,6 +1,6 @@
 //! Dense variable storage.
 
-use crate::{DenseKey, solve::packed_index::PackedIndex};
+use crate::{DenseKey, DenseMap, solve::packed_index::PackedIndex};
 
 /// An error indicating that a variable is already bound.
 ///
@@ -52,9 +52,9 @@ pub(in crate::solve) struct Binding<V> {
 // Hashing the key on every lookup dominates solve time!
 #[derive(Debug, Clone)]
 pub(in crate::solve) struct VarTable<K, V> {
-    /// Maps [`DenseKey::index`] to the variable.
+    /// Maps each key to the variable.
     /// [`None`] if the variable has not been mentioned yet.
-    ids: Vec<Option<VarId>>,
+    ids: DenseMap<K, Option<VarId>>,
     /// Key mapped to each variable.
     keys: Vec<K>,
     /// Binding of each variable.
@@ -65,7 +65,7 @@ pub(in crate::solve) struct VarTable<K, V> {
 impl<K, V> Default for VarTable<K, V> {
     fn default() -> Self {
         Self {
-            ids: Vec::new(),
+            ids: DenseMap::default(),
             keys: Vec::new(),
             bindings: Vec::new(),
         }
@@ -89,13 +89,9 @@ impl<K, V> VarTable<K, V> {
     where
         K: DenseKey,
     {
-        let index = key.index();
-        // Ensure index is in bounds by resizing `ids`.
-        if index >= self.ids.len() {
-            self.ids.resize(index + 1, None);
-        }
+        let entry = self.ids.get_mut_or_default(&key);
         // Get or insert the variable for `key`.
-        *self.ids[index].get_or_insert_with(|| {
+        *entry.get_or_insert_with(|| {
             // Allocate new id.
             let id = VarId(PackedIndex::new(self.keys.len()));
             self.keys.push(key);
@@ -112,7 +108,10 @@ impl<K, V> VarTable<K, V> {
     where
         K: DenseKey,
     {
-        self.ids.get(key.index()).copied().flatten()
+        // The outer `Option` is `None` if the map has no entry for `key`. The
+        // inner `Option` is `None` if the entry was only added because a key
+        // with a higher index was mentioned.
+        self.ids.get(key).copied().flatten()
     }
 
     /// Get the key mapped to a variable.
