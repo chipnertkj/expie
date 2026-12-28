@@ -26,7 +26,7 @@ pub(crate) struct Evaluation<'id> {
     /// Values that are known so far.
     values: Values<'id>,
     /// Constraints that were not applied yet.
-    waiting: Waiting,
+    waiting: Waiting<'id>,
 }
 
 impl<'id> Evaluation<'id> {

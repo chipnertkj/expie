@@ -1,6 +1,6 @@
 //! Constraints that wait for variables to become known.
 
-use expie_solver::DenseKey as _;
+use expie_solver::DenseMap;
 
 use crate::LayoutVar;
 
@@ -20,43 +20,38 @@ struct WaitingConstraint {
 // constraints that wait for the variable. When the variable becomes known, only
 // the constraints in this list are checked.
 #[derive(Debug, Default)]
-pub(super) struct Waiting {
+pub(super) struct Waiting<'id> {
     /// All constraints that were added.
     constraints: Vec<WaitingConstraint>,
-    /// The constraints that wait for each variable, by [`DenseKey::index`].
-    /// Each constraint is given by its position in [`Self::constraints`].
-    ///
-    /// [`DenseKey::index`]: expie_solver::DenseKey::index
-    waiting_for: Vec<Vec<usize>>,
+    /// The constraints that wait for each variable. Each constraint is given by
+    /// its position in [`Self::constraints`].
+    waiting_for: DenseMap<LayoutVar<'id>, Vec<usize>>,
 }
 
-impl Waiting {
+impl<'id> Waiting<'id> {
     /// Let the constraint at `index` wait until `missing` of the `unknown`
     /// variables are known.
-    pub(super) fn push<'a, 'id: 'a>(
+    pub(super) fn push<'a>(
         &mut self,
         index: usize,
         missing: usize,
         unknown: impl IntoIterator<Item = &'a LayoutVar<'id>>,
-    ) {
+    ) where
+        'id: 'a,
+    {
         let position = self.constraints.len();
         self.constraints.push(WaitingConstraint { index, missing });
         for var in unknown {
-            let var = var.index();
-            if var >= self.waiting_for.len() {
-                self.waiting_for.resize_with(var + 1, Vec::new);
-            }
-            self.waiting_for[var].push(position);
+            self.waiting_for.get_mut_or_default(var).push(position);
         }
     }
 
     /// Update the constraints that wait for `var`, after `var` became known.
     ///
     /// The indices of constraints that can be applied now are added to `ready`.
-    pub(super) fn wake(&mut self, var: &LayoutVar<'_>, ready: &mut Vec<usize>) {
-        let Some(positions) = self.waiting_for.get_mut(var.index()) else {
-            // The list only grows up to the highest index that is waited for,
-            // so no constraint waits for `var`.
+    pub(super) fn wake(&mut self, var: &LayoutVar<'id>, ready: &mut Vec<usize>) {
+        // No constraint waits for `var` if the map has no entry for `var`.
+        let Some(positions) = self.waiting_for.get_mut(var) else {
             return;
         };
         // A variable becomes known only once, so its list is not needed
