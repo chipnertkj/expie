@@ -24,7 +24,7 @@ pub(crate) struct Evaluation<'id> {
     /// All constraints.
     system: Vec<Constraint<LayoutVar<'id>, Float>>,
     /// Values that are known so far.
-    values: Values,
+    values: Values<'id>,
     /// Constraints that were not applied yet.
     waiting: Waiting,
 }

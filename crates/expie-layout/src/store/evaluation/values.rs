@@ -1,7 +1,7 @@
 //! Known values of layout variables.
 
 use expie_solver::{
-    AbsDiff, Constraint, DenseKey as _, LinearEq, Max, Min, Seed, SeedProvenance, Tolerance,
+    AbsDiff, Constraint, DenseMap, LinearEq, Max, Min, Seed, SeedProvenance, Tolerance,
 };
 
 use crate::{LayoutVar, primitive::Float};
@@ -22,39 +22,32 @@ pub(super) enum Applied<'id> {
 }
 
 /// Known values of layout variables.
-// PERF: Applying a constraint reads the value of each of its variables. Using a
-// list instead of a hash map avoids hashing the variable for each read.
 #[derive(Debug, Default)]
-pub(super) struct Values {
-    /// The value of each variable, by [`DenseKey::index`].
-    ///
-    /// [`DenseKey::index`]: expie_solver::DenseKey::index
-    values: Vec<Option<Float>>,
+pub(super) struct Values<'id> {
+    /// The value of each variable, or [`None`] if the variable is not known.
+    values: DenseMap<LayoutVar<'id>, Option<Float>>,
 }
 
-impl Values {
+impl<'id> Values<'id> {
     /// Get the value of `var`, if known.
     #[must_use = "getter"]
-    pub(super) fn value(&self, var: &LayoutVar<'_>) -> Option<Float> {
-        // The list only grows up to the highest index that was set. A variable
-        // past the end is unknown, just like a variable whose entry is `None`.
-        self.values.get(var.index()).copied().flatten()
+    pub(super) fn value(&self, var: &LayoutVar<'id>) -> Option<Float> {
+        // The outer `Option` is `None` if the map has no entry for `var`. The
+        // inner `Option` is `None` if the entry was only added because a
+        // variable with a higher index became known.
+        self.values.get(var).copied().flatten()
     }
 
     /// Set the value of `var`.
-    fn set(&mut self, var: &LayoutVar<'_>, value: Float) {
-        let index = var.index();
-        if index >= self.values.len() {
-            self.values.resize(index + 1, None);
-        }
-        self.values[index] = Some(value);
+    fn set(&mut self, var: &LayoutVar<'id>, value: Float) {
+        *self.values.get_mut_or_default(var) = Some(value);
     }
 
     /// Apply `constraint`, unless too many of its variables are not known.
     ///
     /// # Errors
     /// If `constraint` contradicts the known values.
-    pub(super) fn apply<'id>(
+    pub(super) fn apply(
         &mut self,
         constraint: &Constraint<LayoutVar<'id>, Float>,
         tolerance: Tolerance<Float>,
@@ -87,7 +80,7 @@ impl Values {
     /// # Errors
     /// If the seed does not agree with the known value. See
     /// [`SeedProvenance::agrees`].
-    fn apply_seed<'id>(
+    fn apply_seed(
         &mut self,
         seed: &Seed<LayoutVar<'id>, Float>,
         tolerance: Tolerance<Float>,
@@ -108,7 +101,7 @@ impl Values {
     ///
     /// # Errors
     /// If the known values do not satisfy `eq`.
-    fn apply_linear<'id>(
+    fn apply_linear(
         &mut self,
         eq: &LinearEq<LayoutVar<'id>, Float>,
         tolerance: Tolerance<Float>,
@@ -148,7 +141,7 @@ impl Values {
     ///
     /// # Errors
     /// If the computed value does not agree with the known value of `target`.
-    fn apply_forward<'id>(
+    fn apply_forward(
         &mut self,
         target: &LayoutVar<'id>,
         lhs: &LayoutVar<'id>,
@@ -201,7 +194,7 @@ mod tests {
                 LinearEqTerm::scaled(irrelevant, 0.),
             ];
             let eq = LinearEq::new(4., terms);
-            let apply = |values: &mut Values| values.apply_linear(&eq, Tolerance::default());
+            let apply = |values: &mut _| Values::apply_linear(values, &eq, Tolerance::default());
             let mut values = Values::default();
             assert_eq!(apply(&mut values), Ok(Applied::Blocked));
             values.set(&b, 6.);
@@ -224,7 +217,8 @@ mod tests {
                 (Max::new(target, lhs, rhs).into(), 7.),
             ];
             for (constraint, expected) in constraints {
-                let apply = |values: &mut Values| values.apply(&constraint, Tolerance::default());
+                let apply =
+                    |values: &mut _| Values::apply(values, &constraint, Tolerance::default());
                 let mut values = Values::default();
                 values.set(&target, expected);
                 values.set(&lhs, 3.);
