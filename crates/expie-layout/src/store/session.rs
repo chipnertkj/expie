@@ -142,3 +142,46 @@ impl<'id> LayoutSession<'id> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use expie_solver::{LinearEq, Seed, Tolerance, error::SolveError};
+
+    use super::LayoutSession;
+    use crate::var::with_vars;
+
+    /// The solver receives the seeds that were pushed into the evaluation, and
+    /// reports the variables that can not be determined.
+    #[test]
+    fn reports_undetermined_variables() {
+        with_vars(|[a, b, c]| {
+            let tolerance = Tolerance::default();
+            let system = vec![LinearEq::eq_sum(a, [b, c]).into()];
+            let mut session = LayoutSession::new(system, tolerance).expect("session");
+            session
+                .push_seed(Seed::computed(b, 4.), tolerance)
+                .expect("seed");
+            assert!(!session.is_complete());
+            assert_eq!(session.use_solver(tolerance), Ok(true));
+            assert_eq!(session.value(&b), Some(4.));
+            assert!(!session.is_complete());
+            assert!(session.classify().is_err());
+            assert_eq!(session.use_solver(tolerance), Ok(false));
+        });
+    }
+
+    /// The solver explains why an evaluation failed.
+    #[test]
+    fn reports_errors_of_solver() {
+        with_vars(|[a, b]| {
+            let tolerance = Tolerance::default();
+            let system = vec![
+                LinearEq::between(a, b).into(),
+                Seed::authorative(a, 1.).into(),
+            ];
+            let mut session = LayoutSession::new(system, tolerance).expect("session");
+            let result = session.push_seed(Seed::authorative(b, 2.), tolerance);
+            assert!(matches!(result, Err(SolveError::Propagate(_))));
+        });
+    }
+}
