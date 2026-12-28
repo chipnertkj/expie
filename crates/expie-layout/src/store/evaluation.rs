@@ -47,6 +47,8 @@ impl<'id> Evaluation<'id> {
     /// # Errors
     /// If the constraints contradict each other.
     pub(super) fn start(&mut self, tolerance: Tolerance<Float>) -> Result<(), Contradiction> {
+        // Seeds do not depend on other constraints, so all seeds are applied
+        // first.
         for constraint in &self.system {
             if matches!(constraint, Constraint::Seed(_)) {
                 self.values.apply(constraint, tolerance)?;
@@ -57,6 +59,8 @@ impl<'id> Evaluation<'id> {
         // blocked constraint is tried a second time. Only constraints that are
         // still blocked after the second try have to wait.
         let mut blocked = vec![];
+        // This also applies the seeds again, which only compares them with the
+        // values they have set.
         for (index, constraint) in self.system.iter().enumerate() {
             if self.values.apply(constraint, tolerance)? == Applied::Blocked {
                 blocked.push(index);
@@ -118,6 +122,9 @@ impl<'id> Evaluation<'id> {
         mut ready: Vec<usize>,
         tolerance: Tolerance<Float>,
     ) -> Result<(), Contradiction> {
+        // Every determined variable can make more constraints ready. The list
+        // is used instead of recursion, since a chain of constraints can be as
+        // long as the hierarchy is deep.
         while let Some(index) = ready.pop() {
             match self.values.apply(&self.system[index], tolerance)? {
                 Applied::Blocked => self.wait(index, tolerance),
@@ -170,7 +177,10 @@ impl<'id> Evaluation<'id> {
                     .iter()
                     .filter(|term| tolerance.relevant_coeff(term.coeff));
                 let unknown = relevant.map(|term| &term.target).filter(is_unknown);
-                // The equation determines the last unknown variable.
+                // The equation can be applied while one variable is unknown,
+                // and then determines that variable. This does not underflow,
+                // since an equation is only blocked by two or more unknown
+                // variables, and `combine_terms` left one term for each.
                 let missing = unknown.clone().count() - 1;
                 self.waiting.push(index, missing, unknown);
             }
@@ -178,6 +188,8 @@ impl<'id> Evaluation<'id> {
             | Constraint::Min(Min { lhs, rhs, .. })
             | Constraint::Max(Max { lhs, rhs, .. }) => {
                 let unknown = [lhs, rhs].into_iter().filter(is_unknown);
+                // These constraints only compute the target, so both of the
+                // other variables have to be known.
                 let missing = unknown.clone().count();
                 self.waiting.push(index, missing, unknown);
             }
