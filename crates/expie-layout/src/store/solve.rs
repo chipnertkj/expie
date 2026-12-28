@@ -135,7 +135,10 @@ impl<'id> LayoutStore<'id> {
     ///
     /// Each round runs [`Self::propagate_known`] and [`Self::poll_jobs`].
     ///
-    /// Stops when a round ends with no resolved length binds or finished jobs.
+    /// When a round ends with no resolved length binds or finished jobs, but
+    /// jobs or unknown variables remain, the rounds continue using
+    /// [`LayoutSession::use_solver`]. Stops when the solver can not make any
+    /// progress either.
     ///
     /// # Errors
     /// - [`RunDeferredError::Solve`] when session propagation fails.
@@ -161,6 +164,18 @@ impl<'id> LayoutStore<'id> {
             if known_progress || job_progress {
                 continue;
             }
+            if self.jobs.is_empty() && session.is_complete() {
+                return Ok(session);
+            }
+            // The evaluation is stuck. The solver can explain why.
+            let is_new_solver = session
+                .use_solver(tolerance)
+                .map_err(EraseLayoutKeys::erased)?;
+            if is_new_solver {
+                continue;
+            }
+            // There is nothing left to try. Unknown variables are reported by
+            // `LayoutSession::classify`.
             if self.jobs.is_empty() {
                 return Ok(session);
             }

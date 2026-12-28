@@ -34,8 +34,12 @@ impl<'id> LayoutSession<'id> {
         system: Vec<Constraint<LayoutVar<'id>, Float>>,
         tolerance: Tolerance<Float>,
     ) -> Result<Self, SolveError<LayoutVar<'id>, Float>> {
-        let mut session = Self::Evaluation(Evaluation::new(system));
-        session.use_solver(tolerance)?;
+        let mut evaluation = Evaluation::new(system);
+        let is_contradiction = evaluation.start(tolerance).is_err();
+        let mut session = Self::Evaluation(evaluation);
+        if is_contradiction {
+            session.use_solver(tolerance)?;
+        }
         Ok(session)
     }
 
@@ -108,6 +112,15 @@ impl<'id> LayoutSession<'id> {
         *self = Self::Solver(SolveSession::new(system, tolerance)?);
         self.propagate(tolerance)?;
         Ok(true)
+    }
+
+    /// Whether every constraint was applied.
+    #[must_use = "getter"]
+    pub(super) fn is_complete(&self) -> bool {
+        match self {
+            Self::Evaluation(evaluation) => evaluation.is_complete(),
+            Self::Solver(solver) => solver.classify().is_ok(),
+        }
     }
 
     /// Check that the value of every variable is known.
