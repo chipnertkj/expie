@@ -1,6 +1,7 @@
 #![doc = include_str!("../README.md")]
 
 mod constraint;
+mod dense_map;
 mod key;
 mod solve;
 mod system;
@@ -9,6 +10,7 @@ mod tolerance;
 pub(crate) use self::constraint::ForwardEq;
 pub use self::{
     constraint::{AbsDiff, Constraint, LinearEq, LinearEqTerm, Max, Min, Seed, SeedProvenance},
+    dense_map::DenseMap,
     key::DenseKey,
     solve::{Solution, SolveSession, SolverOutput, Undetermined},
     system::System,
