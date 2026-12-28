@@ -111,25 +111,25 @@ impl<'id> Evaluation<'id> {
         self.evaluate(vec![index], tolerance)
     }
 
-    /// Apply the constraints at the indices in `ready` and the constraints that
-    /// depend on them, starting with the last index in `ready`. Blocked
+    /// Try to apply the constraints at the indices in `to_apply`, starting with
+    /// the last index. Constraints that become ready are applied too. Blocked
     /// constraints wait until they can be applied.
     ///
     /// # Errors
     /// If the constraints contradict each other.
     fn evaluate(
         &mut self,
-        mut ready: Vec<usize>,
+        mut to_apply: Vec<usize>,
         tolerance: Tolerance<Float>,
     ) -> Result<(), Contradiction> {
         // Every determined variable can make more constraints ready. The list
         // is used instead of recursion, since a chain of constraints can be as
         // long as the hierarchy is deep.
-        while let Some(index) = ready.pop() {
+        while let Some(index) = to_apply.pop() {
             match self.values.apply(&self.system[index], tolerance)? {
                 Applied::Blocked => self.wait(index, tolerance),
                 Applied::Satisfied => {}
-                Applied::Determined(var) => self.waiting.wake(&var, &mut ready),
+                Applied::Determined(var) => self.waiting.wake(&var, &mut to_apply),
             }
         }
         Ok(())
